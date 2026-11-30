@@ -36,7 +36,8 @@ class SupabaseImageTransform {
     final trimmed = rewriteStorageHost(url.trim());
 
     if (trimmed.startsWith('data:') ||
-        trimmed.toLowerCase().endsWith('.svga')) {
+        trimmed.toLowerCase().endsWith('.svga') ||
+        MediaUrlUtil.isSvgUrl(trimmed)) {
       return trimmed;
     }
 
@@ -74,6 +75,16 @@ class MediaUrlUtil {
       return path.endsWith('.svga');
     } catch (_) {
       return url.trim().toLowerCase().contains('.svga');
+    }
+  }
+
+  static bool isSvgUrl(String? url) {
+    if (url == null || url.trim().isEmpty) return false;
+    try {
+      final path = Uri.parse(url.trim()).path.toLowerCase();
+      return path.endsWith('.svg');
+    } catch (_) {
+      return url.trim().toLowerCase().contains('.svg');
     }
   }
 

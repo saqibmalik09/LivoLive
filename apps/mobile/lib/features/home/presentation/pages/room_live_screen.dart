@@ -596,9 +596,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return normalized.isEmpty ? null : normalized;
   }
 
-  bool get _hasCustomBackground {
+  String? get _roomBackgroundUrl {
     final url = _roomData?['background_url']?.toString().trim();
-    return url != null && url.isNotEmpty;
+    if (url == null || url.isEmpty) return null;
+    return url;
   }
 
   /// The gateway and Supabase Realtime both report who is in the room, and both
@@ -6672,16 +6673,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 // one another every frame.
                 Positioned.fill(
                   child: RepaintBoundary(
-                    child: _hasCustomBackground
-                        ? RoomBackgroundMedia(
-                            url: _roomData!['background_url'].toString(),
-                            fit: BoxFit.cover,
-                            darkenAlpha: 0,
-                          )
-                        : const RoomDefaultBackground(
-                            fit: BoxFit.cover,
-                            darkenAlpha: 0,
-                          ),
+                    child: EffectiveRoomBackground(
+                      roomBackgroundUrl: _roomBackgroundUrl,
+                      fit: BoxFit.cover,
+                      darkenAlpha: 0,
+                    ),
                   ),
                 ),
 
@@ -7989,10 +7985,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final scaler = MediaQuery.textScalerOf(context);
     const gap = 1.0;
     const safety = 2.0;
-    final username = scaler.scale(9);
-    final charmText = scaler.scale(7);
-    final charmRow = charmText > 8 ? charmText : 8.0;
-    return gap + username + 3 + charmRow + safety;
+    // Seat # badge (~11) sits beside the name; keep room for both.
+    final username = scaler.scale(11).clamp(11.0, 14.0);
+    final charmText = scaler.scale(8);
+    final charmRow = charmText > 9 ? charmText : 9.0;
+    return gap + username + 2 + charmRow + safety;
   }
 
   double _seatContentHeight(BuildContext context, _RoomMicLayout layout) {
@@ -8239,6 +8236,19 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final lockIcon = 14.0 * seatScale;
     final chairFallback = 25.0 * seatScale;
 
+    final underLabel = user != null
+        ? (user['username']?.toString() ?? '')
+        : (seat['is_locked'] == true ? 'Locked' : '');
+    final underLabelColor = user != null
+        ? Colors.white
+        : (seat['is_locked'] == true ? Colors.amber : Colors.white38);
+    final seatIndexBadge = _SeatIndexDot(index: index + 1, scale: seatScale);
+    final receivedTotal = user != null && user['id'] != null
+        ? (pkActive
+              ? (pkContributions[user['id']?.toString() ?? ''] ?? 0)
+              : (_seatGiftTotals[user['id']] ?? 0))
+        : 0;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -8456,49 +8466,62 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           ),
         ),
         const SizedBox(height: 1),
-        Text(
-          user != null
-              ? user['username']
-              : (seat['is_locked'] == true ? 'Locked' : 'No.${index + 1}'),
-          style: TextStyle(
-            color: user != null
-                ? Colors.white
-                : (seat['is_locked'] == true ? Colors.amber : Colors.white38),
-            fontSize: 9,
-            height: 1.0,
-            fontWeight: user != null ? FontWeight.bold : FontWeight.normal,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        if (user != null)
-          Container(
-            margin: const EdgeInsets.only(top: 1),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-            decoration: BoxDecoration(
-              color: Colors.black45,
-              borderRadius: BorderRadius.circular(8),
-            ),
+        // Under-seat: [seat #] truncated name, then pink heart + received total.
+        if (underLabel.isEmpty)
+          seatIndexBadge
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                seatIndexBadge,
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text(
+                    underLabel,
+                    textAlign: TextAlign.start,
+                    style: TextStyle(
+                      color: underLabelColor,
+                      fontSize: (9 * seatScale).clamp(8.0, 10.0),
+                      height: 1.0,
+                      fontWeight:
+                          user != null ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (user != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.favorite, color: Color(0xFFFF4081), size: 8),
+                Icon(
+                  Icons.favorite_rounded,
+                  color: const Color(0xFFFF4D8D),
+                  size: (9 * seatScale).clamp(8.0, 11.0),
+                ),
                 const SizedBox(width: 2),
                 Text(
-                  NumberFormatter.format(
-                    user != null && user['id'] != null
-                        ? (pkActive
-                              ? (pkContributions[user['id']?.toString() ??
-                                        ''] ??
-                                    0)
-                              : (_seatGiftTotals[user['id']] ?? 0))
-                        : 0,
-                  ).toLowerCase(),
-                  style: const TextStyle(
+                  _formatSeatReceivedTotal(receivedTotal),
+                  style: TextStyle(
                     color: Colors.white,
-                    fontSize: 7,
+                    fontSize: (8 * seatScale).clamp(7.0, 9.0),
                     height: 1.0,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
+                    shadows: const [
+                      Shadow(
+                        color: Colors.black54,
+                        blurRadius: 2,
+                        offset: Offset(0, 0.5),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -8506,6 +8529,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           ),
       ],
     );
+  }
+
+  /// Screenshot-style totals: full digits for common sizes; compact above 100k.
+  static String _formatSeatReceivedTotal(int total) {
+    if (total < 100000) return total.toString();
+    return NumberFormatter.format(total).toLowerCase();
   }
 
   Future<void> _handleSeatTap(int index) async {
@@ -13656,6 +13685,58 @@ class _VoiceWaveIndicatorState extends State<VoiceWaveIndicator>
         border: Border.all(
           color: Colors.yellowAccent.withValues(alpha: opacity),
           width: 2,
+        ),
+      ),
+    );
+  }
+}
+
+/// Colored seat-index chip beside the under-seat display name (screenshot style).
+class _SeatIndexDot extends StatelessWidget {
+  const _SeatIndexDot({required this.index, this.scale = 1.0});
+
+  final int index;
+  final double scale;
+
+  static const _palette = <Color>[
+    Color(0xFFFF4D8D),
+    Color(0xFFE040FB),
+    Color(0xFF7C4DFF),
+    Color(0xFF26C6DA),
+    Color(0xFFFF8A65),
+    Color(0xFFFFD54F),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final size = (11.0 * scale).clamp(10.0, 13.0);
+    final color = _palette[(index - 1).clamp(0, 999) % _palette.length];
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color.withValues(alpha: 0.92),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.35),
+          width: 0.6,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.35),
+            blurRadius: 2,
+            offset: const Offset(0, 0.5),
+          ),
+        ],
+      ),
+      child: Text(
+        '$index',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: (size * 0.58).clamp(6.0, 8.0),
+          fontWeight: FontWeight.w800,
+          height: 1.0,
         ),
       ),
     );

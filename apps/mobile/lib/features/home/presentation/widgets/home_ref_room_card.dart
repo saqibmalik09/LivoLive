@@ -39,7 +39,13 @@ class HomeRefRoomCard extends StatelessWidget {
     final hostAvatar = room['host_avatar']?.toString() ?? '';
     final cover = room['image_url']?.toString() ?? '';
     final online = (room['online_users_count'] as num?)?.toInt() ?? 0;
-    warmRoomBackgroundToDisk(context, room['background_url']?.toString());
+    final hostBg = room['background_url']?.toString().trim() ?? '';
+    if (hostBg.isNotEmpty) {
+      warmRoomBackgroundToDisk(context, hostBg);
+    } else {
+      // Rooms without a host bg will paint the dashboard default — warm it once.
+      warmDefaultRoomBackground(context);
+    }
     final pillText = TextStyle(
       color: Colors.white,
       fontSize: 22 * s,

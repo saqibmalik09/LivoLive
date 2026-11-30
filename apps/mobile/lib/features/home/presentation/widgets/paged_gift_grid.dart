@@ -83,6 +83,11 @@ class PagedGiftGrid extends StatefulWidget {
   final ValueChanged<ShopItem> onGiftSelected;
   final Map<String, Set<EventGiftMarkerKind>> eventMarkers;
 
+  /// When set, the selected cell shows an inline Send button (room gift sheet).
+  final ValueChanged<ShopItem>? onSendGift;
+  final bool isSending;
+  final String sendLabel;
+
   const PagedGiftGrid({
     super.key,
     required this.categoryIds,
@@ -92,6 +97,9 @@ class PagedGiftGrid extends StatefulWidget {
     required this.selectedGiftId,
     required this.onGiftSelected,
     this.eventMarkers = const {},
+    this.onSendGift,
+    this.isSending = false,
+    this.sendLabel = 'Send',
   });
 
   static const int crossAxisCount = 4;
@@ -99,7 +107,7 @@ class PagedGiftGrid extends StatefulWidget {
   static const int giftsPerPage = crossAxisCount * rowsPerPage;
   static const double gridSpacing = 12.0;
   static const double hPad = 16.0;
-  static const double cellAspectRatio = 0.88;
+  static const double cellAspectRatio = 0.82;
 
   static double gridHeightForWidth(double width) {
     final gridWidth = width - hPad * 2;
@@ -323,25 +331,35 @@ class _PagedGiftGridState extends State<PagedGiftGrid> {
     final isSelected = widget.selectedGiftId == gift.id;
     final markers =
         widget.eventMarkers[gift.id] ?? const <EventGiftMarkerKind>{};
+    final showInlineSend = isSelected && widget.onSendGift != null;
 
     return GestureDetector(
       onTap: () => widget.onGiftSelected(gift),
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
         margin: const EdgeInsets.all(1),
         decoration: BoxDecoration(
           color: isSelected
-              ? Colors.amber.withValues(alpha: 0.1)
+              ? Colors.amber.withValues(alpha: 0.12)
               : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected ? Colors.amber : Colors.white12,
-            width: 1,
+            color: isSelected ? const Color(0xFFFFD54F) : Colors.white12,
+            width: isSelected ? 2 : 1,
           ),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFFFFC107).withValues(alpha: 0.55),
+                    blurRadius: 10,
+                    spreadRadius: 0.5,
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           children: [
             Expanded(
-              flex: 10,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(1, 2, 1, 0),
                 child: Stack(
@@ -372,6 +390,44 @@ class _PagedGiftGridState extends State<PagedGiftGrid> {
                             color: Colors.amber,
                             size: 52,
                           ),
+                    if (showInlineSend)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                            vertical: 2,
+                          ),
+                          color: Colors.black.withValues(alpha: 0.55),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Iconsax.coin,
+                                color: Colors.amber,
+                                size: 9,
+                              ),
+                              const SizedBox(width: 2),
+                              Flexible(
+                                child: Text(
+                                  NumberFormatter.format(gift.priceCoins),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.0,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     if (markers.isNotEmpty)
                       Positioned(
                         top: 0,
@@ -382,43 +438,89 @@ class _PagedGiftGridState extends State<PagedGiftGrid> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(1, 0, 1, 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    gift.name,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 7.5,
-                      fontWeight: FontWeight.bold,
-                      height: 1.0,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Iconsax.coin, color: Colors.amber, size: 7),
-                      const SizedBox(width: 1),
-                      Text(
-                        NumberFormatter.format(gift.priceCoins),
-                        style: const TextStyle(
-                          color: Colors.amber,
-                          fontSize: 7.5,
-                          fontWeight: FontWeight.bold,
-                          height: 1.0,
-                        ),
+            if (showInlineSend)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(3, 2, 3, 3),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.isSending
+                      ? null
+                      : () => widget.onSendGift!(gift),
+                  child: Container(
+                    width: double.infinity,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(4),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFFFFF59D),
+                          Color(0xFFFFD54F),
+                          Color(0xFFFFC107),
+                        ],
                       ),
-                    ],
+                    ),
+                    child: widget.isSending
+                        ? const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.5,
+                              color: Colors.black,
+                            ),
+                          )
+                        : Text(
+                            widget.sendLabel,
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              height: 1.0,
+                            ),
+                          ),
                   ),
-                ],
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(1, 0, 1, 2),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      gift.name,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 7.5,
+                        fontWeight: FontWeight.bold,
+                        height: 1.0,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Iconsax.coin, color: Colors.amber, size: 7),
+                        const SizedBox(width: 1),
+                        Text(
+                          NumberFormatter.format(gift.priceCoins),
+                          style: const TextStyle(
+                            color: Colors.amber,
+                            fontSize: 7.5,
+                            fontWeight: FontWeight.bold,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

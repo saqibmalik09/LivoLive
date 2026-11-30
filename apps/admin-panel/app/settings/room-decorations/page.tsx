@@ -1,9 +1,10 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { CustomBackgroundPriceForm } from "@/components/CustomBackgroundPriceForm";
+import { DefaultRoomBackgroundForm } from "@/components/DefaultRoomBackgroundForm";
 import { ArrowLeft, Plus, Palette } from "lucide-react";
 import Link from "next/link";
 export default async function RoomDecorationsPage() {
-  const [{ data: decorations }, { data: priceSetting }] = await Promise.all([
+  const [{ data: decorations }, { data: settings }] = await Promise.all([
     supabaseAdmin
       .from("room_decorations")
       .select("*")
@@ -11,11 +12,13 @@ export default async function RoomDecorationsPage() {
       .order("created_at", { ascending: false }),
     supabaseAdmin
       .from("system_settings")
-      .select("value")
-      .eq("key", "room_custom_background_price")
-      .maybeSingle(),
+      .select("key, value")
+      .in("key", ["room_custom_background_price", "default_room_background_url"]),
   ]);
+  const priceSetting = settings?.find((s) => s.key === "room_custom_background_price");
+  const defaultBgSetting = settings?.find((s) => s.key === "default_room_background_url");
   const customPrice = parseInt(priceSetting?.value ?? "500", 10) || 0;
+  const defaultBgUrl = defaultBgSetting?.value?.toString().trim() ?? "";
   return (
     <div className="space-y-10 pb-32">
       <Link
@@ -46,6 +49,8 @@ export default async function RoomDecorationsPage() {
           <Plus size={20} /> Add background
         </Link>
       </header>
+
+      <DefaultRoomBackgroundForm initialUrl={defaultBgUrl} />
 
       <CustomBackgroundPriceForm initialPrice={customPrice} />
 

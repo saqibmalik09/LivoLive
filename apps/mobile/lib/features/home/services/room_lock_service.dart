@@ -10,7 +10,6 @@ import 'package:sk_live/core/services/room_floating_bubble_service.dart';
 import 'package:sk_live/core/services/app_telemetry.dart';
 import 'package:sk_live/core/services/orbit_voice_session_service.dart';
 import 'package:sk_live/core/util/app_constants.dart';
-import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/features/home/services/room_realtime_socket.dart';
 import 'package:sk_live/core/widgets/room_background_media.dart';
 import 'package:sk_live/features/home/presentation/pages/room_live_screen.dart';
@@ -167,7 +166,8 @@ Future<void> openRoomLive(
   }
   if (!context.mounted) return;
   // Backdrop decode starts on the tap, in parallel with the route push.
-  precacheRoomBackground(context, room['background_url']?.toString());
+  // Falls back to dashboard default when the room has no host background.
+  precacheEffectiveRoomBackground(context, room['background_url']?.toString());
   // Seats and voice start on the tap too, not after the room screen has been
   // built: the gateway join and the LiveKit connect overlap the first frames.
   final mayStartEarly =
@@ -246,15 +246,20 @@ class _RoomEnterShellState extends State<_RoomEnterShell> {
   @override
   Widget build(BuildContext context) {
     if (_live) return RoomLiveScreen(room: widget.room);
-    final background = widget.room['background_url']?.toString() ?? '';
-    final cover = widget.room['image_url']?.toString() ?? '';
-    final url = background.isNotEmpty ? background : cover;
-    final still = url.isNotEmpty && !MediaUrlUtil.isSvgaUrl(url);
+    final background = widget.room['background_url']?.toString().trim() ?? '';
+    final cover = widget.room['image_url']?.toString().trim() ?? '';
+    // Host bg → room cover for first frame → EffectiveRoomBackground
+    // (dashboard default / bundled asset) when neither is set.
+    final hostOrCover = background.isNotEmpty
+        ? background
+        : (cover.isNotEmpty ? cover : null);
     return Scaffold(
       backgroundColor: roomBackdropColor,
-      body: still
-          ? RoomBackgroundMedia(url: url, fit: BoxFit.cover, darkenAlpha: 0.2)
-          : const RoomDefaultBackground(fit: BoxFit.cover, darkenAlpha: 0.2),
+      body: EffectiveRoomBackground(
+        roomBackgroundUrl: hostOrCover,
+        fit: BoxFit.cover,
+        darkenAlpha: 0.2,
+      ),
     );
   }
 }

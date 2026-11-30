@@ -131,6 +131,12 @@ class UploadService {
       bucket: 'profiles',
       pathPrefix: 'rooms/',
       updateUser: false,
+      // Listing cover: square JPEG, capped so room cards stay light.
+      maxWidth: 1080,
+      maxHeight: 1080,
+      compressQuality: 78,
+      pickMaxDimension: 1600,
+      pickQuality: 82,
     );
   }
 
@@ -147,6 +153,12 @@ class UploadService {
       pathPrefix: '',
       updateUser: false,
       cropTitle: 'Crop room background (9:16)',
+      // Live bg / effect custom image: phone-sized JPEG, not raw camera PNG.
+      maxWidth: 1080,
+      maxHeight: 1920,
+      compressQuality: 75,
+      pickMaxDimension: 2048,
+      pickQuality: 80,
     );
   }
 
@@ -215,6 +227,12 @@ class UploadService {
     required bool updateUser,
     bool profileIsAvatar = true,
     String cropTitle = 'Crop Image',
+    int? maxWidth,
+    int? maxHeight,
+    int compressQuality = 85,
+    ImageCompressFormat compressFormat = ImageCompressFormat.jpg,
+    int pickMaxDimension = 2048,
+    int pickQuality = 85,
   }) async {
     try {
       final source = await _showSourcePicker(context);
@@ -222,7 +240,9 @@ class UploadService {
 
       final XFile? pickedFile = await _picker.pickImage(
         source: source,
-        imageQuality: 80,
+        maxWidth: pickMaxDimension.toDouble(),
+        maxHeight: pickMaxDimension.toDouble(),
+        imageQuality: pickQuality,
       );
 
       if (pickedFile == null) return null;
@@ -244,6 +264,10 @@ class UploadService {
       final croppedFile = await ImageCropper().cropImage(
         sourcePath: pickedFile.path,
         aspectRatio: aspectRatio,
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+        compressFormat: compressFormat,
+        compressQuality: compressQuality.clamp(1, 100),
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: cropTitle,
@@ -268,7 +292,9 @@ class UploadService {
       if (user == null) throw 'User not authenticated';
 
       final file = File(croppedFile.path);
-      final fileExt = pickedFile.path.split('.').last;
+      final fileExt = compressFormat == ImageCompressFormat.png ? 'png' : 'jpg';
+      final contentType =
+          compressFormat == ImageCompressFormat.png ? 'image/png' : 'image/jpeg';
       final fileName = '${DateTime.now().millisecondsSinceEpoch}.$fileExt';
 
       final filePath = '${user.id}/$pathPrefix$fileName';
@@ -278,7 +304,11 @@ class UploadService {
           .upload(
             filePath,
             file,
-            fileOptions: const FileOptions(cacheControl: '3600', upsert: true),
+            fileOptions: FileOptions(
+              cacheControl: '3600',
+              upsert: true,
+              contentType: contentType,
+            ),
           );
 
       final String publicUrl = _supabase.storage

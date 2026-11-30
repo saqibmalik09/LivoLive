@@ -337,7 +337,7 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
               ),
             ),
           ),
-          _buildFooter(coins, allMembers),
+          _buildFooter(coins),
         ],
       ),
     );
@@ -381,6 +381,22 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
       },
       selectedGiftId: _selectedGift?['id'] as String?,
       eventMarkers: eventMarkers,
+      isSending: _isSending,
+      sendLabel: context.l10n.chat_send,
+      onSendGift: (gift) {
+        setState(
+          () => _selectedGift = {
+            'id': gift.id,
+            'name': gift.name,
+            'price_coins': gift.priceCoins,
+            'icon_url': gift.imageUrl,
+            'svga_url': gift.svgaUrl,
+            'is_full_screen': gift.isFullScreen,
+          },
+        );
+        GiftMedia.prefetch(gift.svgaUrl ?? '');
+        _handleSendGift(_getAllMembers());
+      },
       onGiftSelected: (gift) {
         setState(
           () => _selectedGift = {
@@ -512,7 +528,7 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
     );
   }
 
-  Widget _buildFooter(int coins, List<Map<String, dynamic>> members) {
+  Widget _buildFooter(int coins) {
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -520,14 +536,14 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
         16,
         MediaQuery.of(context).padding.bottom + 10,
       ),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.black,
         border: Border(top: BorderSide(color: Colors.white10)),
       ),
       child: Row(
         children: [
           const Icon(Iconsax.coin, color: Colors.amber, size: 18),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Text(
             NumberFormatter.format(coins),
             style: const TextStyle(
@@ -536,36 +552,9 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
               fontSize: 16,
             ),
           ),
-          const Icon(Icons.chevron_right, color: Colors.white24, size: 16),
+          const Icon(Icons.chevron_right, color: Colors.white54, size: 18),
           const Spacer(),
           _buildQuantitySelector(),
-          const SizedBox(width: 12),
-          ElevatedButton(
-            // Always tappable — show why send failed instead of a dead grey button.
-            onPressed: _isSending ? null : () => _handleSendGift(members),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.amber,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(25),
-              ),
-              disabledBackgroundColor: Colors.white10,
-            ),
-            child: _isSending
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.black,
-                    ),
-                  )
-                : Text(
-                    context.l10n.chat_send,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-          ),
         ],
       ),
     );
@@ -578,22 +567,31 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
       color: const Color(0xFF1A1A1A),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.white10,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(8),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFFFF59D),
+              Color(0xFFFFD54F),
+              Color(0xFFFFC107),
+            ],
+          ),
         ),
         child: Row(
           children: [
             Text(
               '$_selectedQuantity',
               style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+                color: Colors.black,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
               ),
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.arrow_drop_up, color: Colors.white60),
+            const SizedBox(width: 2),
+            const Icon(Icons.arrow_drop_up, color: Colors.black, size: 20),
           ],
         ),
       ),
