@@ -6584,7 +6584,88 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             // that makes games hang only inside busy rooms.
             body: TickerMode(
               enabled: gameOverlayOpen == 0,
-              child: Stack(
+              child: _buildRoomBodyStack(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Content signatures. Each big section of the room is wrapped in a
+  /// [_RoomSection] with a signature built from exactly the state that
+  /// section displays, so a socket event re-layouts only the sections whose
+  /// data actually changed — a chat message no longer rebuilds the seats, a
+  /// seat change no longer rebuilds the chat, and nothing rebuilds the whole
+  /// 13k-line screen. Updates stay instant; they just stop costing everything.
+  Object _headerSignature() {
+    final room = _roomData ?? widget.room;
+    return Object.hash(
+      (widget.room['title'] ?? _roomData?['title'])?.toString(),
+      (widget.room['image_url'] ?? _roomData?['image_url'])?.toString(),
+      room['public_id']?.toString() ?? room['id']?.toString(),
+    );
+  }
+
+  Object _chipsRowSignature() {
+    var seated = 0;
+    for (final s in _seats) {
+      final id = s['user_id']?.toString();
+      if (id != null && id.isNotEmpty) seated++;
+    }
+    final first = _onlineUsers.isEmpty ? null : _onlineUsers.first;
+    return Object.hash(
+      _showRoomSpending,
+      seated,
+      _onlineUsers.length,
+      first?['id']?.toString(),
+      first?['avatar_url']?.toString(),
+    );
+  }
+
+  Object _seatsSignature(
+    RoomPkSession? pkSession,
+    Map<String, int> pkContributions,
+  ) {
+    final layout = _resolveRoomMicLayout();
+    return Object.hash(
+      _snapshotSignature(_seats),
+      _snapshotSignature(_seatGiftTotals),
+      _snapshotSignature(_cpPartnerByUserId),
+      _mySeatIndex,
+      _isMuted,
+      _isLocalPublishing,
+      layout.id,
+      layout.micCount,
+      pkSession?.id,
+      pkSession?.isActive,
+      pkSession?.isSolo,
+      _snapshotSignature(pkContributions),
+    );
+  }
+
+  Object _chatSignature() {
+    return Object.hash(
+      _chatListVersion.value,
+      _activeTab,
+      _roomData?['admin_only_chat'] == true,
+      _canManageRoom,
+      _roomAnnouncementText(),
+    );
+  }
+
+  Widget _buildRoomBodyStack() {
+    // Provider watches live here — never inside a cached section — so the
+    // subscriptions are renewed on every root rebuild even while a section's
+    // own build is being skipped.
+    final pkRoomId = widget.room['id'].toString();
+    final pkSession = ref.watch(roomPkSessionProvider(pkRoomId)).valueOrNull;
+    final pkContributions = (pkSession != null && pkSession.isActive)
+        ? ref.watch(roomPkContributionsProvider(pkSession.id)).valueOrNull ??
+              const <String, int>{}
+        : const <String, int>{};
+    final unreadDmCount = friendMessagesUnreadCount(ref);
+    return Stack(
               children: [
                 // Each section repaints on its own: speaking waves on the seats,
                 // an animated background and new chat lines no longer repaint
@@ -6615,8 +6696,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 SafeArea(
                   child: Column(
                     children: [
-                      RepaintBoundary(child: _buildHeader()),
-                      _buildHeaderChipsRow(),
+                      _RoomSection(
+                        signature: _headerSignature(),
+                        builder: (_) => RepaintBoundary(child: _buildHeader()),
+                      ),
+                      _RoomSection(
+                        signature: _chipsRowSignature(),
+                        builder: (_) => _buildHeaderChipsRow(),
+                      ),
                       if (!_showExitSidebar)
                         RoomYoutubePlayerHost(controller: _youtubeSync),
 
@@ -6650,18 +6737,32 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                   );
                                 },
                               ),
-                              RepaintBoundary(child: _buildSeatsGrid()),
+                              _RoomSection(
+                                signature: _seatsSignature(
+                                  pkSession,
+                                  pkContributions,
+                                ),
+                                builder: (_) => RepaintBoundary(
+                                  child: _buildSeatsGrid(
+                                    pkSession: pkSession,
+                                    pkContributions: pkContributions,
+                                  ),
+                                ),
+                              ),
                               RepaintBoundary(
                                 child: ListenableBuilder(
                                   listenable: _chatListVersion,
                                   builder: (context, _) {
-                                    return Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        _buildChatTabs(),
-                                        _buildRoomAnnouncementBar(),
-                                        _buildChatArea(),
-                                      ],
+                                    return _RoomSection(
+                                      signature: _chatSignature(),
+                                      builder: (_) => Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _buildChatTabs(),
+                                          _buildRoomAnnouncementBar(),
+                                          _buildChatArea(),
+                                        ],
+                                      ),
                                     );
                                   },
                                 ),
@@ -6670,7 +6771,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                           ),
                         ),
                       ),
-                      _buildBottomToolbar(),
+                      _RoomSection(
+                        signature: Object.hash(
+                          unreadDmCount,
+                          _mySeatIndex,
+                          _isMuted,
+                          _roomAudioMuted,
+                          _canManageRoom,
+                        ),
+                        builder: (_) => _buildBottomToolbar(unreadDmCount),
+                      ),
                     ],
                   ),
                 ),
@@ -6797,12 +6907,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   ),
                 ),
               ],
-            ),
-            ),
-          ),
-        ),
-      ),
-    );
+            );
   }
 
   double _seatGridHeightEstimate(BuildContext context) {
@@ -7995,17 +8100,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
   }
 
-  Widget _buildSeatsGrid() {
+  Widget _buildSeatsGrid({
+    required RoomPkSession? pkSession,
+    required Map<String, int> pkContributions,
+  }) {
     final layout = _resolveRoomMicLayout();
     final micCount = layout.micCount;
     final columns = layout.maxColumns;
-    final roomId = widget.room['id'].toString();
-    final pkSession = ref.watch(roomPkSessionProvider(roomId)).valueOrNull;
     final pkActive = pkSession?.isActive == true;
     final pkSolo = pkSession?.isSolo == true;
-    final pkContributions = pkSession != null && pkActive
-        ? ref.watch(roomPkContributionsProvider(pkSession.id)).valueOrNull ?? {}
-        : const <String, int>{};
 
     return Container(
       key: _seatsGridKey,
@@ -10969,6 +11072,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (!mounted) return;
     _fullScreenGiftShowing = true;
     debugPrint('Showing full screen gift: $svgaUrl');
+    final showMs = GiftShowDuration.lookup(
+      svgaUrl: svgaUrl,
+      iconUrl: fallbackIconUrl,
+    );
     late OverlayEntry entry;
     entry = OverlayEntry(
       builder: (context) {
@@ -10982,6 +11089,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     svgaUrl: svgaUrl,
                     fallbackIconUrl: fallbackIconUrl,
                     muted: _roomAudioMuted,
+                    showMs: showMs,
                     onFinished: () {
                       _onFullScreenGiftFinished(entry);
                     },
@@ -10997,8 +11105,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     Overlay.of(context).insert(entry);
 
     // Safety net only; the gift reports its own end. Long enough for a slow
-    // first download (up to 25 s) plus the animation itself.
-    Future.delayed(const Duration(seconds: 40), () {
+    // first download (up to 25 s) plus the animation or its "Show for" time.
+    Future.delayed(Duration(milliseconds: 40000 + showMs), () {
       if (_fullScreenGiftOverlayEntry == entry) {
         _onFullScreenGiftFinished(entry);
       }
@@ -11482,9 +11590,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return (frameUrl: frameUrl, iconUrl: iconUrl, svgaUrl: svgaUrl);
   }
 
-  Widget _buildBottomToolbar() {
-    final unreadDmCount = friendMessagesUnreadCount(ref);
-
+  Widget _buildBottomToolbar(int unreadDmCount) {
     return ValueListenableBuilder<bool>(
       valueListenable: _chatBarOpen,
       builder: (context, chatOpen, _) => _bottomToolbarBody(
@@ -13091,7 +13197,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
+      builder: (context) => GameOverlayScope(
+        child: Container(
         height: MediaQuery.of(context).size.height * (pct / 100.0),
         decoration: const BoxDecoration(
           color: Colors.black,
@@ -13141,7 +13248,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   mediaPlaybackRequiresUserGesture: false,
                   allowsInlineMediaPlayback: true,
                   javaScriptEnabled: true,
-                  useHybridComposition: true,
+                  // Hybrid composition merges Flutter's raster thread into the
+                  // Android UI thread, so every room frame behind the sheet
+                  // stole time from the game. Texture layer keeps them apart.
+                  useHybridComposition: false,
                   domStorageEnabled: true,
                   useShouldOverrideUrlLoading: true,
                   mixedContentMode: baishun
@@ -13483,6 +13593,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -13760,3 +13871,43 @@ class _SeatSoundWaves extends StatelessWidget {
     );
   }
 }
+
+/// Rebuilds its subtree only when [signature] changes.
+///
+/// The room screen's State calls setState on every socket event, which used
+/// to re-layout the entire screen each time. Each section is wrapped in one
+/// of these with a signature derived from exactly the data it displays, so
+/// an event rebuilds only the sections it affects, immediately, and skips
+/// the rest entirely (the cached child is the identical widget instance, so
+/// Flutter does not descend into it). Tap handlers inside stay live: they
+/// are State methods that read current fields when invoked.
+class _RoomSection extends StatefulWidget {
+  const _RoomSection({required this.signature, required this.builder});
+
+  final Object signature;
+  final WidgetBuilder builder;
+
+  @override
+  State<_RoomSection> createState() => _RoomSectionState();
+}
+
+class _RoomSectionState extends State<_RoomSection> {
+  Widget? _built;
+  Object? _signature;
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _built = null; // rebuild after hot reload
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_built == null || _signature != widget.signature) {
+      _signature = widget.signature;
+      _built = widget.builder(context);
+    }
+    return _built!;
+  }
+}
+

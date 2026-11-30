@@ -1,3 +1,5 @@
+import 'package:sk_live/core/util/media_url_util.dart';
+
 /// How long each gift holds in the centre of the room before it flies to the
 /// receivers, as set per gift on the dashboard ("Show for (seconds)").
 ///
@@ -18,11 +20,28 @@ class GiftShowDuration {
 
   static final Map<String, int> _byMedia = <String, int>{};
 
+  /// One key per file. The catalog stores URLs with the storage host
+  /// rewritten (and icons through the image-render path), while socket
+  /// echoes and database rows carry the raw column value, so exact-string
+  /// keys missed each other and the dashboard time fell back to the default.
+  static String _key(String? raw) {
+    var url = raw?.trim() ?? '';
+    if (url.isEmpty) return '';
+    url = SupabaseImageTransform.rewriteStorageHost(url);
+    final cut = url.indexOf(RegExp(r'[?#]'));
+    if (cut >= 0) url = url.substring(0, cut);
+    return url.replaceFirst(
+      '/storage/v1/render/image/public/',
+      '/storage/v1/object/public/',
+    );
+  }
+
   static void remember({String? svgaUrl, String? iconUrl, Object? ms}) {
-    if (ms is! num) return;
-    final value = ms.toInt().clamp(0, maxMs);
+    final num? parsed = ms is num ? ms : num.tryParse(ms?.toString() ?? '');
+    if (parsed == null) return;
+    final value = parsed.toInt().clamp(0, maxMs);
     for (final raw in [svgaUrl, iconUrl]) {
-      final key = raw?.trim() ?? '';
+      final key = _key(raw);
       if (key.isEmpty) continue;
       _byMedia.remove(key);
       _byMedia[key] = value;
@@ -35,14 +54,10 @@ class GiftShowDuration {
   /// The configured hold in ms; 0 means the animation's own length. Gifts
   /// nobody configured get [defaultMs].
   static int lookup({String svgaUrl = '', String iconUrl = ''}) {
-    final svga = svgaUrl.trim();
-    if (svga.isNotEmpty) {
-      final hit = _byMedia[svga];
-      if (hit != null) return hit;
-    }
-    final icon = iconUrl.trim();
-    if (icon.isNotEmpty) {
-      final hit = _byMedia[icon];
+    for (final raw in [svgaUrl, iconUrl]) {
+      final key = _key(raw);
+      if (key.isEmpty) continue;
+      final hit = _byMedia[key];
       if (hit != null) return hit;
     }
     return defaultMs;

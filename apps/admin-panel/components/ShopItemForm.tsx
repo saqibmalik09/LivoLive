@@ -21,10 +21,22 @@ interface ShopItemFormProps {
   item?: any;
   categories: any[];
 }
-// MP4 shares the svga_url column; the app picks the player by extension.
-function isVideoAnimationUrl(url: string): boolean {
-  return /\.(mp4|m4v|mov|webm)(\?|#|$)/i.test(url.trim());
+// Every animation format shares the svga_url column; the app picks the
+// player by extension (SVGA, video, animated image, Lottie JSON).
+type AnimationKind = "svga" | "video" | "image" | "lottie";
+function animationKindOf(name: string, mime = ""): AnimationKind {
+  const s = name.trim().toLowerCase().split(/[?#]/)[0];
+  if (mime.startsWith("video/") || /\.(mp4|m4v|mov|webm)$/.test(s)) return "video";
+  if (/\.json$/.test(s) || mime === "application/json") return "lottie";
+  if (mime.startsWith("image/") || /\.(gif|webp|apng|png|jpe?g)$/.test(s)) return "image";
+  return "svga";
 }
+const ANIMATION_LABEL: Record<AnimationKind, string> = {
+  svga: "SVGA",
+  video: "VIDEO",
+  image: "GIF/WEBP",
+  lottie: "LOTTIE",
+};
 export function ShopItemForm({ item, categories }: ShopItemFormProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -33,8 +45,8 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
   const [svgaUrl, setSvgaUrl] = useState(item?.svga_url || "");
   const [svgaPreviewSrc, setSvgaPreviewSrc] = useState(item?.svga_url || "");
   const [svgaPreviewKey, setSvgaPreviewKey] = useState(Date.now());
-  const [previewIsVideo, setPreviewIsVideo] = useState(
-    isVideoAnimationUrl(item?.svga_url || ""),
+  const [previewKind, setPreviewKind] = useState<AnimationKind>(
+    animationKindOf(item?.svga_url || ""),
   );
   const [previewMode, setPreviewMode] = useState<"image" | "svga">(
     item?.svga_url ? "svga" : "image",
@@ -59,7 +71,7 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
       }
       const localUrl = URL.createObjectURL(file);
       svgaBlobRef.current = localUrl;
-      setPreviewIsVideo(file.type.startsWith("video/") || isVideoAnimationUrl(file.name));
+      setPreviewKind(animationKindOf(file.name, file.type));
       setSvgaPreviewSrc(localUrl);
       setSvgaPreviewKey(Date.now());
       setPreviewMode("svga");
@@ -101,9 +113,12 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
       is_for_sale: formData.get("is_for_sale") === "on",
       is_gift: formData.get("is_gift") === "on",
       is_full_screen: formData.get("is_full_screen") === "on",
-      show_duration_ms: Math.round(
-        Math.max(0, Math.min(60, Number(formData.get("show_seconds")) || 0)) * 1000,
-      ),
+      show_duration_ms: (() => {
+        // Left empty means "not set": the 5 s default, not 0 (own length).
+        const raw = String(formData.get("show_seconds") ?? "").trim();
+        const secs = raw === "" || !Number.isFinite(Number(raw)) ? 5 : Number(raw);
+        return Math.round(Math.max(0, Math.min(60, secs)) * 1000);
+      })(),
       required_vip_level: parseInt((formData.get("required_vip_level") as string) || "0"),
       required_wealth_value: parseInt((formData.get("required_wealth_value") as string) || "0"),
       source_type: formData.get("source_type"),
@@ -138,7 +153,7 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
           <div className="aspect-square bg-black/60 flex items-center justify-center border-b border-white/5 relative group">
             {showSvgaPreview ? (
               <div className="absolute inset-4 overflow-hidden rounded-xl">
-                {previewIsVideo ? (
+                {previewKind === "video" ? (
                   <video
                     key={svgaPreviewKey}
                     src={
@@ -152,6 +167,24 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
                     controls
                     playsInline
                   />
+                ) : previewKind === "image" ? (
+                  <img
+                    key={svgaPreviewKey}
+                    src={
+                      (svgaPreviewSrc || svgaUrl).startsWith("blob:")
+                        ? svgaPreviewSrc || svgaUrl
+                        : publicMediaUrl(svgaPreviewSrc || svgaUrl)
+                    }
+                    alt="Animation preview"
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 h-full w-full object-contain"
+                  />
+                ) : previewKind === "lottie" ? (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+                    <Sparkles size={40} className="text-blue-400" />
+                    <span className="text-xs font-bold text-white/70">Lottie animation uploaded</span>
+                    <span className="text-[10px] text-white/40">Plays in the app</span>
+                  </div>
                 ) : (
                   <SvgaPreview
                     key={svgaPreviewKey}
@@ -198,7 +231,7 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
                       : "bg-black/60 text-white/70 border border-white/10"
                   }`}
                 >
-                  {previewIsVideo ? "MP4" : "SVGA"}
+                  {ANIMATION_LABEL[previewKind]}
                 </button>
               </div>
             )}
@@ -239,13 +272,13 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1 flex items-center gap-2">
-                  <Sparkles size={10} /> SVGA / MP4 Animation
+                  <Sparkles size={10} /> Animation (SVGA · MP4 · GIF · WebP · Lottie)
                 </label>
                 {svgaUrl && <CheckCircle2 size={12} className="text-blue-500" />}
               </div>
               <MediaDropPasteZone
-                accept=".svga,.mp4,video/mp4,application/octet-stream"
-                label="Drop SVGA or MP4 file"
+                accept=".svga,.mp4,.m4v,.mov,.webm,.gif,.webp,.apng,.png,.json,video/*,image/gif,image/webp,image/apng,image/png,application/json,application/octet-stream"
+                label="Drop any animation file"
                 hint="Drag & drop · click browse"
                 uploading={uploadingSvga}
                 disabled={uploadingImage}
@@ -258,18 +291,22 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
                 onChange={(e) => {
                   setSvgaUrl(e.target.value);
                   setSvgaPreviewSrc(e.target.value);
-                  setPreviewIsVideo(isVideoAnimationUrl(e.target.value));
+                  setPreviewKind(animationKindOf(e.target.value));
                   setSvgaPreviewKey(Date.now());
                   if (e.target.value) setPreviewMode("svga");
                 }}
-                placeholder="Or paste SVGA / MP4 URL https://.../.svga or .mp4"
+                placeholder="Or paste animation URL (.svga .mp4 .gif .webp .json)"
                 className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500/50 transition-all text-xs font-mono"
               />
               {(svgaPreviewSrc || svgaUrl) && (
                 <p className="text-[10px] text-blue-300/80">
-                  {previewIsVideo
-                    ? "MP4 plays in the preview above with sound. Use a black background; the app hides black so only the effect shows."
-                    : "SVGA plays in the preview above — switch Image / SVGA tabs to compare."}
+                  {previewKind === "video"
+                    ? "Video plays in the preview above with sound. Use a black background; the app hides black so only the effect shows."
+                    : previewKind === "image"
+                      ? "Animated GIF / WebP / APNG plays in the preview above and loops in the app."
+                      : previewKind === "lottie"
+                        ? "Lottie JSON plays in the app."
+                        : "SVGA plays in the preview above — switch Image / Animation tabs to compare."}
                 </p>
               )}
             </div>
@@ -288,8 +325,8 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
                 className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500/50 transition-all font-mono"
               />
               <p className="text-[10px] text-white/40">
-                0 = the animation&apos;s own length (3 s for still images). Every viewer holds the
-                gift on screen this long.
+                Default 5 s. 0 = the animation&apos;s own length (3 s for still images and GIFs).
+                Every viewer holds the gift on screen this long.
               </p>
             </div>
           </div>

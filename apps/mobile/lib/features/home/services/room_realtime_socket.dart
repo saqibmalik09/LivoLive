@@ -6,9 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:sk_live/core/util/app_constants.dart';
 import 'package:sk_live/core/services/app_telemetry.dart';
-import 'package:sk_live/core/util/gift_video_cache.dart';
-import 'package:sk_live/core/util/media_url_util.dart';
-import 'package:sk_live/core/util/svga_cache.dart';
+import 'package:sk_live/core/util/gift_media.dart';
 import 'package:sk_live/features/home/services/room_live_broadcast.dart';
 
 typedef RoomGatewayEventHandler =
@@ -293,11 +291,7 @@ class RoomRealtimeSocket {
         final data = _asMap(raw);
         final url = data?['svga_url']?.toString().trim() ?? '';
         if (url.isEmpty) return;
-        if (MediaUrlUtil.isVideoUrl(url)) {
-          unawaited(GiftVideoCache.prefetch([url], limit: 1));
-        } else if (MediaUrlUtil.isSvgaUrl(url)) {
-          unawaited(SvgaCache.preload([url]));
-        }
+        GiftMedia.prefetch(url);
       })
       ..on('dm:event', (raw) {
         final envelope = _asMap(raw);

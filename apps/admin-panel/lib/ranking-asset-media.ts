@@ -31,6 +31,17 @@ export function resolveRankingAssetContentType(file: Blob, fileName: string): st
       return "image/webp";
     case "gif":
       return "image/gif";
+    case "apng":
+      return "image/apng";
+    case "mp4":
+    case "m4v":
+      return "video/mp4";
+    case "mov":
+      return "video/quicktime";
+    case "webm":
+      return "video/webm";
+    case "json":
+      return "application/json";
     case "svga":
       return "application/octet-stream";
     default:

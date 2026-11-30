@@ -1,15 +1,14 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:sk_live/core/util/app_image_cache.dart';
+import 'package:sk_live/core/util/gift_media.dart';
 import 'package:sk_live/core/util/gift_show_duration.dart';
-import 'package:sk_live/core/util/gift_video_cache.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
-import 'package:sk_live/core/util/svga_cache.dart';
-import 'package:sk_live/core/widgets/gift_video_player.dart';
-import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/gift_animation_view.dart';
 
 class GiftFlightRequest {
   final String? dedupeKey;
@@ -114,11 +113,15 @@ class GiftFlightManagerState extends State<GiftFlightManager>
   static const int _heroFlyMs = 650;
   static const double _heroScale = 1.9;
 
-  /// Longest a first-time gift waits in the centre for its SVGA before
-  /// holding the icon instead.
-  /// Long on purpose: giving up early flew the listing PNG away on every
-  /// first send of a gift whose file was still downloading.
-  static const Duration _heroSvgaWait = Duration(seconds: 15);
+  /// How a first-time gift waits in the centre for its animation: up to
+  /// [_heroLoadAttempts] tries of [_heroLoadAttemptWait] each. A single
+  /// 15-second wait used to give up on slow mobile connections and fly the
+  /// listing PNG away — while the download quietly finished, which is why
+  /// only the second send looked animated. Retries share the in-flight
+  /// download, so this is one long patient wait, and only a genuinely
+  /// unreachable file falls back to the icon.
+  static const int _heroLoadAttempts = 3;
+  static const Duration _heroLoadAttemptWait = Duration(seconds: 20);
 
   /// Minimum time an animation that arrived late stays on screen before
   /// flying.
@@ -139,6 +142,14 @@ class GiftFlightManagerState extends State<GiftFlightManager>
   /// Past this many icons on screen a storm is going on; everything flies
   /// direct instead of queueing up in the middle.
   static const int _heroMaxActive = 16;
+
+  /// Gifts waiting for the centre while another shows for its full time.
+  static const int _heroQueueMax = 2;
+
+  /// A queued gift older than this flies direct instead of showing late.
+  static const int _heroQueueStaleMs = 12000;
+
+  final ListQueue<_PendingHero> _pendingHeroes = ListQueue<_PendingHero>();
 
   final Map<String, List<_RunnableBatch>> _chainQueues = {};
   final Map<String, Timer> _chainTimers = {};
@@ -194,6 +205,7 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     }
     _activeSingles.clear();
     _chainQueues.clear();
+    _pendingHeroes.clear();
     _scheduleRebuild();
   }
 
@@ -241,7 +253,9 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     }
 
     final isCombo = _noteGiftAndCheckCombo(request.comboKey);
-    if (isCombo) _releaseHeldHeroes(comboKey: request.comboKey);
+    if (isCombo && !_bumpHeldHeroCounter(request)) {
+      _releaseHeldHeroes(comboKey: request.comboKey);
+    }
     final hold =
         request.holdAtCenter &&
         !isCombo &&
@@ -250,37 +264,134 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (hold) {
-        _startHero(request, chainId);
-        return;
-      }
-      final start = request.resolveOffset(request.senderId);
-      final qty = request.quantity.clamp(1, 9999);
-      final durationMs = _waveFlightMs(qty);
-      final waveCount = qty < _maxAnimatedWaves ? qty : _maxAnimatedWaves;
-
-      final waves = <_RunnableBatch>[];
-      for (var wave = 0; wave < waveCount; wave++) {
-        final batch = _RunnableBatch(chainId: chainId, items: []);
-        for (final targetId in request.targetIds) {
-          final end = request.resolveOffset(targetId);
-          batch.items.add(
-            _SinglePending(
-              start: start,
-              end: end,
-              imageUrl: request.imageUrl,
-              durationMs: durationMs,
+        if (!_centreBusy) {
+          _startHero(request, chainId);
+          return;
+        }
+        // The centre belongs to another gift for its "Show for" time; this
+        // one takes over when that ends. Past the queue limit it flies
+        // direct, so a gift storm never backs up behind the centre.
+        if (_pendingHeroes.length < _heroQueueMax) {
+          _pendingHeroes.addLast(
+            _PendingHero(
+              request: request,
+              chainId: chainId,
+              queuedAtMs: DateTime.now().millisecondsSinceEpoch,
             ),
           );
-        }
-        if (batch.items.isNotEmpty) {
-          waves.add(batch);
+          _shortenWaitingHeroes();
+          return;
         }
       }
-
-      if (waves.isEmpty) return;
-      _chainQueues.putIfAbsent(chainId, () => []).addAll(waves);
-      _pumpChain(chainId);
+      _flyDirect(request, chainId, single: isCombo);
     });
+  }
+
+  /// Straight from the spawn point to the receivers, no centre hold. A
+  /// [single] flight (a combo tap) is one icon per receiver: the centre
+  /// counter already shows the total, and queued waves kept flying after
+  /// the user stopped.
+  void _flyDirect(
+    GiftFlightRequest request,
+    String chainId, {
+    bool single = false,
+  }) {
+    final start = request.resolveOffset(request.senderId);
+    final qty = request.quantity.clamp(1, 9999);
+    final durationMs = _waveFlightMs(qty);
+    final waveCount = single
+        ? 1
+        : (qty < _maxAnimatedWaves ? qty : _maxAnimatedWaves);
+
+    final waves = <_RunnableBatch>[];
+    for (var wave = 0; wave < waveCount; wave++) {
+      final batch = _RunnableBatch(chainId: chainId, items: []);
+      for (final targetId in request.targetIds) {
+        final end = request.resolveOffset(targetId);
+        batch.items.add(
+          _SinglePending(
+            start: start,
+            end: end,
+            imageUrl: request.imageUrl,
+            durationMs: durationMs,
+          ),
+        );
+      }
+      if (batch.items.isNotEmpty) {
+        waves.add(batch);
+      }
+    }
+
+    if (waves.isEmpty) return;
+    _chainQueues.putIfAbsent(chainId, () => []).addAll(waves);
+    _pumpChain(chainId);
+  }
+
+  /// A gift is holding in the centre (popping, showing, or waiting for its
+  /// animation to download).
+  bool get _centreBusy {
+    for (final flight in _activeSingles) {
+      final hero = flight.hero;
+      if (hero == null || !hero.drawWhileHeld) continue;
+      if (flight.controller.value < hero.holdEnd) return true;
+    }
+    return false;
+  }
+
+  /// Something is queued for the centre: a gift still downloading its
+  /// animation there gets a short look once ready instead of its full time,
+  /// so a slow download never blocks the queue for a minute.
+  void _shortenWaitingHeroes() {
+    for (final flight in _activeSingles) {
+      final hero = flight.hero;
+      if (hero != null && hero.waitingForSvga) hero.releaseRequested = true;
+    }
+  }
+
+  /// Hands the centre to the next queued gift once the current one leaves.
+  void _startNextHero() {
+    if (!mounted || _centreBusy) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    while (_pendingHeroes.isNotEmpty) {
+      final next = _pendingHeroes.removeFirst();
+      if (now - next.queuedAtMs > _heroQueueStaleMs) {
+        _flyDirect(next.request, next.chainId);
+        continue;
+      }
+      _startHero(next.request, next.chainId);
+      return;
+    }
+  }
+
+  void _watchHeroHandOff(_ActiveSingle flight) {
+    final hero = flight.hero!;
+    void check() {
+      if (flight.controller.value < hero.holdEnd) return;
+      flight.controller.removeListener(check);
+      scheduleMicrotask(_startNextHero);
+    }
+
+    flight.controller.addListener(check);
+  }
+
+  /// A fast repeat of the gift already animating in the centre climbs its
+  /// counter. The hold is not extended — it ends on its own schedule, so the
+  /// centre clears as soon as the sender stops — and the tap itself still
+  /// flies from the centre to the receivers. Returns false when nothing of
+  /// this gift is holding, so the caller releases whatever the sender had up.
+  bool _bumpHeldHeroCounter(GiftFlightRequest request) {
+    final svga = request.svgaUrl.trim();
+    var bumped = false;
+    for (final flight in _activeSingles) {
+      final hero = flight.hero;
+      if (hero == null || hero.comboKey != request.comboKey) continue;
+      if (hero.svgaUrl != svga) continue;
+      if (flight.controller.value >= hero.holdEnd) continue;
+      hero.quantity += request.quantity.clamp(1, 9999);
+      bumped = true;
+    }
+    if (bumped) _scheduleRebuild();
+    return bumped;
   }
 
   /// Records this gift's time for [comboKey] and says whether it follows the
@@ -350,7 +461,6 @@ class GiftFlightManagerState extends State<GiftFlightManager>
   /// few sends of every gift only ever showed the listing image.
   void _startHero(GiftFlightRequest request, String chainId) {
     if (_activeSingles.length >= _maxActiveFlights) return;
-    _releaseHeldHeroes();
     final box = context.findRenderObject() as RenderBox?;
     final size = (box != null && box.hasSize)
         ? box.size
@@ -397,33 +507,24 @@ class GiftFlightManagerState extends State<GiftFlightManager>
       group.add(flight);
       index++;
     }
+    if (group.isNotEmpty) _watchHeroHandOff(group.first);
     if (!ready && group.isNotEmpty) _holdUntilSvgaReady(group, svga, configuredMs);
     _scheduleRebuild();
   }
 
-  /// The gift's animation (SVGA or MP4) can play without a network wait.
-  static bool _animationReady(String url) => MediaUrlUtil.isVideoUrl(url)
-      ? GiftVideoCache.isReady(url)
-      : SvgaCache.isInMemory(url);
+  /// The gift's animation, in any format, can play without a network wait.
+  static bool _animationReady(String url) => GiftMedia.isReady(url);
 
-  static Future<void> _loadAnimation(String url) => MediaUrlUtil.isVideoUrl(url)
-      ? GiftVideoCache.file(url)
-      : SvgaCache.load(url);
+  static Future<void> _loadAnimation(String url) => GiftMedia.load(url);
 
-  /// [configuredMs] of 0 means the animation's own length; stills get 3 s.
+  /// [configuredMs] of 0 means the animation's own length; stills, and
+  /// formats whose length is not known yet, get 3 s.
   int _resolveHoldMs(int configuredMs, String svgaUrl) {
     if (configuredMs > 0) return configuredMs;
     if (svgaUrl.isEmpty) return GiftShowDuration.stillImageMs;
-    if (MediaUrlUtil.isVideoUrl(svgaUrl)) {
-      final ms = GiftVideoCache.durationMs(svgaUrl);
-      if (ms == null) return GiftShowDuration.stillImageMs;
-      return ms.clamp(1000, GiftShowDuration.maxMs);
-    }
-    final params = SvgaCache.peek(svgaUrl)?.params;
-    final fps = params?.fps ?? 0;
-    final frames = params?.frames ?? 0;
-    if (fps <= 0 || frames <= 0) return GiftShowDuration.stillImageMs;
-    return (frames * 1000 / fps).round().clamp(1000, GiftShowDuration.maxMs);
+    final ms = GiftMedia.lengthMs(svgaUrl);
+    if (ms == null) return GiftShowDuration.stillImageMs;
+    return ms.clamp(1000, GiftShowDuration.maxMs);
   }
 
   void _holdUntilSvgaReady(
@@ -498,12 +599,21 @@ class GiftFlightManagerState extends State<GiftFlightManager>
       }
     }
 
-    _loadAnimation(svgaUrl)
-        .timeout(_heroSvgaWait)
-        .then(
-          (_) => resume(loaded: true),
-          onError: (Object _) => resume(loaded: false),
-        );
+    unawaited(() async {
+      // Never fly the listing image just because the network is slow: a
+      // timed-out attempt rejoins the same in-flight download on the next
+      // try, so only a genuinely unreachable file gives up.
+      var loaded = false;
+      for (var tryNo = 1; tryNo <= _heroLoadAttempts && !loaded; tryNo++) {
+        try {
+          await _loadAnimation(svgaUrl).timeout(_heroLoadAttemptWait);
+          loaded = true;
+        } catch (e) {
+          debugPrint('[gift_fx] centre load try $tryNo failed: $e');
+        }
+      }
+      resume(loaded: loaded);
+    }());
   }
 
   int _waveFlightMs(int totalQuantity) {
@@ -821,6 +931,18 @@ class _GiftFlightPaint extends StatelessWidget {
   }
 }
 
+class _PendingHero {
+  final GiftFlightRequest request;
+  final String chainId;
+  final int queuedAtMs;
+
+  const _PendingHero({
+    required this.request,
+    required this.chainId,
+    required this.queuedAtMs,
+  });
+}
+
 class _RunnableBatch {
   final String chainId;
   final List<_SinglePending> items;
@@ -867,9 +989,12 @@ class _HeroTiming {
   final String comboKey;
   double popEnd;
   double holdEnd;
+
   final int startedAtMs;
   final bool drawWhileHeld;
-  final int quantity;
+
+  /// Climbs as combo taps are absorbed into this hero.
+  int quantity;
 
   /// The gift's animation, played in the centre instead of the still icon.
   /// Cleared when it fails to load, so the icon holds instead.
@@ -931,20 +1056,14 @@ class _HeroAnimatedIconState extends State<_HeroAnimatedIcon> {
           child: SizedBox(
             width: widget.size,
             height: widget.size,
-            child: MediaUrlUtil.isVideoUrl(widget.svgaUrl)
-                ? GiftVideoPlayer(
-                    url: widget.svgaUrl,
-                    muted: true,
-                    repeat: true,
-                    onLoaded: _onLoaded,
-                  )
-                : RaveSVGAPlayer(
-                    resUrl: widget.svgaUrl,
-                    fit: BoxFit.contain,
-                    repeat: true,
-                    filterQuality: FilterQuality.medium,
-                    onLoaded: _onLoaded,
-                  ),
+            child: GiftAnimationView(
+              url: widget.svgaUrl,
+              fit: BoxFit.contain,
+              repeat: true,
+              muted: true,
+              filterQuality: FilterQuality.medium,
+              onLoaded: _onLoaded,
+            ),
           ),
         ),
       ],

@@ -37,7 +37,10 @@ export async function uploadFile(formData: FormData) {
       contentType,
       upsert: true,
     });
-    if (error && isSvga) {
+    // A bucket MIME allow-list can reject a type it does not know (SVGA,
+    // Lottie JSON, APNG); the bytes are what the app plays, so store them
+    // without the type rather than fail the upload.
+    if (error) {
       ({ error } = await supabaseAdmin.storage
         .from("shop_assets")
         .upload(fileName, buffer, { upsert: true }));

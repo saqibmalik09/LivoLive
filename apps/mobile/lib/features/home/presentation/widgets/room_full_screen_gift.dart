@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:sk_live/core/util/media_url_util.dart';
-import 'package:sk_live/core/widgets/gift_video_player.dart';
-import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/gift_animation_view.dart';
 
 /// The full-screen gift animation, with a fallback for assets that never come.
 ///
@@ -19,12 +17,17 @@ class RoomFullScreenGift extends StatefulWidget {
     required this.onFinished,
     this.fallbackIconUrl = '',
     this.muted = false,
+    this.showMs = 0,
   });
 
   /// SVGA or MP4; an MP4 plays with its sound unless [muted].
   final String svgaUrl;
   final String fallbackIconUrl;
   final VoidCallback onFinished;
+
+  /// The dashboard's "Show for" time: the animation loops and closes after
+  /// this long from when it starts. 0 plays it once at its own length.
+  final int showMs;
 
   /// The room speaker is off, so the MP4 plays silently.
   final bool muted;
@@ -47,6 +50,7 @@ class RoomFullScreenGift extends StatefulWidget {
 class _RoomFullScreenGiftState extends State<RoomFullScreenGift> {
   Timer? _deadlineTimer;
   Timer? _fallbackTimer;
+  Timer? _showTimer;
   bool _svgaStarted = false;
   bool _showFallback = false;
   bool _reportedFinished = false;
@@ -68,6 +72,7 @@ class _RoomFullScreenGiftState extends State<RoomFullScreenGift> {
   void dispose() {
     _deadlineTimer?.cancel();
     _fallbackTimer?.cancel();
+    _showTimer?.cancel();
     super.dispose();
   }
 
@@ -80,16 +85,21 @@ class _RoomFullScreenGiftState extends State<RoomFullScreenGift> {
       '${widget.svgaUrl}',
     );
     if (_reportedFinished) return;
+    if (_svgaStarted) return; // a looping player reports each load once
     _svgaStarted = true;
     _deadlineTimer?.cancel();
     _fallbackTimer?.cancel();
+    if (widget.showMs > 0) {
+      _showTimer = Timer(Duration(milliseconds: widget.showMs), _finish);
+    }
     if (_showFallback && mounted) setState(() => _showFallback = false);
   }
 
   void _onSvgaFinished() {
     // A decode failure also lands here, before the animation ever started.
     if (_svgaStarted) {
-      _finish();
+      // A timed show ends on its timer, not on one pass of the animation.
+      if (widget.showMs <= 0) _finish();
       return;
     }
     debugPrint(
@@ -127,26 +137,19 @@ class _RoomFullScreenGiftState extends State<RoomFullScreenGift> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (MediaUrlUtil.isVideoUrl(widget.svgaUrl))
-          GiftVideoPlayer(
-            url: widget.svgaUrl,
-            muted: widget.muted,
-            repeat: false,
-            fit: BoxFit.cover,
-            streamIfNotCached: true,
-            onLoaded: _onSvgaLoaded,
-            onFinished: _onSvgaFinished,
-          )
-        else
-          RaveSVGAPlayer(
-            resUrl: widget.svgaUrl,
-            repeat: false,
-            fit: BoxFit.cover,
-            playbackSpeed: 1.5,
-            filterQuality: FilterQuality.medium,
-            onLoaded: _onSvgaLoaded,
-            onFinished: _onSvgaFinished,
-          ),
+        GiftAnimationView(
+          url: widget.svgaUrl,
+          muted: widget.muted,
+          repeat: widget.showMs > 0,
+          fit: BoxFit.cover,
+          streamIfNotCached: true,
+          // A timed show loops at natural speed; a single SVGA pass is sped
+          // up so a long effect does not hold the room.
+          playbackSpeed: widget.showMs > 0 ? 1.0 : 1.5,
+          filterQuality: FilterQuality.medium,
+          onLoaded: _onSvgaLoaded,
+          onFinished: _onSvgaFinished,
+        ),
         if (_showFallback && widget.fallbackIconUrl.isNotEmpty)
           Center(
             child: TweenAnimationBuilder<double>(

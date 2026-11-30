@@ -60,13 +60,21 @@ class AuthService {
     try {
       // Signing out first makes the account picker appear every time.
       try {
-        await _googleSignIn.signOut();
+        await _googleSignIn.signOut().timeout(const Duration(seconds: 8));
       } catch (_) {}
 
       GoogleSignInAccount? googleUser;
       Object? pickError;
       try {
-        googleUser = await _googleSignIn.signIn();
+        // Without a cap, a misconfigured SHA / Play Services stall looked like
+        // a 1–2 minute "network" hang after the account was picked.
+        googleUser = await _googleSignIn.signIn().timeout(
+          const Duration(seconds: 45),
+          onTimeout: () => throw TimeoutException(
+            'Google account picker timed out. Check phone Google Play Services '
+            'and that this release SHA is on Livo\'s Android OAuth client.',
+          ),
+        );
       } catch (e) {
         pickError = e;
         debugPrint('[GoogleAuth] signIn failed: $e');
@@ -96,8 +104,10 @@ class AuthService {
         accessToken = _lastGoogleAccessToken;
       }
       if (idToken == null || idToken.isEmpty) {
-        throw 'No ID Token from Google. Check Web client ID + Android SHA-1 '
-            '(Play App Signing) on the same Cloud project as the Web client.';
+        throw 'No ID Token from Google. Livo release SHA-1 '
+            '28:88:48:17:61:CC:25:84:69:FE:2F:07:A9:5C:28:D5:00:B3:5E:CB '
+            'must be on the existing Android OAuth client for com.sklive.app '
+            '(same Cloud project as Web client 414833564088-…).';
       }
 
       return await _signInWithGoogleIdToken(idToken, accessToken);
@@ -111,7 +121,9 @@ class AuthService {
 
   Future<String?> _googleIdToken(GoogleSignInAccount account) async {
     try {
-      final auth = await account.authentication;
+      final auth = await account.authentication.timeout(
+        const Duration(seconds: 20),
+      );
       _lastGoogleAccessToken = auth.accessToken;
       return auth.idToken;
     } catch (e) {
@@ -124,7 +136,9 @@ class AuthService {
   Future<GoogleSignInAccount?> _silentGoogleAccount() async {
     try {
       return _googleSignIn.currentUser ??
-          await _googleSignIn.signInSilently(reAuthenticate: true);
+          await _googleSignIn
+              .signInSilently(reAuthenticate: true)
+              .timeout(const Duration(seconds: 12));
     } catch (e) {
       debugPrint('[GoogleAuth] signInSilently failed: $e');
       return null;
@@ -148,11 +162,18 @@ class AuthService {
   ) async {
     for (var attempt = 1; ; attempt++) {
       try {
-        return await _client.auth.signInWithIdToken(
-          provider: OAuthProvider.google,
-          idToken: idToken,
-          accessToken: accessToken,
-        );
+        return await _client.auth
+            .signInWithIdToken(
+              provider: OAuthProvider.google,
+              idToken: idToken,
+              accessToken: accessToken,
+            )
+            .timeout(
+              const Duration(seconds: 20),
+              onTimeout: () => throw TimeoutException(
+                'Livo server (api.skliveparty.online) timed out during Google login.',
+              ),
+            );
       } catch (e) {
         final s = e.toString().toLowerCase();
         final transient =
@@ -173,16 +194,26 @@ class AuthService {
     final raw = e.toString();
     final lower = raw.toLowerCase();
 
+    // Google ApiException: 7 is NETWORK_ERROR — often shown after account
+    // pick when the release SHA is missing on the Android OAuth client.
+    if (raw.contains('7:') ||
+        lower.contains('api_exception: 7') ||
+        lower.contains('network_error')) {
+      return 'Google login network error (code 7). Phone must reach Google, '
+          'and Livo release SHA-1 28:88:48:17:61:CC:25:84:69:FE:2F:07:A9:5C:28:D5:00:B3:5E:CB '
+          'must already be on the existing Android OAuth client for com.sklive.app.';
+    }
     if (raw.contains('10:') ||
         lower.contains('api_exception: 10') ||
         lower.contains('developer_error')) {
       return 'Google Sign-In misconfigured (error 10). '
-          'Add Play App Signing SHA-1 + upload SHA-1 on the Android OAuth client '
-          '(package com.sklive.app), same project as the Web client.';
+          'Livo release SHA-1 must be on the existing Android OAuth client '
+          '(package com.sklive.app), same Cloud project as Web client 414833564088-….';
     }
-    if (raw.contains('12500') || lower.contains('sign_in_failed')) {
+    if (raw.contains('12500') ||
+        (lower.contains('sign_in_failed') && !lower.contains('network'))) {
       return 'Google Sign-In failed (12500). Verify package name com.sklive.app '
-          'and SHA fingerprints on the Android OAuth client.';
+          'and SHA fingerprints on Livo\'s existing Android OAuth client.';
     }
     if (raw.contains('12501') || lower.contains('sign_in_cancelled')) {
       return 'Login cancelled by user';
@@ -194,7 +225,15 @@ class AuthService {
     if (lower.contains('provider is not enabled')) {
       return 'Google provider is disabled in Supabase Auth settings.';
     }
-    return raw;
+    if (e is TimeoutException ||
+        lower.contains('socketexception') ||
+        lower.contains('clientexception') ||
+        lower.contains('failed host lookup') ||
+        lower.contains('timed out')) {
+      return 'Cannot reach Livo login server (api.skliveparty.online). '
+          'Check phone internet / VPN, then try again.';
+    }
+    return raw.replaceFirst('Exception: ', '').replaceFirst('TimeoutException: ', '');
   }
 
   Future<AuthResponse> signInWithFacebook() async {

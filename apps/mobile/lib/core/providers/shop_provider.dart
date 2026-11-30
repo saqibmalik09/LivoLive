@@ -1,16 +1,13 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/services/hive_cache_service.dart';
 import 'package:sk_live/core/util/app_image_cache.dart';
-import 'package:sk_live/core/util/gift_video_cache.dart';
+import 'package:sk_live/core/util/gift_media.dart';
 import 'package:sk_live/core/util/gift_show_duration.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
-import 'package:sk_live/core/util/svga_cache.dart';
-
 final supabase = Supabase.instance.client;
 
 class ShopCategory {
@@ -325,49 +322,26 @@ void prefetchGiftCatalogIcons(GiftCatalog catalog, {int limit = 16}) {
 /// Puts gift animations (SVGA and MP4) on disk ahead of the first send, so
 /// the first play of each gift is the animation and not its listing PNG.
 ///
-/// A fresh install had nothing on disk and only warmed 24 files on room
-/// entry, so the first send of almost every gift downloaded live and lost
-/// the race. Now every gift is warmed on Wi-Fi (the first [mobileLimit] on
-/// mobile data), in sheet order, two at a time, once per URL per session.
-void warmGiftCatalogAnimations(
-  GiftCatalog catalog, {
-  int mobileLimit = 60,
-  int wifiLimit = 400,
-}) {
+/// Every gift is warmed on every network type. Mobile data used to stop at
+/// the first 60 files, so a first send of anything past that downloaded
+/// live — and on a slow connection the preview gave up waiting and flew the
+/// listing PNG, while the finished download made only the second send
+/// animated. Every upload format counts (SVGA, video, animated image,
+/// Lottie); [GiftMedia] sends each to the cache its player reads from.
+/// Warmed in sheet order, two at a time, once per URL per session.
+void warmGiftCatalogAnimations(GiftCatalog catalog, {int limit = 1000}) {
   if (catalog.isEmpty) return;
-  final svgas = <String>[];
-  final videos = <String>[];
+  final media = <String>[];
   for (final cat in catalog.categories) {
     for (final gift in catalog.giftsByCategory[cat.id] ?? const <ShopItem>[]) {
-      final media = gift.svgaUrl?.trim() ?? '';
-      if (media.isEmpty) continue;
-      if (MediaUrlUtil.isSvgaUrl(media)) {
-        svgas.add(media);
-      } else if (MediaUrlUtil.isVideoUrl(media)) {
-        videos.add(media);
-      }
+      final url = gift.svgaUrl?.trim() ?? '';
+      if (url.isNotEmpty) media.add(url);
     }
   }
-  if (svgas.isEmpty && videos.isEmpty) return;
+  if (media.isEmpty) return;
   Timer(const Duration(seconds: 3), () async {
-    var onWifi = false;
-    try {
-      final links = await Connectivity().checkConnectivity();
-      onWifi =
-          links.contains(ConnectivityResult.wifi) ||
-          links.contains(ConnectivityResult.ethernet);
-    } catch (_) {}
-    final limit = onWifi ? wifiLimit : mobileLimit;
-    debugPrint(
-      '[gift_fx] warm start svga=${svgas.length} mp4=${videos.length} '
-      'wifi=$onWifi limit=$limit',
-    );
     final sw = Stopwatch()..start();
-    await Future.wait([
-      if (svgas.isNotEmpty) SvgaCache.warmDisk(svgas, limit: limit),
-      if (videos.isNotEmpty)
-        GiftVideoCache.prefetch(videos, limit: onWifi ? 80 : 12),
-    ]);
+    await GiftMedia.warm(media, limit: limit);
     debugPrint('[gift_fx] warm done in ${sw.elapsedMilliseconds}ms');
   });
 }

@@ -364,7 +364,10 @@ class _H5GameWebViewSheetState extends State<H5GameWebViewSheet> {
         transparentBackground: true,
         mediaPlaybackRequiresUserGesture: false,
         allowsInlineMediaPlayback: true,
-        useHybridComposition: true,
+        // Hybrid composition merges Flutter's raster thread into the Android
+        // UI thread, so every room frame behind the sheet stole time from the
+        // game. Texture layer keeps them apart.
+        useHybridComposition: false,
         useShouldOverrideUrlLoading: true,
         mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
         useWideViewPort: widget.tulasi || widget.baishun || widget.wave,
