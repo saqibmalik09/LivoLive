@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sk_live/core/widgets/dynamic_chat_bubble.dart';
 import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
@@ -124,6 +123,11 @@ part 'room_live_screen_broadcast.dart';
 
 const double _kSeatBand = 56;
 const double _kSeatSoundWave = _kSeatBand * 1.66;
+
+/// Prefer ~36% larger seat avatars when the seats box has room
+/// (~13% under previous 1.56: 1.56 × 0.87 ≈ 1.357).
+/// Dense layouts still shrink via [fitScale] so the grid never scrolls/clips.
+const double _kSeatVisualBoost = 1.357;
 
 const double _kClassic8Scale = 1.1;
 
@@ -6601,11 +6605,45 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   /// 13k-line screen. Updates stay instant; they just stop costing everything.
   Object _headerSignature() {
     final room = _roomData ?? widget.room;
+    final host = _hostUserSnapshot();
     return Object.hash(
       (widget.room['title'] ?? _roomData?['title'])?.toString(),
       (widget.room['image_url'] ?? _roomData?['image_url'])?.toString(),
-      room['public_id']?.toString() ?? room['id']?.toString(),
+      room['short_id']?.toString() ??
+          room['public_id']?.toString() ??
+          room['id']?.toString(),
+      room['host_id']?.toString(),
+      host?['user_level'],
+      host?['vip_level'],
+      host?['avatar_url'],
     );
+  }
+
+  /// Host profile bits for the top pill (level / badge), when present in seats
+  /// or online presence — never blocks the header if missing.
+  Map<String, dynamic>? _hostUserSnapshot() {
+    final hostId =
+        (_roomData?['host_id'] ?? widget.room['host_id'])?.toString();
+    if (hostId == null || hostId.isEmpty) return null;
+    for (final s in _seats) {
+      if (s['user_id']?.toString() != hostId) continue;
+      final u = s['user'];
+      if (u is Map) {
+        return Map<String, dynamic>.from(u);
+      }
+      return {
+        'id': hostId,
+        'user_level': s['user_level'],
+        'vip_level': s['vip_level'],
+        'avatar_url': s['avatar_url'],
+      };
+    }
+    for (final u in _onlineUsers) {
+      if (u['id']?.toString() == hostId) {
+        return Map<String, dynamic>.from(u);
+      }
+    }
+    return {'id': hostId};
   }
 
   Object _chipsRowSignature() {
@@ -6615,10 +6653,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       if (id != null && id.isNotEmpty) seated++;
     }
     final first = _onlineUsers.isEmpty ? null : _onlineUsers.first;
+    var heat = 0;
+    for (final v in _seatGiftTotals.values) {
+      heat += v;
+    }
     return Object.hash(
       _showRoomSpending,
       seated,
       _onlineUsers.length,
+      heat,
       first?['id']?.toString(),
       first?['avatar_url']?.toString(),
     );
@@ -6703,37 +6746,41 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       if (!_showExitSidebar)
                         RoomYoutubePlayerHost(controller: _youtubeSync),
 
+                      // Seats must stay fixed in the frame: no vertical
+                      // ScrollView here — growing mic counts scale the grid
+                      // down instead of letting the user drag seats under
+                      // the header / into chat.
                       Expanded(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            children: [
-                              Consumer(
-                                builder: (context, ref, _) {
-                                  final roomId = widget.room['id'].toString();
-                                  final session = ref
-                                      .watch(roomPkSessionProvider(roomId))
-                                      .valueOrNull;
-                                  final onRefresh = () {
-                                    _fetchRoomDetails();
-                                    _fetchSeats();
-                                  };
-                                  if (session?.isSolo == true) {
-                                    return PkOverlay(
-                                      roomId: roomId,
-                                      canManage: _canManageRoom,
-                                      onRefreshRoom: onRefresh,
-                                      playerA: _seatUserAt(0),
-                                      playerB: _seatUserAt(1),
-                                    );
-                                  }
-                                  return TeamPkOverlay(
+                        child: Column(
+                          children: [
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final roomId = widget.room['id'].toString();
+                                final session = ref
+                                    .watch(roomPkSessionProvider(roomId))
+                                    .valueOrNull;
+                                final onRefresh = () {
+                                  _fetchRoomDetails();
+                                  _fetchSeats();
+                                };
+                                if (session?.isSolo == true) {
+                                  return PkOverlay(
                                     roomId: roomId,
                                     canManage: _canManageRoom,
                                     onRefreshRoom: onRefresh,
+                                    playerA: _seatUserAt(0),
+                                    playerB: _seatUserAt(1),
                                   );
-                                },
-                              ),
-                              _RoomSection(
+                                }
+                                return TeamPkOverlay(
+                                  roomId: roomId,
+                                  canManage: _canManageRoom,
+                                  onRefreshRoom: onRefresh,
+                                );
+                              },
+                            ),
+                            Expanded(
+                              child: _RoomSection(
                                 signature: _seatsSignature(
                                   pkSession,
                                   pkContributions,
@@ -6745,26 +6792,41 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                   ),
                                 ),
                               ),
-                              RepaintBoundary(
-                                child: ListenableBuilder(
-                                  listenable: _chatListVersion,
-                                  builder: (context, _) {
-                                    return _RoomSection(
-                                      signature: _chatSignature(),
-                                      builder: (_) => Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _buildChatTabs(),
-                                          _buildRoomAnnouncementBar(),
-                                          _buildChatArea(),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
+                            ),
+                            RepaintBoundary(
+                              child: ListenableBuilder(
+                                listenable: _chatListVersion,
+                                builder: (context, _) {
+                                  return _RoomSection(
+                                    signature: _chatSignature(),
+                                    builder: (_) => Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _buildRoomAnnouncementBar(),
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            // Tabs alone — keep out of chat
+                                            // list paint so pill taps stay
+                                            // snappy while the list rebuilds.
+                                            RepaintBoundary(
+                                              child: _buildChatTabs(),
+                                            ),
+                                            Expanded(
+                                              child: RepaintBoundary(
+                                                child: _buildChatArea(),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                       _RoomSection(
@@ -6910,9 +6972,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final width = MediaQuery.sizeOf(context).width;
     final layout = _resolveRoomMicLayout();
     final columns = layout.maxColumns;
-    const hPad = 32.0;
-    const crossSpacing = 4.0;
-    const mainSpacing = 4.0;
+    // Match _buildSeatsGrid horizontal inset (12+12) + seat gaps (10).
+    const hPad = 24.0;
+    const crossSpacing = 10.0;
+    const mainSpacing = 10.0;
     final contentHeight = _seatContentHeight(context, layout);
     final gridWidth = width - hPad;
     final cellWidth = (gridWidth - (columns - 1) * crossSpacing) / columns;
@@ -7474,6 +7537,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   void _showRoomAnnouncement() {
+    if (_canManageRoom) {
+      _showEditRoomAnnouncement();
+      return;
+    }
+
     final announcement = _roomAnnouncementText();
     final roomTitle = widget.room['title'] ?? _roomData?['title'] ?? 'Room';
     final dialogWidth = MediaQuery.sizeOf(context).width * 0.88;
@@ -7501,10 +7569,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         color: Colors.amber.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(
-                        Iconsax.document_text,
-                        color: Colors.amber,
-                        size: 22,
+                      alignment: Alignment.center,
+                      child: ColorFiltered(
+                        colorFilter: const ColorFilter.mode(
+                          Colors.amber,
+                          BlendMode.srcIn,
+                        ),
+                        child: _buildHeaderAnnounceIcon(size: 22),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -7512,9 +7583,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Room Announcement',
-                            style: TextStyle(
+                          Text(
+                            context.l10n.room_announcement,
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -7591,6 +7662,229 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
   }
 
+  void _showEditRoomAnnouncement() {
+    if (!_canManageRoom) return;
+    final controller = TextEditingController(text: _roomAnnouncementText());
+    final roomTitle = widget.room['title'] ?? _roomData?['title'] ?? 'Room';
+    final dialogWidth = MediaQuery.sizeOf(context).width * 0.88;
+    var saving = false;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> save() async {
+              if (saving) return;
+              setDialogState(() => saving = true);
+              final ok = await _saveRoomAnnouncement(controller.text);
+              if (!dialogContext.mounted) return;
+              if (ok) {
+                Navigator.pop(dialogContext);
+              } else {
+                setDialogState(() => saving = false);
+              }
+            }
+
+            return Dialog(
+              backgroundColor: const Color(0xFF1A1A1A),
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: SizedBox(
+                width: dialogWidth,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            alignment: Alignment.center,
+                            child: ColorFiltered(
+                              colorFilter: const ColorFilter.mode(
+                                Colors.amber,
+                                BlendMode.srcIn,
+                              ),
+                              child: _buildHeaderAnnounceIcon(size: 22),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  context.l10n.room_announcement,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  roomTitle.toString(),
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 12,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: saving
+                                ? null
+                                : () => Navigator.pop(dialogContext),
+                            icon: const Icon(
+                              Icons.close,
+                              color: Colors.white54,
+                              size: 22,
+                            ),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        maxLines: 5,
+                        minLines: 3,
+                        maxLength: 280,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          height: 1.4,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Welcome',
+                          hintStyle: const TextStyle(color: Colors.white38),
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.06),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Colors.white10),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: Colors.white10),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(
+                              color: Colors.amber.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          contentPadding: const EdgeInsets.all(16),
+                          counterStyle: const TextStyle(color: Colors.white38),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextButton(
+                              onPressed: saving
+                                  ? null
+                                  : () => Navigator.pop(dialogContext),
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white70,
+                                minimumSize: const Size.fromHeight(44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: Text(context.l10n.common_cancel),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextButton(
+                              onPressed: saving ? null : save,
+                              style: TextButton.styleFrom(
+                                backgroundColor: Colors.amber.withValues(
+                                  alpha: 0.15,
+                                ),
+                                foregroundColor: Colors.amber,
+                                minimumSize: const Size.fromHeight(44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: saving
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.amber,
+                                      ),
+                                    )
+                                  : Text(context.l10n.common_save),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    ).whenComplete(controller.dispose);
+  }
+
+  Future<bool> _saveRoomAnnouncement(String text) async {
+    if (!_canManageRoom) return false;
+    final roomId = (widget.room['id'] ?? _roomData?['id'])?.toString();
+    if (roomId == null || roomId.isEmpty) return false;
+
+    final trimmed = text.trim();
+    try {
+      await Supabase.instance.client
+          .from('rooms')
+          .update({'announcement': trimmed.isEmpty ? null : trimmed})
+          .eq('id', roomId);
+      if (!mounted) return true;
+      setState(() {
+        _roomData ??= Map<String, dynamic>.from(widget.room);
+        _roomData!['announcement'] = trimmed;
+      });
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.toString().replaceFirst('Exception: ', ''),
+            ),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
   void _openRoomRankingScreen() {
     Navigator.push(
       context,
@@ -7646,141 +7940,198 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   Widget _buildHeader() {
-    final rawTitle = (widget.room['title'] ?? _roomData?['title'] ?? 'Room')
-        .toString();
-    final roomTitle = rawTitle.length <= 13
-        ? rawTitle
-        : '${rawTitle.substring(0, 13)}…';
+    final room = Map<String, dynamic>.from(_roomData ?? widget.room);
+    // Full title — ellipsis only when the layout actually runs out of space.
+    final roomTitle =
+        (widget.room['title'] ?? room['title'] ?? 'Room').toString();
+    final coverUrl =
+        (widget.room['image_url'] ?? room['image_url'])?.toString();
+    final host = _hostUserSnapshot();
+    final hostId = host?['id']?.toString() ?? room['host_id']?.toString();
+    final hostLevel =
+        (host?['user_level'] as num?)?.toInt() ??
+        (host?['vip_level'] as num?)?.toInt() ??
+        0;
+    final publicId = roomPublicId(room);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
-      child: Row(
+      // Right 7 (was 8): 1px buffer kills sub-pixel right overflow stripe.
+      padding: const EdgeInsets.fromLTRB(10, 2, 7, 0),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: GestureDetector(
-                    onTap: () {
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (context) =>
-                            RoomDetailsSheet(room: _roomData ?? widget.room),
-                      );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(8, 11, 10, 11),
-                      decoration: BoxDecoration(
-                        color: Colors.black38,
-                        borderRadius: BorderRadius.circular(30),
-                        border: Border.all(color: Colors.white10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (context) =>
+                          RoomDetailsSheet(room: _roomData ?? widget.room),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(3, 3, 5, 3),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.48),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircleAvatar(
-                            radius: 19,
-                            backgroundImage:
-                                (widget.room['image_url'] ??
-                                        _roomData?['image_url']) !=
-                                    null
-                                ? AppNetworkImageProvider(
-                                    widget.room['image_url'] ??
-                                        _roomData!['image_url'],
-                                    transformWidth: 96,
-                                    transformHeight: 96,
+                    ),
+                    child: Row(
+                      children: [
+                        // Cover leading (left corner of the pill).
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: coverUrl != null && coverUrl.isNotEmpty
+                                ? AppNetworkImage(
+                                    imageUrl: coverUrl,
+                                    fit: BoxFit.cover,
+                                    transformWidth: 128,
+                                    transformHeight: 128,
                                   )
-                                : null,
-                            child:
-                                (widget.room['image_url'] ??
-                                        _roomData?['image_url']) ==
-                                    null
-                                ? const Icon(
-                                    Icons.meeting_room,
-                                    size: 16,
-                                    color: Colors.white,
-                                  )
-                                : null,
+                                : const ColoredBox(
+                                    color: Color(0xFF2A2A3A),
+                                    child: Icon(
+                                      Icons.meeting_room,
+                                      size: 22,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
                           ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  roomTitle,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 19,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                roomTitle,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14.5,
+                                  height: 1.15,
                                 ),
-                                Text(
-                                  'ID: ${roomPublicId(Map<String, dynamic>.from(_roomData ?? widget.room))}',
-                                  style: const TextStyle(
-                                    color: Colors.white60,
-                                    fontSize: 8,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  _buildHeaderLevelDot(hostLevel),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'LV.$hostLevel',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.9,
+                                      ),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.1,
+                                    ),
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
+                                  if (publicId.isNotEmpty) ...[
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        'ID:$publicId',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.85,
+                                          ),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.1,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (hostId != null && hostId.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 2),
+                            child: _buildHeaderHostBadge(
+                              hostId,
+                              vipLevel:
+                                  (host?['vip_level'] as num?)?.toInt() ?? 0,
                             ),
                           ),
-                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: _showReportSheet,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: Image(
+                        image: AssetImage(
+                          'assets/room/toolbar/header_report.webp',
+                        ),
+                        width: 20,
+                        height: 20,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
                     ),
                   ),
-                ),
-                GestureDetector(
-                  onTap: _openRoomRankingScreen,
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 20),
-                    child: Image.asset(
-                      'assets/home/tabs/cup.webp',
-                      width: 36,
-                      height: 36,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: _showShareRoomSheet,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.all(2),
+                      child: Image(
+                        image: AssetImage(
+                          'assets/room/toolbar/header_share.webp',
+                        ),
+                        width: 20,
+                        height: 20,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GestureDetector(
-                onTap: _showShareRoomSheet,
-                child: const Icon(
-                  Icons.share_outlined,
-                  color: Colors.white,
-                  size: 25,
-                ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: _openExitSidebar,
-                behavior: HitTestBehavior.opaque,
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Image.asset(
-                    'assets/home/tabs/room-turn.webp',
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: _openExitSidebar,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.all(1),
+                      child: Icon(
+                        Icons.power_settings_new_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -7789,85 +8140,179 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
   }
 
-  Widget _buildHeaderChipsRow() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (_showRoomSpending) ...[
-            RoomContributionStrip(
-              roomId: widget.room['id'].toString(),
-              onTap: () => RoomContributionSheet.show(
-                context,
-                ref: ref,
-                roomId: widget.room['id'].toString(),
-              ),
+  Widget _buildHeaderLevelDot(int level) {
+    final assetLevel = level.clamp(1, 6);
+    // Second-row level badge — readable next to LV / ID text.
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: Image.asset(
+        'assets/levels/badge-$assetLevel.webp',
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (_, _, _) => Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [
+                Colors.amber.shade300,
+                Colors.orange.shade700,
+              ],
             ),
-            const SizedBox(width: 4),
-          ],
-          _buildHeaderOnlineMembers(),
+            border: Border.all(color: Colors.white54, width: 0.8),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Winged VIP mark on the pill edge — static asset only (no chip / level art).
+  /// Width is capped so intrinsic asset aspect cannot push the header Row
+  /// past its max (yellow right-overflow stripe of <1px).
+  Widget _buildHeaderHostBadge(String hostId, {int vipLevel = 0}) {
+    const mark = Image(
+      image: AssetImage('assets/room/toolbar/header_vip.webp'),
+      width: 40,
+      height: 36,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+    );
+    if (vipLevel > 0) {
+      return const SizedBox(width: 40, height: 36, child: mark);
+    }
+    // Seat snapshot may omit vip_level; fall back to equipped vip badge.
+    return Consumer(
+      builder: (context, ref, _) {
+        final badgesAsync = ref.watch(userBadgesProvider(hostId));
+        return badgesAsync.when(
+          data: (badges) {
+            final hasVip = badges.any((b) => b.type == 'vip');
+            if (!hasVip) return const SizedBox.shrink();
+            return const SizedBox(width: 40, height: 36, child: mark);
+          },
+          loading: () => const SizedBox.shrink(),
+          error: (_, _) => const SizedBox.shrink(),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeaderChipsRow() {
+    // Left under profile: bag + fire. Right under power: coin + viewers.
+    // Spacer keeps a wide gap so viewers stay in the right corner.
+    return Padding(
+      // Match header right inset (7) so viewers never paint a 0.3px stripe.
+      padding: const EdgeInsets.fromLTRB(10, 4, 7, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildHeaderAnnouncePill(),
+              const SizedBox(width: 6),
+              _buildHeaderFirePill(),
+            ],
+          ),
+          const Expanded(child: SizedBox.shrink()),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_showRoomSpending) ...[
+                RoomContributionStrip(
+                  roomId: widget.room['id'].toString(),
+                  onTap: () => RoomContributionSheet.show(
+                    context,
+                    ref: ref,
+                    roomId: widget.room['id'].toString(),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              _buildHeaderOnlineMembers(),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildHeaderOnlineMembers() {
-    final seatedCount = _seats.where((s) {
-      final id = s['user_id']?.toString();
-      return id != null && id.isNotEmpty;
-    }).length;
-    final firstOnline = _onlineUsers.isEmpty ? null : _onlineUsers.first;
+  /// Frosted pill matching the header chip style (bag / fire / online).
+  BoxDecoration get _headerFrostedPillDecoration => BoxDecoration(
+    color: Colors.black.withValues(alpha: 0.42),
+    borderRadius: BorderRadius.circular(10),
+    border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+  );
 
+  static const _headerAnnounceAsset =
+      'assets/room/toolbar/header_announce.webp';
+
+  Widget _buildHeaderAnnounceIcon({double size = 18}) {
+    return Image(
+      image: const AssetImage(_headerAnnounceAsset),
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, _, _) => Icon(
+        Icons.work_outline_rounded,
+        color: Colors.white,
+        size: size,
+      ),
+    );
+  }
+
+  Widget _buildHeaderAnnouncePill() {
     return GestureDetector(
-      key: _audienceKey,
-      onTap: _showOnlineMembersSheet,
+      onTap: _showRoomAnnouncement,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: Colors.white12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        width: 32,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: _headerFrostedPillDecoration,
+        child: _buildHeaderAnnounceIcon(size: 18),
+      ),
+    );
+  }
+
+  Widget _buildHeaderFirePill() {
+    final heat = _seatGiftTotals.values.fold<int>(0, (sum, v) => sum + v);
+    final heatLabel = heat < 100000
+        ? heat.toString()
+        : NumberFormatter.format(heat).toLowerCase();
+
+    return GestureDetector(
+      onTap: _openRoomRankingScreen,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 32,
+        height: 36,
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        alignment: Alignment.center,
+        decoration: _headerFrostedPillDecoration,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SizedBox(
-              width: 18,
-              height: 18,
-              child: firstOnline == null
-                  ? const Icon(Icons.group, color: Colors.white24, size: 13)
-                  : Builder(
-                      builder: (context) {
-                        final id = firstOnline['id']?.toString();
-                        final avatar = _buildOnlineAvatar(
-                          firstOnline['avatar_url'],
-                          size: 18,
-                        );
-                        if (id == null || id.isEmpty) return avatar;
-                        return KeyedSubtree(
-                          key: _anchorKeyFor(id),
-                          child: avatar,
-                        );
-                      },
-                    ),
+            const Image(
+              image: AssetImage('assets/home/tabs/ranking_fire.webp'),
+              width: 15,
+              height: 15,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
             ),
-            const SizedBox(width: 3),
+            const SizedBox(height: 1),
             Text(
-              '$seatedCount/${_onlineUsers.length}',
+              heatLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: Colors.white70,
-                fontSize: 9,
-                fontWeight: FontWeight.w600,
+                fontSize: 8,
+                fontWeight: FontWeight.w700,
+                height: 1.0,
               ),
-            ),
-            const SizedBox(width: 1),
-            const Icon(
-              Icons.keyboard_arrow_down,
-              size: 12,
-              color: Colors.white54,
             ),
           ],
         ),
@@ -7875,24 +8320,83 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
   }
 
-  Widget _buildOnlineAvatar(String? url, {double size = 25}) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white70, width: 1),
-        color: Colors.grey[900],
-      ),
-      child: ClipOval(
-        child: url != null
-            ? AppNetworkImage(
-                imageUrl: url,
-                fit: BoxFit.cover,
-                transformWidth: 64,
-                transformHeight: 64,
-              )
-            : Icon(Icons.person, size: size * 0.6, color: Colors.white24),
+  Widget _buildHeaderOnlineMembers() {
+    final onlineCount = _onlineUsers.length;
+    final firstOnline = _onlineUsers.isEmpty ? null : _onlineUsers.first;
+    final firstId = firstOnline?['id']?.toString();
+
+    // Compact viewers pill — same scale as bag/fire (do not enlarge).
+    return GestureDetector(
+      key: _audienceKey,
+      onTap: _showOnlineMembersSheet,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 32,
+        height: 36,
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        alignment: Alignment.center,
+        decoration: _headerFrostedPillDecoration,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 15,
+              height: 15,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  const Icon(
+                    Icons.person_rounded,
+                    color: Colors.white,
+                    size: 15,
+                  ),
+                  if (onlineCount > 0)
+                    Positioned(
+                      top: -1,
+                      right: -2,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF3B5C),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            width: 0.8,
+                          ),
+                        ),
+                      ),
+                    ),
+                  // Preserve gift-flight user anchors without changing the pill.
+                  if (firstId != null && firstId.isNotEmpty)
+                    Positioned(
+                      width: 1,
+                      height: 1,
+                      child: Opacity(
+                        opacity: 0,
+                        child: KeyedSubtree(
+                          key: _anchorKeyFor(firstId),
+                          child: const SizedBox(width: 1, height: 1),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              '$onlineCount',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -7969,8 +8473,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return 1.0;
   }
 
-  double _seatBandHeight(_RoomMicLayout layout) {
-    final maxScale = switch (layout.id) {
+  double _seatMaxLayoutScale(_RoomMicLayout layout) {
+    return switch (layout.id) {
       'owner_1_n' =>
         _kOwnerModeHostScale > _kOwnerModeGuestScale
             ? _kOwnerModeHostScale
@@ -7978,18 +8482,35 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       'classic_8' => _kClassic8Scale,
       _ => 1.0,
     };
-    return _kSeatBand * maxScale;
+  }
+
+  double _seatBandHeight(_RoomMicLayout layout) {
+    return _kSeatBand * _seatMaxLayoutScale(layout);
+  }
+
+  /// Cap visual boost so avatar band never exceeds [cellWidth] (avoids the
+  /// ~8px yellow right-overflow stripe on 5-col boards).
+  double _seatVisualBoostForCell(double cellWidth, _RoomMicLayout layout) {
+    final maxBand = _kSeatBand * _seatMaxLayoutScale(layout);
+    if (maxBand <= 0 || !cellWidth.isFinite || cellWidth <= 0) {
+      return _kSeatVisualBoost;
+    }
+    // 0.5px slack for sub-pixel flex rounding.
+    final widthLimited = (cellWidth - 0.5) / maxBand;
+    if (widthLimited < _kSeatVisualBoost) return widthLimited.clamp(0.5, _kSeatVisualBoost);
+    return _kSeatVisualBoost;
   }
 
   double _seatLabelBlockHeight(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
     const gap = 1.0;
-    const safety = 2.0;
-    // Seat # badge (~11) sits beside the name; keep room for both.
+    const nameToPill = 2.0;
+    // Extra room so heart pill never paints past the cell (yellow stripe).
+    const safety = 5.0;
     final username = scaler.scale(11).clamp(11.0, 14.0);
-    final charmText = scaler.scale(8);
-    final charmRow = charmText > 9 ? charmText : 9.0;
-    return gap + username + 2 + charmRow + safety;
+    // Pill = vertical padding + heart icon + border (~14–17).
+    final pill = scaler.scale(15).clamp(14.0, 18.0);
+    return gap + username + nameToPill + pill + safety;
   }
 
   double _seatContentHeight(BuildContext context, _RoomMicLayout layout) {
@@ -8107,23 +8628,55 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final pkActive = pkSession?.isActive == true;
     final pkSolo = pkSession?.isSolo == true;
 
-    return Container(
+    // Expand into the seat frame (parent Expanded) so LayoutBuilder sees a
+    // bounded maxHeight and can scale rows to fit — never scroll.
+    return SizedBox.expand(
       key: _seatsGridKey,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const crossSpacing = 4.0;
-          const mainSpacing = 4.0;
-          final contentHeight = _seatContentHeight(context, layout);
+      child: Padding(
+        // 12 (was 16): reclaim ~8px so larger seat gaps still fit 5-col bands.
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+          const crossSpacing = 10.0;
+          const mainSpacingBase = 10.0;
+          final rows = layout.rows.length;
           final cellWidth =
               (constraints.maxWidth - (columns - 1) * crossSpacing) / columns;
-          final aspectRatio = (cellWidth / contentHeight).clamp(0.62, 0.92);
-          final cellHeight = (cellWidth / aspectRatio) < contentHeight
-              ? contentHeight
+          // Width-cap boost before height math so band ≤ cell (fixes ~8.1px
+          // right overflow on ~400dp / 5-col boards).
+          final visualBoost = _seatVisualBoostForCell(cellWidth, layout);
+          // Boost natural height so LayoutBuilder/fitScale reserve room for
+          // larger avatars; when the box is tight, fitScale cancels the boost.
+          final naturalContentHeight =
+              _seatContentHeight(context, layout) * visualBoost;
+          final aspectRatio =
+              (cellWidth / naturalContentHeight).clamp(0.62, 0.92);
+          final preferredCellHeight =
+              (cellWidth / aspectRatio) < naturalContentHeight
+              ? naturalContentHeight
               : cellWidth / aspectRatio;
-          final avatarBand = _seatBandHeight(layout);
-          const cpLineW = 72.0;
-          const cpLineH = 48.0;
+
+          // Shrink uniformly when the natural grid exceeds the seat frame
+          // (e.g. 15/20 mics, or YouTube taking vertical space).
+          final naturalGridHeight = rows <= 0
+              ? 0.0
+              : rows * preferredCellHeight +
+                    (rows - 1) * mainSpacingBase;
+          final maxH = constraints.maxHeight;
+          var fitScale = 1.0;
+          if (maxH.isFinite &&
+              maxH > 0 &&
+              naturalGridHeight > maxH &&
+              naturalGridHeight > 0) {
+            // Exact ratio so the grid never overflows the seat frame.
+            fitScale = maxH / naturalGridHeight;
+          }
+          final cellHeight = preferredCellHeight * fitScale;
+          final mainSpacing = mainSpacingBase * fitScale;
+          final avatarBand =
+              _seatBandHeight(layout) * fitScale * visualBoost;
+          final cpLineW = 72.0 * fitScale * visualBoost;
+          final cpLineH = 48.0 * fitScale * visualBoost;
 
           var seatIndex = 0;
           final rowWidgets = <Widget>[];
@@ -8136,7 +8689,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             for (var c = 0; c < seatsInRow; c++) {
               final index = seatIndex++;
               if (c > 0) {
-                rowChildren.add(const SizedBox(width: crossSpacing));
+                rowChildren.add(SizedBox(width: crossSpacing));
               }
               rowChildren.add(
                 SizedBox(
@@ -8153,7 +8706,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                           pkSolo: pkSolo,
                           pkContributions: pkContributions,
                           isOwnerSeat: layout.ownerSeatIndex == index,
-                          seatScale: _seatScaleFor(layout, index),
+                          // Shrink avatar/label/pill with the row so dense
+                          // layouts (15/20) stay inside the seat frame.
+                          // visualBoost is width-capped so band ≤ cellWidth.
+                          seatScale: _seatScaleFor(layout, index) *
+                              fitScale *
+                              visualBoost,
                         )
                       : const SizedBox.shrink(),
                 ),
@@ -8184,7 +8742,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             }
 
             if (r > 0) {
-              rowWidgets.add(const SizedBox(height: mainSpacing));
+              rowWidgets.add(SizedBox(height: mainSpacing));
             }
             rowWidgets.add(
               SizedBox(
@@ -8197,14 +8755,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             );
           }
 
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Column(mainAxisSize: MainAxisSize.min, children: rowWidgets),
-              ...cpOverlays,
-            ],
+          return Align(
+            alignment: Alignment.topCenter,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Column(mainAxisSize: MainAxisSize.min, children: rowWidgets),
+                ...cpOverlays,
+              ],
+            ),
           );
-        },
+          },
+        ),
       ),
     );
   }
@@ -8230,18 +8792,20 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final emptyCircle = 44.0 * seatScale;
     final emptyOwnerOuter = 53.0 * seatScale;
     final avatarSize = 42.0 * seatScale;
-
-    final frameSize = 68.0 * seatScale;
-    final micIcon = 24.0 * seatScale;
+    // Frame must outsize the avatar so the ring covers the photo edge.
+    // 1.55× (was 1.8): slightly tighter ring; OverflowBox keeps centering
+    // when the frame exceeds [band] (Stack max-constraints would squash it).
+    final frameSize = avatarSize * 1.55;
     final lockIcon = 14.0 * seatScale;
     final chairFallback = 25.0 * seatScale;
 
+    // Empty seats: simple "Sit". Occupied: username. Locked stays Locked.
     final underLabel = user != null
         ? (user['username']?.toString() ?? '')
-        : (seat['is_locked'] == true ? 'Locked' : '');
+        : (seat['is_locked'] == true ? 'Locked' : 'Sit');
     final underLabelColor = user != null
         ? Colors.white
-        : (seat['is_locked'] == true ? Colors.amber : Colors.white38);
+        : (seat['is_locked'] == true ? Colors.amber : Colors.white);
     final seatIndexBadge = _SeatIndexDot(index: index + 1, scale: seatScale);
     final receivedTotal = user != null && user['id'] != null
         ? (pkActive
@@ -8249,7 +8813,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               : (_seatGiftTotals[user['id']] ?? 0))
         : 0;
 
-    return Column(
+    // Top-align inside the fixed cell so a 1–4px label miss never
+    // throws a bottom overflow stripe over the room bg.
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
@@ -8345,10 +8913,17 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                             ),
                                           ),
                                         )
-                                      : SvgPicture.asset(
-                                          'assets/room/seat_mic_white.svg',
-                                          width: micIcon,
-                                          height: micIcon,
+                                      : Image.asset(
+                                          'assets/room/toolbar/seat_empty_chair.webp',
+                                          width: chairFallback * 1.35,
+                                          height: chairFallback * 1.25,
+                                          fit: BoxFit.contain,
+                                          filterQuality: FilterQuality.high,
+                                          errorBuilder: (_, __, ___) => Icon(
+                                            Icons.event_seat_rounded,
+                                            color: Colors.white70,
+                                            size: chairFallback,
+                                          ),
                                         ),
                                 ),
                               ),
@@ -8420,8 +8995,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
                             return frameAsync.when(
                               data: (frame) {
-                                if (frame == null)
+                                if (frame == null) {
                                   return const SizedBox.shrink();
+                                }
                                 final imageUrl = frame['image_url'];
                                 final svgaUrl = frame['svga_url'];
 
@@ -8430,13 +9006,25 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                 }
 
                                 return IgnorePointer(
-                                  child: SizedBox(
-                                    width: frameSize,
-                                    height: frameSize,
-                                    child: DeferredSeatFrame(
-                                      imageUrl: imageUrl?.toString(),
-                                      svgaUrl: svgaUrl?.toString(),
-                                      memCacheWidth: 180,
+                                  // OverflowBox lets the frame exceed [band];
+                                  // without it Stack max-constraints squash
+                                  // frameSize down to the avatar band.
+                                  child: OverflowBox(
+                                    maxWidth: frameSize,
+                                    maxHeight: frameSize,
+                                    alignment: Alignment.center,
+                                    child: SizedBox(
+                                      width: frameSize,
+                                      height: frameSize,
+                                      child: DeferredSeatFrame(
+                                        imageUrl: imageUrl?.toString(),
+                                        svgaUrl: svgaUrl?.toString(),
+                                        memCacheWidth:
+                                            (frameSize * 2.5).round().clamp(
+                                              160,
+                                              320,
+                                            ),
+                                      ),
                                     ),
                                   ),
                                 );
@@ -8466,38 +9054,61 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           ),
         ),
         const SizedBox(height: 1),
-        // Under-seat: [seat #] truncated name, then pink heart + received total.
-        if (underLabel.isEmpty)
-          seatIndexBadge
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 1),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                seatIndexBadge,
-                const SizedBox(width: 3),
-                Flexible(
-                  child: Text(
-                    underLabel,
-                    textAlign: TextAlign.start,
-                    style: TextStyle(
-                      color: underLabelColor,
-                      fontSize: (9 * seatScale).clamp(8.0, 10.0),
-                      height: 1.0,
-                      fontWeight:
-                          user != null ? FontWeight.w700 : FontWeight.w500,
+        // Occupied: index chip + name. Empty: centered Sit / Locked (no chip).
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: user != null
+              ? Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    seatIndexBadge,
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        underLabel,
+                        textAlign: TextAlign.start,
+                        style: TextStyle(
+                          color: underLabelColor,
+                          // Lower floor so dense fitScale can shrink labels.
+                          fontSize: (9 * seatScale).clamp(6.5, 10.0),
+                          height: 1.0,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  ],
+                )
+              : Text(
+                  underLabel,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: underLabelColor,
+                    fontSize: (10 * seatScale).clamp(7.0, 11.0),
+                    height: 1.05,
+                    fontWeight: FontWeight.w600,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ],
+        ),
+        // Heart + received total inside a translucent pill (empty shows 0).
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: (5 * seatScale).clamp(3.0, 7.0),
+              vertical: (1.5 * seatScale).clamp(0.8, 2.5),
             ),
-          ),
-        if (user != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.12),
+                width: 0.5,
+              ),
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
@@ -8505,29 +9116,24 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 Icon(
                   Icons.favorite_rounded,
                   color: const Color(0xFFFF4D8D),
-                  size: (9 * seatScale).clamp(8.0, 11.0),
+                  size: (9 * seatScale).clamp(6.5, 11.0),
                 ),
-                const SizedBox(width: 2),
+                SizedBox(width: (2 * seatScale).clamp(1.0, 3.0)),
                 Text(
                   _formatSeatReceivedTotal(receivedTotal),
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: (8 * seatScale).clamp(7.0, 9.0),
+                    fontSize: (8 * seatScale).clamp(6.0, 9.5),
                     height: 1.0,
                     fontWeight: FontWeight.w700,
-                    shadows: const [
-                      Shadow(
-                        color: Colors.black54,
-                        blurRadius: 2,
-                        offset: Offset(0, 0.5),
-                      ),
-                    ],
                   ),
                 ),
               ],
             ),
           ),
+        ),
       ],
+      ),
     );
   }
 
@@ -9445,7 +10051,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         behavior: HitTestBehavior.opaque,
         child: Row(
           children: [
-            const Icon(Iconsax.document_text, color: Colors.amber, size: 16),
+            ColorFiltered(
+              colorFilter: const ColorFilter.mode(
+                Colors.amber,
+                BlendMode.srcIn,
+              ),
+              child: _buildHeaderAnnounceIcon(size: 16),
+            ),
             const SizedBox(width: 6),
             Expanded(child: _AnnouncementMarquee(text: text)),
           ],
@@ -9458,6 +10070,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return RoomChatTabs(
       activeTab: _activeTab,
       onTabSelected: _setActiveChatTab,
+      axis: Axis.vertical,
     );
   }
 
@@ -11198,8 +11811,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         filteredMessages = _buildAllTabMessages();
         break;
       case 'gift':
+        // "Reward"/Gift tab: gifts + lucky/global win announcements.
         filteredMessages = _messages
-            .where((m) => m['type'] == 'gift')
+            .where(
+              (m) => m['type'] == 'gift' || _isWinAnnouncementMessage(m),
+            )
             .toList();
         break;
       default:
@@ -11216,7 +11832,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return Container(
       height: 250,
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.only(left: 4, right: 16),
       child: ListView.builder(
         controller: _chatScrollController,
         itemCount: filteredMessages.length,
@@ -11268,7 +11884,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             );
           }
 
-          if (_activeTab == 'all' && _isWinAnnouncementMessage(msg)) {
+          if ((_activeTab == 'all' || _activeTab == 'gift') &&
+              _isWinAnnouncementMessage(msg)) {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Align(
@@ -11633,71 +12250,127 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     required bool showExpandedChat,
     required int unreadDmCount,
   }) {
-    return Container(
+    // Left nav outline icons — slightly larger than the prior ~28px base.
+    final screenW = MediaQuery.sizeOf(context).width;
+    final leftGap = screenW < 360 ? 14.0 : 16.0;
+    final nav = screenW < 360 ? 30.0 : 32.0;
+    // Chair webp reads a touch wide in the row — keep it close to the nav base.
+    final seatW = nav * 1.0;
+    final seatH = nav * 1.0;
+    return Padding(
       key: _bottomToolbarKey,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Colors.black45],
-        ),
+      padding: EdgeInsets.fromLTRB(
+        10,
+        2,
+        10,
+        4 + MediaQuery.paddingOf(context).bottom * 0.12,
       ),
       child: showExpandedChat
           ? _buildExpandedRoomChatBar()
           : Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                RoomToolbarButton(
-                  assetPath: 'assets/room/toolbar/chat.webp',
-                  onTap: _expandRoomChat,
+                // Left: outline icons — chat · seat · mic · inbox · menu
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RoomToolbarButton(
+                      assetPath: 'assets/room/toolbar/nav_chat.webp',
+                      style: RoomToolbarButtonStyle.outline,
+                      width: nav * 1.12,
+                      height: nav * 1.12,
+                      onTap: _expandRoomChat,
+                    ),
+                    SizedBox(width: leftGap),
+                    RoomToolbarButton(
+                      assetPath: 'assets/room/toolbar/seat_empty_chair.webp',
+                      style: RoomToolbarButtonStyle.outline,
+                      width: seatW,
+                      height: seatH,
+                      onTap: _onToolbarSeatTap,
+                    ),
+                    if (_mySeatIndex != null) ...[
+                      SizedBox(width: leftGap * 0.75),
+                      RoomToolbarButton(
+                        assetPath: 'assets/room/toolbar/nav_sticker.webp',
+                        style: RoomToolbarButtonStyle.outline,
+                        width: nav,
+                        height: nav,
+                        onTap: _showMicEmojiSheet,
+                      ),
+                      SizedBox(width: leftGap * 0.75),
+                      RoomToolbarButton(
+                        assetPath: _isMuted
+                            ? 'assets/room/toolbar/nav_mic_off.webp'
+                            : 'assets/room/toolbar/nav_mic_on.webp',
+                        style: RoomToolbarButtonStyle.outline,
+                        width: nav,
+                        height: nav,
+                        onTap: _toggleMic,
+                      ),
+                    ],
+                    SizedBox(width: leftGap),
+                    RoomToolbarButton(
+                      assetPath: 'assets/room/toolbar/nav_mail.webp',
+                      style: RoomToolbarButtonStyle.outline,
+                      width: nav,
+                      height: nav,
+                      badgeCount: unreadDmCount > 0 ? unreadDmCount : null,
+                      onTap: () => RoomPrivateMessagesSheet.show(context),
+                    ),
+                    SizedBox(width: leftGap),
+                    RoomToolbarButton(
+                      assetPath: 'assets/room/toolbar/nav_menu.webp',
+                      style: RoomToolbarButtonStyle.outline,
+                      width: nav,
+                      height: nav,
+                      onTap: _showToolsSheet,
+                      onLongPress: _showSoundSheet,
+                    ),
+                  ],
                 ),
-                if (_mySeatIndex != null) ...[
-                  RoomToolbarButton(
-                    icon: Iconsax.emoji_happy,
-                    onTap: _showMicEmojiSheet,
-                  ),
-                  RoomToolbarButton(
-                    icon: _isMuted ? Icons.mic_off : Icons.mic_none,
-                    iconColor: _isMuted
-                        ? Colors.redAccent
-                        : const Color(0xFFF5F0E6),
-                    onTap: _toggleMic,
-                  ),
-                ],
-                RoomToolbarButton(
-                  icon: _roomAudioMuted ? Icons.volume_off : Icons.volume_up,
-                  iconColor: _roomAudioMuted
-                      ? Colors.redAccent
-                      : const Color(0xFFF5F0E6),
-                  onTap: _toggleRoomAudioMute,
-                  onLongPress: _showSoundSheet,
-                ),
-                RoomToolbarButton(
-                  icon: Icons.grid_view_rounded,
-                  onTap: _showToolsSheet,
-                ),
-                RoomToolbarButton(
-                  assetPath: 'assets/room/toolbar/mail.webp',
-                  style: RoomToolbarButtonStyle.badge,
-                  badgeCount: unreadDmCount > 0 ? unreadDmCount : null,
-                  onTap: () => RoomPrivateMessagesSheet.show(context),
-                ),
-                RoomToolbarButton(
-                  assetPath: 'assets/room/toolbar/game.webp',
-                  style: RoomToolbarButtonStyle.game,
-                  size: 36,
-                  onTap: _showGamesMenu,
-                ),
-                RoomToolbarButton(
-                  assetPath: 'assets/room/toolbar/gift.webp',
-                  style: RoomToolbarButtonStyle.gift,
-                  size: 38,
-                  onTap: _showGiftSheet,
+                const Spacer(),
+                // Right: colorful game + gift assets
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RoomToolbarButton(
+                      assetPath: 'assets/room/toolbar/game.webp',
+                      style: RoomToolbarButtonStyle.game,
+                      size: 36,
+                      onTap: _showGamesMenu,
+                    ),
+                    const SizedBox(width: 4),
+                    RoomToolbarButton(
+                      assetPath: 'assets/room/toolbar/gift.webp',
+                      style: RoomToolbarButtonStyle.gift,
+                      size: 36,
+                      onTap: _showGiftSheet,
+                    ),
+                  ],
                 ),
               ],
             ),
     );
+  }
+
+  Future<void> _onToolbarSeatTap() async {
+    if (_mySeatIndex != null) {
+      await _leaveSeat(_mySeatIndex!);
+      return;
+    }
+    final idx = _findFirstAvailableSeatIndex();
+    if (idx == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.room_noEmptySeat),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+    await _sitDown(idx);
   }
 
   void _expandRoomChat() {
@@ -11902,8 +12575,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         },
                       ),
                       _buildToolItem(
-                        Icons.volume_up,
-                        'Sound',
+                        _roomAudioMuted ? Icons.volume_off : Icons.volume_up,
+                        _roomAudioMuted ? 'Sound off' : 'Sound',
+                        color: _roomAudioMuted ? Colors.redAccent : null,
                         onTap: _showSoundSheet,
                       ),
                       _buildToolItem(
@@ -12701,6 +13375,37 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     ),
                   ),
                   const SizedBox(height: 24),
+
+                  Material(
+                    color: Colors.transparent,
+                    child: ListTile(
+                      leading: Icon(
+                        _roomAudioMuted ? Icons.volume_off : Icons.volume_up,
+                        color: _roomAudioMuted
+                            ? Colors.redAccent
+                            : Colors.yellowAccent,
+                      ),
+                      title: Text(
+                        _roomAudioMuted ? 'Room sound off' : 'Room sound on',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      subtitle: const Text(
+                        'Mute all remote room audio',
+                        style: TextStyle(color: Colors.white38),
+                      ),
+                      trailing: Switch(
+                        value: !_roomAudioMuted,
+                        activeThumbColor: Colors.yellowAccent,
+                        onChanged: (_) async {
+                          await _toggleRoomAudioMute();
+                          if (!context.mounted) return;
+                          setModalState(() {});
+                        },
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
 
                   Material(
                     color: Colors.transparent,
@@ -13709,7 +14414,7 @@ class _SeatIndexDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = (11.0 * scale).clamp(10.0, 13.0);
+    final size = (11.0 * scale).clamp(7.0, 13.0);
     final color = _palette[(index - 1).clamp(0, 999) % _palette.length];
     return Container(
       width: size,

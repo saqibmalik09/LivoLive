@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 class RoomToolbarButton extends StatelessWidget {
   const RoomToolbarButton({
@@ -7,10 +8,14 @@ class RoomToolbarButton extends StatelessWidget {
     this.onLongPress,
     this.icon,
     this.assetPath,
-    this.style = RoomToolbarButtonStyle.circle,
-    this.iconColor = const Color(0xFFF5F0E6),
-    this.size = 34,
+    this.style = RoomToolbarButtonStyle.outline,
+    this.iconColor = const Color(0xFFFFFFFF),
+    this.width = 42,
+    this.height = 42,
+    this.glowColor = const Color(0x26FFFFFF),
     this.badgeCount,
+    // Legacy square size — prefer [width]/[height].
+    this.size,
   });
 
   final VoidCallback onTap;
@@ -19,8 +24,14 @@ class RoomToolbarButton extends StatelessWidget {
   final String? assetPath;
   final RoomToolbarButtonStyle style;
   final Color iconColor;
-  final double size;
+  final double width;
+  final double height;
+  final Color glowColor;
   final int? badgeCount;
+  final double? size;
+
+  double get _w => size ?? width;
+  double get _h => size ?? height;
 
   @override
   Widget build(BuildContext context) {
@@ -31,29 +42,129 @@ class RoomToolbarButton extends StatelessWidget {
       child: switch (style) {
         RoomToolbarButtonStyle.gift => _GiftButton(
           assetPath: assetPath!,
-          size: size,
+          size: _w,
         ),
         RoomToolbarButtonStyle.game => _GameButton(
           assetPath: assetPath!,
-          size: size,
+          size: _w,
         ),
         RoomToolbarButtonStyle.circle ||
-        RoomToolbarButtonStyle.badge => _CircleButton(
+        RoomToolbarButtonStyle.badge => _FrostDiscButton(
           icon: icon,
           assetPath: assetPath,
           iconColor: iconColor,
-          size: size,
+          size: _w,
           badgeCount: style == RoomToolbarButtonStyle.badge ? badgeCount : null,
+        ),
+        RoomToolbarButtonStyle.outline => _OutlineIconButton(
+          icon: icon,
+          assetPath: assetPath,
+          iconColor: iconColor,
+          width: _w,
+          height: _h,
+          badgeCount: badgeCount,
         ),
       },
     );
   }
 }
 
-enum RoomToolbarButtonStyle { circle, gift, game, badge }
+enum RoomToolbarButtonStyle { outline, circle, gift, game, badge }
 
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({
+/// Reference bottom-nav look: crisp outline SVG/icon, no frost disc.
+class _OutlineIconButton extends StatelessWidget {
+  const _OutlineIconButton({
+    required this.iconColor,
+    required this.width,
+    required this.height,
+    this.icon,
+    this.assetPath,
+    this.badgeCount,
+  });
+
+  final IconData? icon;
+  final String? assetPath;
+  final Color iconColor;
+  final double width;
+  final double height;
+  final int? badgeCount;
+
+  bool get _isSvg =>
+      assetPath != null && assetPath!.toLowerCase().endsWith('.svg');
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget content;
+    if (assetPath != null) {
+      if (_isSvg) {
+        content = SvgPicture.asset(
+          assetPath!,
+          width: width,
+          height: height,
+          fit: BoxFit.contain,
+          // Keep baked SVG colors (white / gold chair); only tint Material icons.
+          colorFilter: null,
+        );
+      } else {
+        // Colored PNG assets (e.g. glossy gold seat) keep their own colors —
+        // do not force a white ColorFilter over them.
+        content = Image.asset(
+          assetPath!,
+          width: width,
+          height: height,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          gaplessPlayback: true,
+        );
+      }
+    } else {
+      content = Icon(icon, color: iconColor, size: width * 0.78);
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        // No soft box-shadow glow — it blurred every scroll/frame and made
+        // the bottom bar feel sticky when shifting the room UI.
+        SizedBox(
+          width: width,
+          height: height,
+          child: Center(child: content),
+        ),
+        if (badgeCount != null && badgeCount! > 0)
+          Positioned(
+            top: -3,
+            right: -4,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 16),
+              height: 16,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF3B30),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white, width: 1.2),
+              ),
+              child: Text(
+                badgeCount! > 99 ? '99+' : '$badgeCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                  height: 1,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Legacy dark grey frosted disc (kept for optional seated emoji/mic).
+class _FrostDiscButton extends StatelessWidget {
+  const _FrostDiscButton({
     required this.iconColor,
     required this.size,
     this.icon,
@@ -69,15 +180,22 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = assetPath != null
-        ? Image.asset(
-            assetPath!,
-            width: size * 0.52,
-            height: size * 0.52,
-            fit: BoxFit.contain,
-            gaplessPlayback: true,
-          )
-        : Icon(icon, color: iconColor, size: size * 0.48);
+    final iconSize = size * 0.46;
+    final Widget content;
+    if (assetPath != null) {
+      content = ColorFiltered(
+        colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+        child: Image.asset(
+          assetPath!,
+          width: iconSize,
+          height: iconSize,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+        ),
+      );
+    } else {
+      content = Icon(icon, color: iconColor, size: iconSize);
+    }
 
     return Stack(
       clipBehavior: Clip.none,
@@ -87,19 +205,15 @@ class _CircleButton extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.14),
-                Colors.black.withValues(alpha: 0.42),
-              ],
+            color: const Color(0xB22A2A2E),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.22),
+              width: 1,
             ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 6,
+                color: Colors.black.withValues(alpha: 0.4),
+                blurRadius: 8,
                 offset: const Offset(0, 3),
               ),
             ],
@@ -144,25 +258,10 @@ class _GiftButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final giftSize = size + 8;
-    return Container(
+    final giftSize = size + 6;
+    return SizedBox(
       width: giftSize,
       height: giftSize,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFFFD54F).withValues(alpha: 0.55),
-            blurRadius: 14,
-            spreadRadius: 1,
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Image.asset(assetPath, fit: BoxFit.contain, gaplessPlayback: true),
     );
   }
@@ -177,8 +276,8 @@ class _GameButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: size + 4,
-      height: size + 4,
+      width: size + 2,
+      height: size + 2,
       child: Image.asset(
         assetPath,
         fit: BoxFit.contain,

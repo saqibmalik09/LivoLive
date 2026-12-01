@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 96">
+  <!-- Wider (less round) bubble; more inner width for the dots -->
+  <path
+    d="M12 50
+       C12 30 28 14 55 14
+       C82 14 98 30 98 50
+       C98 70 84 84 58 84
+       C46 84 36 81 28 76
+       L10 80 L15 64
+       C13 60 12 55 12 50 Z"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <g fill="#FFFFFF">
+    <circle cx="38" cy="49" r="3.9"/>
+    <circle cx="55" cy="49" r="3.9"/>
+    <circle cx="72" cy="49" r="3.9"/>
+  </g>
+</svg>

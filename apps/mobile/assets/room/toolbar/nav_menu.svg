@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Tighter gap between top and bottom petal boxes -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="5.5"
+     stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 15 C44 8 37 8 30 8 C18 8 12 15 12 28 C12 37 17 43 25 43 L44 43 Z"/>
+    <path d="M56 15 C56 8 63 8 70 8 C82 8 88 15 88 28 C88 37 83 43 75 43 L56 43 Z"/>
+    <path d="M44 85 C44 92 37 92 30 92 C18 92 12 85 12 72 C12 63 17 57 25 57 L44 57 Z"/>
+    <path d="M56 85 C56 92 63 92 70 92 C82 92 88 85 88 72 C88 63 83 57 75 57 L56 57 Z"/>
+  </g>
+</svg>
