@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:sk_live/core/util/silent_connection_error.dart';
 import 'package:sk_live/core/providers/provider_cache.dart';
+import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/util/svga_cache.dart';
 import 'auth_provider.dart';
 import 'inventory_provider.dart';
 
@@ -246,30 +249,129 @@ final vipFrameProvider = FutureProvider.autoDispose.family<String?, int>((
   }
 });
 
+/// VIP pack "profile card background" — static image and/or SVGA frame.
+class VipCardMedia {
+  const VipCardMedia({this.imageUrl, this.svgaUrl});
+
+  final String? imageUrl;
+  final String? svgaUrl;
+
+  bool get hasImage => imageUrl != null && imageUrl!.trim().isNotEmpty;
+  bool get hasSvga => svgaUrl != null && svgaUrl!.trim().isNotEmpty;
+  bool get hasAny => hasImage || hasSvga;
+}
+
+bool _isProfileCardCategory(dynamic categories) {
+  final name = categories is Map
+      ? categories['name']?.toString().toLowerCase() ?? ''
+      : '';
+  return name.contains('profile card');
+}
+
+VipCardMedia? _vipCardMediaFromShopRow(Map row) {
+  final media = VipCardMedia(
+    imageUrl: row['image_url']?.toString(),
+    svgaUrl: row['svga_url']?.toString(),
+  );
+  return media.hasAny ? media : null;
+}
+
+final vipCardMediaProvider = FutureProvider.autoDispose
+    .family<VipCardMedia?, int>((ref, level) async {
+      cacheFamilyEntry(ref);
+      if (level <= 0) return null;
+      try {
+        final res = await supabase
+            .from('shop_items')
+            .select(
+              'image_url, svga_url, required_vip_level, shop_categories(name)',
+            )
+            .eq('is_active', true)
+            .or('source_type.eq.vip,name.ilike.VIP%')
+            .lte('required_vip_level', level)
+            .order('required_vip_level', ascending: false);
+
+        for (final row in res as List) {
+          if (!_isProfileCardCategory(row['shop_categories'])) continue;
+          final media = _vipCardMediaFromShopRow(
+            Map<String, dynamic>.from(row as Map),
+          );
+          if (media != null) return media;
+        }
+        return null;
+      } catch (e) {
+        debugPrint('Error fetching VIP card media: $e');
+        return null;
+      }
+    });
+
+/// Equipped inventory "profile card background" for [userId], if any.
+final equippedProfileCardMediaProvider = FutureProvider.autoDispose
+    .family<VipCardMedia?, String>((ref, userId) async {
+      cacheFamilyEntry(ref);
+      if (userId.isEmpty) return null;
+      try {
+        final nowIso = DateTime.now().toIso8601String();
+        // Prefer filtered inner join (small payload). Fall back if PostgREST
+        // rejects the nested filter on this project.
+        List res;
+        try {
+          final filtered = await supabase
+              .from('user_inventory')
+              .select(
+                'shop_items!inner(image_url, svga_url, shop_categories!inner(name))',
+              )
+              .eq('user_id', userId)
+              .eq('is_equipped', true)
+              .or('expires_at.is.null,expires_at.gt.$nowIso')
+              .ilike('shop_items.shop_categories.name', '%profile card%')
+              .limit(1);
+          res = List<dynamic>.from(filtered as List);
+        } catch (_) {
+          final all = await supabase
+              .from('user_inventory')
+              .select(
+                'shop_items(image_url, svga_url, shop_categories(name))',
+              )
+              .eq('user_id', userId)
+              .eq('is_equipped', true)
+              .or('expires_at.is.null,expires_at.gt.$nowIso');
+          res = List<dynamic>.from(all as List);
+        }
+
+        for (final row in res) {
+          final shop = row['shop_items'];
+          if (shop is! Map) continue;
+          if (!_isProfileCardCategory(shop['shop_categories'])) continue;
+          final media = _vipCardMediaFromShopRow(
+            Map<String, dynamic>.from(shop),
+          );
+          if (media != null) return media;
+        }
+        return null;
+      } catch (e) {
+        debugPrint('Error fetching equipped profile card: $e');
+        return null;
+      }
+    });
+
+/// Kick off SVGA disk/memory warm without blocking the sheet UI.
+void prefetchVipCardMedia(VipCardMedia? media) {
+  if (media == null || !media.hasAny) return;
+  final svga = media.svgaUrl?.trim();
+  if (svga == null || svga.isEmpty) return;
+  SvgaCache.pin([svga]);
+  unawaited(() async {
+    try {
+      await SvgaCache.load(svga);
+    } catch (_) {}
+  }());
+}
+
 final vipCardProvider = FutureProvider.autoDispose.family<String?, int>((
   ref,
   level,
 ) async {
-  cacheFamilyEntry(ref);
-  if (level <= 0) return null;
-  try {
-    final res = await supabase
-        .from('shop_items')
-        .select('image_url, shop_categories(name)')
-        .eq('source_type', 'vip')
-        .eq('required_vip_level', level);
-
-    final filtered = (res as List)
-        .where(
-          (e) => e['shop_categories']['name'].toString().toLowerCase().contains(
-            'profile card background',
-          ),
-        )
-        .toList();
-
-    return filtered.isNotEmpty ? filtered.first['image_url'] as String? : null;
-  } catch (e) {
-    debugPrint('Error fetching VIP card: $e');
-    return null;
-  }
+  final media = await ref.watch(vipCardMediaProvider(level).future);
+  return media?.hasImage == true ? media!.imageUrl : null;
 });

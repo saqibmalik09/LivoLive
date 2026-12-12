@@ -144,12 +144,20 @@ Map<String, dynamic> buildRoomGiftMessageInsert({
 
   final resolvedEventId = eventId ?? RoomLiveBroadcast.newEventId();
 
+  final senderName = myUser['username']?.toString().trim();
+  final who = (senderName != null && senderName.isNotEmpty) ? senderName : 'User';
+  final qtyLabel = quantity > 1 ? '${quantity}x ' : '';
+  final winCoins = luckyProBonusWon ? luckyProBonusCoins : luckyBonusCoins;
+  final winLabel = luckyProBonusWon ? 'Lucky Pro' : 'Lucky';
+  final content = (luckyBonusWon || luckyProBonusWon) && winCoins > 0
+      ? 'sent $qtyLabel${gift['name']} to $receiverName — $who has won $winCoins coins in $winLabel gift'
+          '${bonusMultiplier > 1 ? ' (x$bonusMultiplier)' : ''}'
+      : 'sent $qtyLabel${gift['name']} to $receiverName';
+
   return {
     'room_id': roomId,
     'user_id': myUser['id'],
-    'content': (luckyBonusWon || luckyProBonusWon)
-        ? 'sent ${quantity}x ${gift['name']} to $receiverName - You won ${luckyProBonusWon ? luckyProBonusCoins : luckyBonusCoins} ${luckyProBonusWon ? 'lucky pro' : 'lucky'} bonus!'
-        : 'sent ${quantity}x ${gift['name']} to $receiverName',
+    'content': content,
     'type': 'gift',
     'metadata': {
       'event_id': resolvedEventId,

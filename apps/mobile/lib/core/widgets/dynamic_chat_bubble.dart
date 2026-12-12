@@ -1,14 +1,18 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:sk_live/core/providers/profile_provider.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:sk_live/core/widgets/copy_on_long_press.dart';
+import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
 import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
-import 'package:sk_live/core/widgets/user_badge_chip.dart';
 
 class DynamicChatBubble extends ConsumerWidget {
+  /// Default room chat bubble fill — SVG stretches behind any message length.
+  static const defaultBubbleBgAsset =
+      'assets/design/message/chat_bubble_bg.svg';
+
   final String? userId;
   final String? iconUrl;
   final String username;
@@ -31,9 +35,16 @@ class DynamicChatBubble extends ConsumerWidget {
   final bool isUploadingImage;
   final VoidCallback? onImageTap;
 
+  /// Opens that user's room mini profile (avatar / name / bubble tap).
+  final VoidCallback? onTap;
+
   final List<Map<String, dynamic>>? mentions;
 
   final String? highlightUserId;
+
+  /// When true (default), plain bubbles use [defaultBubbleBgAsset] instead of
+  /// a flat [bgColor] fill — VIP / shop frames still win when [frameUrl] is set.
+  final bool useDefaultBubbleBg;
 
   const DynamicChatBubble({
     super.key,
@@ -53,8 +64,10 @@ class DynamicChatBubble extends ConsumerWidget {
     this.localImagePath,
     this.isUploadingImage = false,
     this.onImageTap,
+    this.onTap,
     this.mentions,
     this.highlightUserId,
+    this.useDefaultBubbleBg = true,
   });
 
   bool get _hasPhoto =>
@@ -89,7 +102,7 @@ class DynamicChatBubble extends ConsumerWidget {
     if (names.isEmpty || !content.contains('@')) {
       return Text(
         content,
-        style: const TextStyle(color: Colors.white, fontSize: 13),
+        style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.25),
       );
     }
 
@@ -111,7 +124,7 @@ class DynamicChatBubble extends ConsumerWidget {
           style: TextStyle(
             color: isSelf ? _selfMentionColor : _mentionColor,
             fontWeight: FontWeight.w700,
-            fontSize: 13,
+            fontSize: 11,
           ),
         ),
       );
@@ -123,7 +136,7 @@ class DynamicChatBubble extends ConsumerWidget {
 
     return Text.rich(
       TextSpan(
-        style: const TextStyle(color: Colors.white, fontSize: 13),
+        style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.25),
         children: spans,
       ),
     );
@@ -209,131 +222,145 @@ class DynamicChatBubble extends ConsumerWidget {
     );
   }
 
+  static const double _dpSize = 22;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final badgesAsync = userId != null
-        ? ref.watch(userBadgesProvider(userId!))
-        : const AsyncValue<List<UserBadgeModel>>.data([]);
     final maxW = MediaQuery.sizeOf(context).width * maxWidthFactor;
+    // Avatar column + gap; content column uses the rest.
+    final contentMaxW = maxW - _dpSize - 10;
 
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
+    final hasDp = senderAvatar != null && senderAvatar!.isNotEmpty;
+
+    final dp = hasDp
+        ? Container(
+            width: _dpSize,
+            height: _dpSize,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white10,
+            ),
+            child: ClipOval(
+              child: CachedNetworkImage(
+                imageUrl: senderAvatar!,
+                fit: BoxFit.cover,
+                placeholder: (context, url) => const Icon(
+                  Icons.person,
+                  size: 14,
+                  color: Colors.white24,
+                ),
+                errorWidget: (context, url, error) => const Icon(
+                  Icons.person,
+                  size: 14,
+                  color: Colors.white24,
+                ),
+              ),
+            ),
+          )
+        : const SizedBox(width: _dpSize, height: _dpSize);
+
+    final nameText = Text(
+      username,
+      style: TextStyle(
+        color: nameColor ?? borderColor ?? Colors.purpleAccent,
+        fontSize: 11,
+        fontWeight: FontWeight.bold,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    // Levels → titles → medals (same as mini profile), under the name only.
+    final badgesBlock = userId == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 1),
+            child: SizedBox(
+              width: contentMaxW,
+              child: ProfileTitlesMedalsRow(
+                userId: userId!,
+                compact: true,
+                dense: true,
+                includeLevelBadges: true,
+                includeTitles: true,
+                includeMedals: true,
+                alignStart: true,
+              ),
+            ),
+          );
+
+    final textOnly = content.isEmpty
+        ? null
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: contentMaxW),
+            child: _buildContentText(),
+          );
+
+    Widget messageWithBg(Widget child) {
+      if (!useDefaultBubbleBg) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: bgColor ?? const Color(0xFF4A148C).withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: (borderColor ?? Colors.purpleAccent).withValues(
+                alpha: 0.3,
+              ),
+              width: 1,
+            ),
+          ),
+          child: child,
+        );
+      }
+      return IntrinsicWidth(
+        child: Stack(
           children: [
-            if (senderAvatar != null && senderAvatar!.isNotEmpty) ...[
-              Container(
-                width: 16,
-                height: 16,
-                margin: const EdgeInsets.only(right: 6),
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white10,
-                ),
-                child: ClipOval(
-                  child: CachedNetworkImage(
-                    imageUrl: senderAvatar!,
-                    fit: BoxFit.cover,
-                    placeholder: (context, url) => const Icon(
-                      Icons.person,
-                      size: 10,
-                      color: Colors.white24,
-                    ),
-                    errorWidget: (context, url, error) => const Icon(
-                      Icons.person,
-                      size: 10,
-                      color: Colors.white24,
-                    ),
-                  ),
-                ),
+            Positioned.fill(
+              child: SvgPicture.asset(
+                defaultBubbleBgAsset,
+                fit: BoxFit.fill,
+                excludeFromSemantics: true,
               ),
-            ],
-            Flexible(
-              child: Text(
-                '$username: ',
-                style: TextStyle(
-                  color: nameColor ?? borderColor ?? Colors.purpleAccent,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: child,
             ),
           ],
         ),
-        if (userId != null)
-          badgesAsync.maybeWhen(
-            data: (badges) {
-              final shown = badges
-                  .where(
-                    (b) =>
-                        b.imageUrl.trim().isNotEmpty &&
-                        (b.type == 'title' ||
-                            b.type == 'medal' ||
-                            b.type == 'vip' ||
-                            b.type == 'wealth' ||
-                            b.type == 'charm'),
-                  )
-                  .toList();
-              if (shown.isEmpty) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 2),
-                child: Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: shown.map((b) {
-                    final h = b.type == 'title'
-                        ? 12.0
-                        : (b.type == 'medal'
-                              ? 14.0
-                              : (b.type == 'vip' ? 10.0 : 12.0));
-                    return UserBadgeChip(badge: b, height: h);
-                  }).toList(),
-                ),
-              );
-            },
-            orElse: () => const SizedBox.shrink(),
-          ),
-        if (content.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          _buildContentText(),
-        ],
-        if (_hasPhoto) ...[const SizedBox(height: 6), _buildPhoto()],
-      ],
-    );
+      );
+    }
 
     final netFrame = frameUrl?.trim();
     final useStretch = netFrame != null && netFrame.isNotEmpty;
 
-    final bubble = useStretch
-        ? Padding(
-            padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
-            child: StretchChatBubble(
+    // Message bubble only — VIP frame OR default SVG. Never under name/levels.
+    Widget? messageBubble;
+    if (textOnly != null) {
+      messageBubble = useStretch
+          ? StretchChatBubble(
               networkUrl: netFrame,
               svgaUrl: frameSvgaUrl,
-              maxWidth: maxW,
-              child: body,
-            ),
-          )
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            margin: const EdgeInsets.only(top: 6, left: 10),
-            decoration: BoxDecoration(
-              color: bgColor ?? const Color(0xFF4A148C).withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: (borderColor ?? Colors.purpleAccent).withValues(
-                  alpha: 0.3,
-                ),
-                width: 1,
-              ),
-            ),
-            child: body,
-          );
+              maxWidth: contentMaxW,
+              child: textOnly,
+            )
+          : messageWithBg(textOnly);
+    }
+
+    final rightSide = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        nameText,
+        badgesBlock,
+        if (messageBubble != null) ...[
+          const SizedBox(height: 4),
+          messageBubble,
+        ],
+        if (_hasPhoto) ...[const SizedBox(height: 6), _buildPhoto()],
+      ],
+    );
 
     return Align(
       alignment: Alignment.centerLeft,
@@ -342,22 +369,43 @@ class DynamicChatBubble extends ConsumerWidget {
         child: CopyOnLongPress(
           text: _copyText,
           borderRadius: BorderRadius.circular(16),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              bubble,
-              if (!useStretch && iconUrl != null && iconUrl!.isNotEmpty)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  child: CachedNetworkImage(
-                    imageUrl: Uri.decodeFull(iconUrl!.trim()),
-                    height: iconSize,
-                    width: iconSize,
-                    errorWidget: (_, __, ___) => const SizedBox.shrink(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Padding(
+              // DP nudged left; whole message block sits to its right.
+              padding: const EdgeInsets.only(top: 6, left: 2, right: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  dp,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        rightSide,
+                        if (!useStretch &&
+                            iconUrl != null &&
+                            iconUrl!.isNotEmpty)
+                          Positioned(
+                            top: -2,
+                            right: -2,
+                            child: CachedNetworkImage(
+                              imageUrl: Uri.decodeFull(iconUrl!.trim()),
+                              height: iconSize,
+                              width: iconSize,
+                              errorWidget: (_, __, ___) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

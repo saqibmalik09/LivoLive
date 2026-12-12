@@ -380,7 +380,7 @@ class _ChatGiftSheetState extends ConsumerState<ChatGiftSheet>
           conversationId: widget.conversationId,
           type: 'gift',
           content: luckyBonusWon
-              ? 'sent ${_selectedQuantity}x ${_selectedGift!['name']} — You won $luckyBonusCoins lucky bonus!'
+              ? 'sent ${_selectedQuantity}x ${_selectedGift!['name']} — won $luckyBonusCoins coins in Lucky gift'
               : 'sent ${_selectedQuantity}x ${_selectedGift!['name']}',
           metadata: {
             'gift_id': _selectedGift!['id'],

@@ -861,6 +861,8 @@ Future<List<UserBadgeModel>> fetchUserBadges(
         final name = si['name']?.toString() ?? 'Item';
 
         if (_inventoryItemIsTitle(category, sourceType, name)) {
+          // Titles stay equipped-only (nameplate). Medals/badges below levels
+          // show whenever the user owns them.
           if (!isEquipped) continue;
           badges.add(
             UserBadgeModel(
@@ -872,14 +874,13 @@ Future<List<UserBadgeModel>> fetchUserBadges(
             ),
           );
         } else if (_inventoryItemIsMedal(category, sourceType)) {
-          if (!isEquipped) continue;
           badges.add(
             UserBadgeModel(
               name: name,
               imageUrl: imageUrl,
               type: 'medal',
-              priority: 45,
-              isEquipped: true,
+              priority: isEquipped ? 40 : 50,
+              isEquipped: isEquipped,
             ),
           );
         }

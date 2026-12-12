@@ -4,18 +4,22 @@ import 'package:country_picker/country_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
+import 'package:sk_live/core/providers/vip_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/util/app_image_cache.dart';
 import 'package:sk_live/core/util/display_user_id.dart';
-import 'package:sk_live/core/widgets/app_network_image.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/follow_relationship_button.dart';
 import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
+import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_member_identity.dart';
-import 'package:sk_live/features/auth/presentation/widgets/profile/profile_screen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class UserProfileMiniRoomActions {
@@ -64,6 +68,25 @@ class UserProfileMiniSheet {
   }) {
     if (userId.isEmpty) return Future.value();
 
+    // Warm profile + card media while the sheet animates open (cuts SVGA wait).
+    final container = ProviderScope.containerOf(context);
+    unawaited(
+      container.read(equippedProfileCardMediaProvider(userId).future).then(
+        prefetchVipCardMedia,
+      ),
+    );
+    unawaited(
+      container.read(publicUserProfileProvider(userId).future).then((user) {
+        final level = (user?['vip_level'] as num?)?.toInt() ?? 0;
+        if (level <= 0) return;
+        unawaited(
+          container
+              .read(vipCardMediaProvider(level).future)
+              .then(prefetchVipCardMedia),
+        );
+      }),
+    );
+
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -88,6 +111,7 @@ class UserProfileMiniSheet {
             constraints: BoxConstraints(maxHeight: h * 0.88),
             child: Material(
               color: Colors.transparent,
+              clipBehavior: Clip.none,
               child: _UserProfileMiniSheetBody(
                 userId: userId,
                 onSendGift: onSendGift ?? roomActions?.onSendGift,
@@ -127,6 +151,12 @@ class _UserProfileMiniSheetBodyState
   @override
   void initState() {
     super.initState();
+    // Start card fetch immediately — do not wait for profile paint.
+    unawaited(
+      ref.read(equippedProfileCardMediaProvider(userId).future).then(
+        prefetchVipCardMedia,
+      ),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(recordProfileVisit(widget.userId));
@@ -160,10 +190,15 @@ class _UserProfileMiniSheetBodyState
   Widget build(BuildContext context) {
     final userAsync = ref.watch(publicUserProfileProvider(userId));
 
+    final earlyCard =
+        ref.watch(equippedProfileCardMediaProvider(userId)).valueOrNull;
+
     return userAsync.when(
       skipLoadingOnReload: true,
       skipLoadingOnRefresh: true,
       loading: () => _OuterCard(
+        expectVipCard: earlyCard?.hasAny == true,
+        vipCard: earlyCard,
         child: const SizedBox(
           height: 160,
           child: Center(
@@ -212,7 +247,6 @@ class _UserProfileMiniSheetBodyState
     final shortId = displayUserId(user);
     final currentUid = Supabase.instance.client.auth.currentUser?.id;
     final isSelf = currentUid != null && currentUid == userId;
-    final gifts = (user['gifts'] as List?) ?? const [];
     final cpData = user['cp_data'] is Map
         ? Map<String, dynamic>.from(user['cp_data'] as Map)
         : null;
@@ -221,14 +255,37 @@ class _UserProfileMiniSheetBodyState
         : null;
     final familyName = family?['name']?.toString().trim() ?? '';
 
+    // Equipped wins; while equipped is still loading, show pack card immediately
+    // so the sheet is not blocked on the inventory round-trip.
+    final equippedCard = ref.watch(equippedProfileCardMediaProvider(userId));
+    final packCard = vipLevel > 0
+        ? ref.watch(vipCardMediaProvider(vipLevel))
+        : const AsyncValue<VipCardMedia?>.data(null);
+    final VipCardMedia? vipCard;
+    if (equippedCard.valueOrNull?.hasAny == true) {
+      vipCard = equippedCard.valueOrNull;
+    } else if (equippedCard.isLoading) {
+      vipCard = packCard.valueOrNull;
+    } else {
+      vipCard = packCard.valueOrNull;
+    }
+    if (vipCard != null) prefetchVipCardMedia(vipCard);
+
+    final hasVipCard = vipCard?.hasAny == true;
+    // VIP users never flash the plain cream card while media catches up.
+    final expectVipCard = vipLevel > 0 || hasVipCard;
+
     return _OuterCard(
+      expectVipCard: expectVipCard,
+      vipCard: vipCard,
       topTrailing: _HeaderIconButton(
         icon: Icons.more_horiz_rounded,
         color: AppColors.textSecondary,
         onTap: () => _openFullProfile(context),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 22, 16, 14),
+        // Extra top inset so avatar / name sit inside the VIP frame hole.
+        padding: EdgeInsets.fromLTRB(16, expectVipCard ? 36 : 22, 16, 14),
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Column(
@@ -285,7 +342,14 @@ class _UserProfileMiniSheetBodyState
                 ],
               ),
               const SizedBox(height: 10),
-              ProfileTitlesMedalsRow(userId: userId, compact: true),
+              ProfileTitlesMedalsRow(
+                userId: userId,
+                compact: true,
+                includeLevelBadges: true,
+                includeTitles: false,
+                includeMedals: false,
+                alignStart: true,
+              ),
               const SizedBox(height: 12),
               _MiniCpBanner(
                 username: username,
@@ -314,10 +378,6 @@ class _UserProfileMiniSheetBodyState
                   ),
                 ],
               ),
-              if (gifts.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                _MiniGiftStrip(gifts: gifts),
-              ],
               const SizedBox(height: 14),
               if (!isSelf) _buildActionRows(username),
               if (isSelf)
@@ -459,37 +519,244 @@ class _OuterCard extends StatelessWidget {
   const _OuterCard({
     required this.child,
     this.topTrailing,
+    this.vipCard,
+    this.expectVipCard = false,
   });
 
   final Widget child;
   final Widget? topTrailing;
+  /// Equipped / VIP pack profile-card — full modal art with content on top.
+  final VipCardMedia? vipCard;
+  /// True when this user is VIP / has a card — never show the plain cream card.
+  final bool expectVipCard;
+
+  static const _radius = BorderRadius.vertical(top: Radius.circular(28));
+  /// Room for crown / wings above the card — must stay visible (no top crop).
+  static const double _wingOverflow = 96;
+
+  static const _cream = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color(0xFFFFE0B2),
+      Color(0xFFFFF3E0),
+      Color(0xFFFFFFFF),
+      Color(0xFFFFFFFF),
+    ],
+    stops: [0.0, 0.16, 0.34, 1.0],
+  );
+
+  /// Warm VIP chrome while art loads — avoid muddy dark that dulls the SVGA.
+  static const _vipPending = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color(0xFF5C3D1A),
+      Color(0xFF4A2F14),
+      Color(0xFF3A2410),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.topCenter,
-      children: [
-        Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFFFFE0B2),
-                Color(0xFFFFF3E0),
-                Color(0xFFFFFFFF),
-                Color(0xFFFFFFFF),
-              ],
-              stops: [0.0, 0.16, 0.34, 1.0],
+    final hasVipArt = vipCard?.hasAny == true;
+    final useVipChrome = expectVipCard || hasVipArt;
+
+    return Padding(
+      // Leave headroom so wing/crown ornaments are not clipped by the sheet.
+      padding: EdgeInsets.only(top: useVipChrome ? _wingOverflow : 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: Stack(
+          alignment: Alignment.topCenter,
+          clipBehavior: Clip.none,
+          children: [
+            // Plain cream ONLY for non-VIP. VIP waits on dark chrome / art.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: _radius,
+                  gradient: useVipChrome ? _vipPending : _cream,
+                ),
+              ),
             ),
-          ),
-          child: child,
+            // VIP Card art — full sheet size behind profile contents.
+            if (hasVipArt)
+              Positioned(
+                top: -_wingOverflow,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: _VipCardArtFill(vipCard: vipCard!),
+                ),
+              ),
+            // Profile contents on top of the VIP card.
+            ClipRRect(
+              borderRadius: _radius,
+              child: child,
+            ),
+            if (topTrailing != null)
+              Positioned(
+                top: useVipChrome ? 14 : 10,
+                right: 12,
+                child: topTrailing!,
+              ),
+          ],
         ),
-        if (topTrailing != null)
-          Positioned(top: 10, right: 12, child: topTrailing!),
-      ],
+      ),
+    );
+  }
+}
+
+/// Full-bleed VIP card art. Static image paints first; SVGA mounts after the
+/// first frame (and uses [SvgaCache]) so the sheet opens without waiting.
+class _VipCardArtFill extends StatefulWidget {
+  const _VipCardArtFill({required this.vipCard});
+
+  final VipCardMedia vipCard;
+
+  /// Width already correct — do not touch X.
+  static const double _zoomX = 1.20;
+
+  /// Height stretch (width unchanged). +0.05 (~5 points) vs prior 1.15.
+  static const double _zoomY = 1.20;
+
+  /// Saturation + brightness lift so gold/SVGA frames do not look washed out.
+  static const List<double> _vividColorMatrix = <double>[
+    // R
+    1.22, -0.06, -0.04, 0, 14,
+    // G
+    -0.05, 1.18, -0.03, 0, 12,
+    // B
+    -0.04, -0.05, 1.14, 0, 8,
+    // A
+    0, 0, 0, 1, 0,
+  ];
+
+  @override
+  State<_VipCardArtFill> createState() => _VipCardArtFillState();
+}
+
+class _VipCardArtFillState extends State<_VipCardArtFill> {
+  String get _rawSvga => widget.vipCard.svgaUrl?.trim() ?? '';
+  String get _rawImage => widget.vipCard.imageUrl?.trim() ?? '';
+
+  String get _svgaUrl {
+    if (_rawSvga.isNotEmpty) return _rawSvga;
+    return MediaUrlUtil.isSvgaUrl(_rawImage) ? _rawImage : '';
+  }
+
+  String get _imageUrl {
+    if (_rawImage.isEmpty || MediaUrlUtil.isSvgaUrl(_rawImage)) return '';
+    return _rawImage;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Warm cache in parallel — never block mounting the player on load.
+    prefetchVipCardMedia(widget.vipCard);
+  }
+
+  @override
+  void didUpdateWidget(covariant _VipCardArtFill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.vipCard.svgaUrl != widget.vipCard.svgaUrl ||
+        oldWidget.vipCard.imageUrl != widget.vipCard.imageUrl) {
+      prefetchVipCardMedia(widget.vipCard);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = _imageUrl;
+    final svgaUrl = _svgaUrl;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final h = constraints.maxHeight;
+        if (!w.isFinite || !h.isFinite || w <= 0 || h <= 0) {
+          return const SizedBox.shrink();
+        }
+        final canvas = Size(w, h);
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final cacheW = (w * dpr).round().clamp(180, 1200);
+
+        // Clip.none — crown/wings must paint into the wing overflow above.
+        return ColorFiltered(
+          colorFilter: const ColorFilter.matrix(_VipCardArtFill._vividColorMatrix),
+          child: Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.none,
+            children: [
+              // Static preview while SVGA downloads (not the old cream card).
+              if (imageUrl.isNotEmpty)
+                Positioned.fill(
+                  child: _zoomedFill(
+                    child: _staticCardMedia(imageUrl, w, h, cacheW),
+                  ),
+                ),
+              // Always mount when URL exists — gating on cache warm hid SVGA.
+              if (svgaUrl.isNotEmpty)
+                Positioned.fill(
+                  child: _zoomedFill(
+                    child: SizedBox(
+                      width: w,
+                      height: h,
+                      child: RaveSVGAPlayer(
+                        resUrl: svgaUrl,
+                        fit: BoxFit.fill,
+                        preferredSize: canvas,
+                        repeat: true,
+                        filterQuality: FilterQuality.high,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _zoomedFill({required Widget child}) {
+    // topCenter: keep crown in the wing overflow; Clip.none lets it show.
+    return Transform(
+      alignment: Alignment.topCenter,
+      transform: Matrix4.diagonal3Values(
+        _VipCardArtFill._zoomX,
+        _VipCardArtFill._zoomY,
+        1,
+      ),
+      child: child,
+    );
+  }
+
+  Widget _staticCardMedia(String url, double w, double h, int cacheW) {
+    if (MediaUrlUtil.isSvgUrl(url)) {
+      return SvgPicture.network(
+        url,
+        width: w,
+        height: h,
+        fit: BoxFit.fill,
+        placeholderBuilder: (_) => const SizedBox.shrink(),
+      );
+    }
+    return CachedNetworkImage(
+      cacheManager: AppImageCache.manager,
+      imageUrl: url,
+      width: w,
+      height: h,
+      memCacheWidth: cacheW,
+      fit: BoxFit.fill,
+      alignment: Alignment.center,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      placeholder: (_, _) => const SizedBox.shrink(),
+      errorWidget: (_, _, _) => const SizedBox.shrink(),
     );
   }
 }
@@ -817,36 +1084,6 @@ class _MiniStatusTile extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _MiniGiftStrip extends StatelessWidget {
-  const _MiniGiftStrip({required this.gifts});
-
-  final List gifts;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 64,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: gifts.length.clamp(0, 12),
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final g = gifts[index] as Map? ?? {};
-          final url = g['image_url']?.toString();
-          return Container(
-            width: 56,
-            decoration: ProfileScreenTheme.glassCard(radius: 12),
-            padding: const EdgeInsets.all(6),
-            child: url != null && url.isNotEmpty
-                ? AppNetworkImage(imageUrl: url, fit: BoxFit.contain)
-                : const Icon(Icons.card_giftcard, color: AppColors.primary),
-          );
-        },
       ),
     );
   }

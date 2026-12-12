@@ -8568,8 +8568,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // Extra room so heart pill never paints past the cell (yellow stripe).
     const safety = 5.0;
     final username = scaler.scale(11).clamp(11.0, 14.0);
-    // Pill = vertical padding + heart icon + border (~14–17).
-    final pill = scaler.scale(15).clamp(14.0, 18.0);
+    // Pill = vertical padding + heart icon + border (~16–19 after min width bump).
+    final pill = scaler.scale(17).clamp(16.0, 20.0);
     return gap + username + nameToPill + pill + safety;
   }
 
@@ -9153,13 +9153,20 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   overflow: TextOverflow.ellipsis,
                 ),
         ),
-        // Heart + received total inside a translucent pill (empty shows 0).
+        // Heart + received total; empty (0) stays compact, non-zero keeps a steady floor.
         Padding(
           padding: const EdgeInsets.only(top: 1),
           child: Container(
+            constraints: BoxConstraints(
+              minWidth: receivedTotal == 0
+                  ? (16 * seatScale).clamp(14.0, 20.0)
+                  : (26 * seatScale).clamp(24.0, 32.0),
+            ),
             padding: EdgeInsets.symmetric(
-              horizontal: (5 * seatScale).clamp(3.0, 7.0),
-              vertical: (1.5 * seatScale).clamp(0.8, 2.5),
+              horizontal: receivedTotal == 0
+                  ? (2.5 * seatScale).clamp(2.0, 4.0)
+                  : (4.5 * seatScale).clamp(3.5, 6.5),
+              vertical: (1.5 * seatScale).clamp(1.0, 2.5),
             ),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.22),
@@ -9169,6 +9176,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 width: 0.5,
               ),
             ),
+            alignment: Alignment.center,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
@@ -9176,14 +9184,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 Icon(
                   Icons.favorite_rounded,
                   color: const Color(0xFFFF4D8D),
-                  size: (9 * seatScale).clamp(6.5, 11.0),
+                  size: (10 * seatScale).clamp(8.0, 12.0),
                 ),
-                SizedBox(width: (2 * seatScale).clamp(1.0, 3.0)),
+                SizedBox(width: (2.5 * seatScale).clamp(2.0, 3.5)),
                 Text(
                   _formatSeatReceivedTotal(receivedTotal),
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: (8 * seatScale).clamp(6.0, 9.5),
+                    fontSize: (8.5 * seatScale).clamp(7.5, 10.0),
                     height: 1.0,
                     fontWeight: FontWeight.w700,
                   ),
@@ -9561,59 +9569,26 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       return;
     }
 
-    // Everything that does not depend on the claim starts now, while the dialog
-    // is on screen: the gateway grants publish for this seat, the publisher
-    // transport connects, and the mic opens and is published muted. Choosing
-    // "Open Mic" is then an unmute instead of grant + capture + publish.
+    // No mic-setting modal — sit opens the mic directly. Prepare publish /
+    // capture while we check permission so unmute is cheap after grant.
     _prepareSeatVoice(index);
 
-    bool? openMic = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A2E),
-        title: const Text('Mic Setting', style: TextStyle(color: Colors.white)),
-        content: const Text(
-          'Do you want to open your mic on this seat?',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep Muted'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Open Mic'),
-          ),
-        ],
-      ),
-    );
-
-    if (openMic == null) {
-      devLog('[SEAT] sitDown cancelled (dialog dismissed)');
-      OrbitVoiceSessionService.clearSitIntent();
+    var wantOpenMic = true;
+    // Asked once on room entry; only prompt here if that was declined.
+    final alreadyGranted = await Permission.microphone.isGranted;
+    final status = alreadyGranted
+        ? PermissionStatus.granted
+        : await Permission.microphone.request();
+    if (!status.isGranted) {
+      devLog('[SEAT] sitDown mic permission denied — force muted seat');
+      wantOpenMic = false;
       OrbitVoiceSessionService.discardPrecapturedMic();
-      return;
-    }
-
-    var wantOpenMic = openMic;
-    if (!wantOpenMic) OrbitVoiceSessionService.discardPrecapturedMic();
-    if (wantOpenMic) {
-      // Asked once on room entry; only prompt here if that was declined.
-      final alreadyGranted = await Permission.microphone.isGranted;
-      final status = alreadyGranted
-          ? PermissionStatus.granted
-          : await Permission.microphone.request();
-      if (!status.isGranted) {
-        devLog('[SEAT] sitDown mic permission denied — force muted seat');
-        wantOpenMic = false;
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Microphone permission is required to open mic.'),
-            ),
-          );
-        }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Microphone permission is required to open mic.'),
+          ),
+        );
       }
     }
 
@@ -9623,7 +9598,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       OrbitVoiceSessionService.prepareToSpeak(roomId: widget.room['id']?.toString());
     }
     devLog(
-      '[SEAT] sitDown confirmed openMic=$wantOpenMic '
+      '[SEAT] sitDown openMic=$wantOpenMic '
       'ms=${sitSw.elapsedMilliseconds}',
     );
 
@@ -11120,17 +11095,40 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   /// Lands a settled win on its held gift comment, so the room reads one line
-  /// carrying both the gift and the multiplier it hit.
+  /// carrying both the gift and the reward. If the gift already posted (roll
+  /// window elapsed), patch that line in place so the win still appears.
   void _settleLuckyGiftComment(Map<String, dynamic> luckyMessage) {
     final meta = luckyMessage['metadata'];
     if (meta is! Map) return;
     final giftLogId = meta['gift_log_id']?.toString() ?? '';
     if (giftLogId.isEmpty) return;
-    if (!_pendingLuckyGiftComments.containsKey(giftLogId)) return;
-    _releaseLuckyGiftComment(
-      giftLogId,
-      win: Map<String, dynamic>.from(meta),
-    );
+    final win = Map<String, dynamic>.from(meta);
+    if (_pendingLuckyGiftComments.containsKey(giftLogId)) {
+      _releaseLuckyGiftComment(giftLogId, win: win);
+      return;
+    }
+    _patchPostedGiftWithLuckyWin(giftLogId, win);
+  }
+
+  /// Late win after the plain gift line already landed in chat.
+  void _patchPostedGiftWithLuckyWin(
+    String giftLogId,
+    Map<String, dynamic> win,
+  ) {
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      final msg = _messages[i];
+      if (msg['type']?.toString() != 'gift') continue;
+      final meta = msg['metadata'];
+      if (meta is! Map) continue;
+      if (meta['gift_log_id']?.toString() != giftLogId) continue;
+      if (meta['lucky_bonus_won'] == true ||
+          meta['lucky_pro_bonus_won'] == true) {
+        return;
+      }
+      _mergeLuckyWinIntoGiftMessage(msg, win);
+      _notifyChatListChanged();
+      return;
+    }
   }
 
   void _mergeLuckyWinIntoGiftMessage(
@@ -11141,9 +11139,17 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (meta is! Map) return;
     final isPro =
         win['lucky_pro_bonus_won'] == true || win['is_lucky_pro_gift'] == true;
+    // Gateway lucky:win uses bonus_coins / reward_coins; gift rows use
+    // lucky_*_bonus_coins. Accept any so every backup/reward amount lands.
     final coins = isPro
-        ? ((win['lucky_pro_bonus_coins'] as num?)?.toInt() ?? 0)
-        : ((win['lucky_bonus_coins'] as num?)?.toInt() ?? 0);
+        ? ((win['lucky_pro_bonus_coins'] as num?)?.toInt() ??
+              (win['bonus_coins'] as num?)?.toInt() ??
+              (win['reward_coins'] as num?)?.toInt() ??
+              0)
+        : ((win['lucky_bonus_coins'] as num?)?.toInt() ??
+              (win['bonus_coins'] as num?)?.toInt() ??
+              (win['reward_coins'] as num?)?.toInt() ??
+              0);
     if (coins <= 0) return;
 
     final multiplier = _resolveLuckyMultiplier(
@@ -11157,8 +11163,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     meta['lucky_bonus_won'] = !isPro;
     meta['lucky_pro_bonus_won'] = isPro;
     meta[isPro ? 'lucky_pro_bonus_coins' : 'lucky_bonus_coins'] = coins;
+    if (isPro) {
+      meta['lucky_bonus_coins'] = 0;
+    } else {
+      meta['lucky_pro_bonus_coins'] = 0;
+    }
     meta['bonus_multiplier'] = multiplier;
     meta['multiplier_tier'] = RoomWinCardUtil.resolveMultiplierTier(multiplier);
+
+    final line = _giftChatLine(Map<String, dynamic>.from(meta));
+    if (line != null) message['content'] = line;
   }
 
   /// The roll's multiplier, falling back to reward ÷ gift value for gateways
@@ -11616,10 +11630,27 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final luckyProBonusWon = metadata['lucky_pro_bonus_won'] == true;
     if (!luckyBonusWon && !luckyProBonusWon) return null;
 
+    final isPro = luckyProBonusWon;
+    final coins = isPro
+        ? ((metadata['lucky_pro_bonus_coins'] as num?)?.toInt() ?? 0)
+        : ((metadata['lucky_bonus_coins'] as num?)?.toInt() ?? 0);
+    if (coins <= 0) return null;
+
+    final whoRaw = metadata['sender_username']?.toString().trim() ??
+        (message['user'] is Map
+            ? (message['user']['username']?.toString().trim() ?? '')
+            : '');
+    final who = whoRaw.isNotEmpty ? whoRaw : 'User';
+    final label = isPro ? 'Lucky Pro' : 'Lucky';
+    final multiplier = _resolveLuckyMultiplier(metadata, coins);
+    final mult = multiplier > 1 ? ' (x$multiplier)' : '';
+
     return {
       ...message,
       'type': 'lucky_win',
       'id': 'lucky_${metadata['event_id'] ?? metadata['animation_batch_id']}',
+      'content':
+          '$who has won ${NumberFormatter.format(coins)} coins in $label gift$mult',
     };
   }
 
@@ -12105,9 +12136,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
   }
 
-  /// One line per gift: "sent Rose to Ann", "sent Rose x5 to Ann", and for a
-  /// settled lucky roll the win rides on the same line instead of a second
-  /// comment. Null when the row predates the metadata this needs.
+  /// One line per gift: "sent Rose to Ann", and when the lucky roll pays any
+  /// reward amount: "… — Ada has won 1,200 coins in Lucky gift (x5)".
   String? _giftChatLine(Map<String, dynamic>? metadata) {
     if (metadata == null) return null;
     final giftName = metadata['gift_name']?.toString() ?? '';
@@ -12128,8 +12158,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (coins <= 0) return line;
     final multiplier = _resolveLuckyMultiplier(metadata, coins);
     final label = luckyProWon ? 'Lucky Pro' : 'Lucky';
-    return '$line — $label x$multiplier '
-        '+${NumberFormatter.format(coins)} coins';
+    final whoRaw = metadata['sender_username']?.toString().trim() ?? '';
+    final who = whoRaw.isNotEmpty ? whoRaw : 'User';
+    final amount = NumberFormatter.format(coins);
+    final mult = multiplier > 1 ? ' (x$multiplier)' : '';
+    return '$line — $who has won $amount coins in $label gift$mult';
   }
 
   Widget _buildChatBubble(Map<String, dynamic> msg) {
@@ -12223,6 +12256,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         onImageTap: sharedImageUrl != null
             ? () => _saveRoomImageToGallery(sharedImageUrl)
             : null,
+        onTap: userId.isEmpty
+            ? null
+            : () => _showUserMiniProfile(
+                userId,
+                username: resolvedUsername,
+              ),
       ),
     );
   }

@@ -896,8 +896,8 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
       'room_id': payload['room_id'] ?? widget.room['id'],
       'created_at': payload['created_at'] ?? DateTime.now().toIso8601String(),
       'content': isPro
-          ? 'You won $bonusCoins lucky pro bonus!'
-          : 'You won $bonusCoins lucky bonus!',
+          ? '$username has won $bonusCoins coins in Lucky Pro gift'
+          : '$username has won $bonusCoins coins in Lucky gift',
       'user': {
         'id': payload['user_id'],
         'username': username,

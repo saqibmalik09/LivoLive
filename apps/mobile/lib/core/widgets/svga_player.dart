@@ -17,6 +17,9 @@ class RaveSVGAPlayer extends StatefulWidget {
   /// small tiles; gifts stretched to the screen need medium to stay crisp.
   final FilterQuality filterQuality;
 
+  /// Paint canvas size. When null, SVGA uses the movie viewBox size.
+  final Size? preferredSize;
+
   const RaveSVGAPlayer({
     super.key,
     required this.resUrl,
@@ -28,6 +31,7 @@ class RaveSVGAPlayer extends StatefulWidget {
     this.autoPlay = true,
     this.playbackSpeed = 1.0,
     this.filterQuality = FilterQuality.low,
+    this.preferredSize,
   });
 
   @override
@@ -138,19 +142,29 @@ class RaveSVGAPlayerState extends State<RaveSVGAPlayer>
 
   @override
   Widget build(BuildContext context) {
+    final canvas = widget.preferredSize;
     if (_controller == null || _controller!.videoItem == null) {
+      if (canvas != null) {
+        return SizedBox(width: canvas.width, height: canvas.height);
+      }
       return const SizedBox.shrink();
     }
-    return ColoredBox(
-      color: Colors.transparent,
-      child: RepaintBoundary(
-        child: SVGAImage(
-          _controller!,
-          fit: widget.fit,
-          clearsAfterStop: true,
-          filterQuality: widget.filterQuality,
-        ),
-      ),
+
+    final image = SVGAImage(
+      _controller!,
+      fit: widget.fit,
+      preferredSize: canvas,
+      clearsAfterStop: true,
+      filterQuality: widget.filterQuality,
     );
+
+    if (canvas != null) {
+      return SizedBox(
+        width: canvas.width,
+        height: canvas.height,
+        child: RepaintBoundary(child: image),
+      );
+    }
+    return RepaintBoundary(child: image);
   }
 }
