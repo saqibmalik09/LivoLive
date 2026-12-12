@@ -9249,13 +9249,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     if (!mounted) return;
 
+    // Empty-seat host/cohost sheet: white surface + centered labels.
+    final emptySeatSheet = !isOccupied;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF1A1A2E),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        decoration: BoxDecoration(
+          color: emptySeatSheet ? Colors.white : const Color(0xFF1A1A2E),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -9265,7 +9268,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: emptySeatSheet ? Colors.black26 : Colors.white24,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -9275,13 +9278,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               _buildSeatOption(
                 icon: isLocked ? Iconsax.unlock : Iconsax.lock,
                 title: isLocked ? 'Unlock Seat' : 'Lock Seat',
+                centered: true,
+                onLight: true,
                 onTap: !canManage
                     ? null
                     : () {
                         Navigator.pop(context);
                         _toggleSeatLock(index);
                       },
-                color: !canManage ? Colors.white24 : null,
+                color: !canManage ? Colors.black38 : null,
               ),
               if (!isLocked || _canSitOnLockedSeat)
                 _buildSeatOption(
@@ -9291,6 +9296,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                             ? 'Take Seat (Super Admin)'
                             : context.l10n.room_takeMic)
                       : 'Move to this Seat',
+                  centered: true,
+                  onLight: true,
                   onTap: () {
                     Navigator.pop(context);
                     _sitDown(index);
@@ -9300,23 +9307,29 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 _buildSeatOption(
                   icon: Iconsax.lock,
                   title: context.l10n.room_seatLocked,
-                  color: Colors.amber,
+                  color: Colors.amber.shade800,
+                  centered: true,
+                  onLight: true,
                   onTap: null,
                 ),
               _buildSeatOption(
                 icon: Icons.event_seat,
                 title: context.l10n.room_invite,
+                centered: true,
+                onLight: true,
                 onTap: canManage
                     ? () {
                         Navigator.pop(context);
                         _showSeatInviteSearchSheet(seatIndex: index);
                       }
                     : null,
-                color: canManage ? Colors.greenAccent : Colors.white24,
+                color: canManage ? const Color(0xFF1B7A3D) : Colors.black38,
               ),
               _buildSeatOption(
                 icon: Iconsax.message_add,
                 title: 'Invite to Room (search)',
+                centered: true,
+                onLight: true,
                 onTap: () {
                   Navigator.pop(context);
                   _showSeatInviteSearchSheet(seatIndex: index);
@@ -9447,13 +9460,41 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     required String title,
     VoidCallback? onTap,
     Color? color,
+    bool centered = false,
+    bool onLight = false,
   }) {
+    final fg = color ?? (onLight ? const Color(0xFF1A1A1A) : Colors.white);
+    final label = Text(
+      title,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: fg,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    // Host/cohost empty-seat actions: no icons, text dead-center.
+    if (centered) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+              child: Center(child: label),
+            ),
+          ),
+        ),
+      );
+    }
     return ListTile(
-      leading: Icon(icon, color: color ?? Colors.white, size: 22),
+      leading: Icon(icon, color: fg, size: 22),
       title: Text(
         title,
         style: TextStyle(
-          color: color ?? Colors.white,
+          color: fg,
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
