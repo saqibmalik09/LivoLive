@@ -6617,6 +6617,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           onFullScreenSvga: _showFullScreenGift,
           child: Scaffold(
             backgroundColor: roomBackdropColor,
+            // Keep the seat grid at full height while the comment field is
+            // focused. The keyboard would otherwise shrink this Scaffold,
+            // and host layouts (extra mic row + PK) scale seats to dots.
+            resizeToAvoidBottomInset: false,
             // Stop seat SVGA / waves / entrance tickers while a game covers the
             // room. Timers are paused separately; this cuts the animation cost
             // that makes games hang only inside busy rooms.
@@ -6742,6 +6746,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               const <String, int>{}
         : const <String, int>{};
     final unreadDmCount = friendMessagesUnreadCount(ref);
+    final media = MediaQuery.of(context);
+    final keyboardInset = media.viewInsets.bottom;
+    final safeBottom = media.padding.bottom;
+    // Sit on the keyboard when it is open; otherwise above the home indicator.
+    // Do not apply this inset to the seat column.
+    final floatingBottom =
+        keyboardInset > 0 ? keyboardInset : safeBottom;
     return Stack(
               children: [
                 // Each section repaints on its own: speaking waves on the seats,
@@ -6768,111 +6779,127 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 SafeArea(
                   child: Column(
                     children: [
-                      _RoomSection(
-                        signature: _headerSignature(),
-                        builder: (_) => RepaintBoundary(child: _buildHeader()),
-                      ),
-                      _RoomSection(
-                        signature: _chipsRowSignature(),
-                        builder: (_) => _buildHeaderChipsRow(),
-                      ),
-                      if (!_showExitSidebar)
-                        RoomYoutubePlayerHost(controller: _youtubeSync),
+                          _RoomSection(
+                            signature: _headerSignature(),
+                            builder: (_) =>
+                                RepaintBoundary(child: _buildHeader()),
+                          ),
+                          _RoomSection(
+                            signature: _chipsRowSignature(),
+                            builder: (_) => _buildHeaderChipsRow(),
+                          ),
+                          if (!_showExitSidebar)
+                            RoomYoutubePlayerHost(controller: _youtubeSync),
 
-                      // Seats must stay fixed in the frame: no vertical
-                      // ScrollView here — growing mic counts scale the grid
-                      // down instead of letting the user drag seats under
-                      // the header / into chat.
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Consumer(
-                              builder: (context, ref, _) {
-                                final roomId = widget.room['id'].toString();
-                                final session = ref
-                                    .watch(roomPkSessionProvider(roomId))
-                                    .valueOrNull;
-                                final onRefresh = () {
-                                  _fetchRoomDetails();
-                                  _fetchSeats();
-                                };
-                                if (session?.isSolo == true) {
-                                  return PkOverlay(
-                                    roomId: roomId,
-                                    canManage: _canManageRoom,
-                                    onRefreshRoom: onRefresh,
-                                    playerA: _seatUserAt(0),
-                                    playerB: _seatUserAt(1),
-                                  );
-                                }
-                                return TeamPkOverlay(
-                                  roomId: roomId,
-                                  canManage: _canManageRoom,
-                                  onRefreshRoom: onRefresh,
-                                );
-                              },
-                            ),
-                            Expanded(
-                              child: _RoomSection(
-                                signature: _seatsSignature(
-                                  pkSession,
-                                  pkContributions,
+                          // Seats must stay fixed in the frame: no vertical
+                          // ScrollView here — growing mic counts scale the grid
+                          // down instead of letting the user drag seats under
+                          // the header / into chat.
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Consumer(
+                                  builder: (context, ref, _) {
+                                    final roomId = widget.room['id']
+                                        .toString();
+                                    final session = ref
+                                        .watch(roomPkSessionProvider(roomId))
+                                        .valueOrNull;
+                                    final onRefresh = () {
+                                      _fetchRoomDetails();
+                                      _fetchSeats();
+                                    };
+                                    if (session?.isSolo == true) {
+                                      return PkOverlay(
+                                        roomId: roomId,
+                                        canManage: _canManageRoom,
+                                        onRefreshRoom: onRefresh,
+                                        playerA: _seatUserAt(0),
+                                        playerB: _seatUserAt(1),
+                                      );
+                                    }
+                                    return TeamPkOverlay(
+                                      roomId: roomId,
+                                      canManage: _canManageRoom,
+                                      onRefreshRoom: onRefresh,
+                                    );
+                                  },
                                 ),
-                                builder: (_) => RepaintBoundary(
-                                  child: _buildSeatsGrid(
-                                    pkSession: pkSession,
-                                    pkContributions: pkContributions,
+                                Expanded(
+                                  child: _RoomSection(
+                                    signature: _seatsSignature(
+                                      pkSession,
+                                      pkContributions,
+                                    ),
+                                    builder: (_) => RepaintBoundary(
+                                      child: _buildSeatsGrid(
+                                        pkSession: pkSession,
+                                        pkContributions: pkContributions,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                            RepaintBoundary(
-                              child: ListenableBuilder(
-                                listenable: _chatListVersion,
-                                builder: (context, _) {
-                                  return _RoomSection(
-                                    signature: _chatSignature(),
-                                    builder: (_) => Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        _buildRoomAnnouncementBar(),
-                                        Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                RepaintBoundary(
+                                  child: ListenableBuilder(
+                                    listenable: _chatListVersion,
+                                    builder: (context, _) {
+                                      return _RoomSection(
+                                        signature: _chatSignature(),
+                                        builder: (_) => Column(
+                                          mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            // Tabs alone — keep out of chat
-                                            // list paint so pill taps stay
-                                            // snappy while the list rebuilds.
-                                            RepaintBoundary(
-                                              child: _buildChatTabs(),
-                                            ),
-                                            Expanded(
-                                              child: RepaintBoundary(
-                                                child: _buildChatArea(),
-                                              ),
+                                            _buildRoomAnnouncementBar(),
+                                            Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                // Tabs alone — keep out of chat
+                                                // list paint so pill taps stay
+                                                // snappy while the list rebuilds.
+                                                RepaintBoundary(
+                                                  child: _buildChatTabs(),
+                                                ),
+                                                Expanded(
+                                                  child: RepaintBoundary(
+                                                    child: _buildChatArea(),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ],
                                         ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
-                      _RoomSection(
-                        signature: Object.hash(
-                          unreadDmCount,
-                          _mySeatIndex,
-                          _isMuted,
-                          _roomAudioMuted,
-                          _canManageRoom,
-                        ),
-                        builder: (_) => _buildBottomToolbar(unreadDmCount),
-                      ),
+                          ),
+                          // Reserve only the toolbar's own height. Keyboard
+                          // inset is applied to the overlayed bar below so
+                          // host seat fitScale does not collapse.
+                          ValueListenableBuilder<bool>(
+                            valueListenable: _chatBarOpen,
+                            builder: (context, chatOpen, _) => SizedBox(
+                              height: _roomToolbarSlotHeight(chatOpen),
+                            ),
+                          ),
                     ],
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: floatingBottom,
+                  child: _RoomSection(
+                    signature: Object.hash(
+                      unreadDmCount,
+                      _mySeatIndex,
+                      _isMuted,
+                      _roomAudioMuted,
+                      _canManageRoom,
+                    ),
+                    builder: (_) => _buildBottomToolbar(unreadDmCount),
                   ),
                 ),
 
@@ -6880,13 +6907,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   Positioned(
                     left: 10,
                     right: 10,
-                    bottom: MediaQuery.paddingOf(context).bottom + 72,
+                    bottom: floatingBottom + 72,
                     child: _buildMentionSuggestions(),
                   ),
 
                 Positioned(
                   right: 12,
-                  bottom: MediaQuery.of(context).padding.bottom + 68,
+                  bottom: floatingBottom + 68,
                   child: ListenableBuilder(
                     listenable: Listenable.merge([_chatBarOpen, _gamesRev]),
                     builder: (context, _) {
@@ -6932,7 +6959,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     return Positioned(
                       left: 0,
                       right: 0,
-                      bottom: MediaQuery.of(context).padding.bottom + 72,
+                      bottom: floatingBottom + 72,
                       child: Center(child: _buildRepeatGiftFloatingButton()),
                     );
                   },
@@ -12269,6 +12296,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return (frameUrl: frameUrl, iconUrl: iconUrl, svgaUrl: svgaUrl);
   }
 
+  /// Space the seat column keeps for the bottom bar. Matches closed (~42)
+  /// vs comment (~58) toolbar height — never the keyboard height.
+  static double _roomToolbarSlotHeight(bool chatOpen) =>
+      chatOpen ? 62.0 : 42.0;
+
   Widget _buildBottomToolbar(int unreadDmCount) {
     return ValueListenableBuilder<bool>(
       valueListenable: _chatBarOpen,
@@ -12290,13 +12322,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // Chair webp reads a touch wide in the row — keep it close to the nav base.
     final seatW = nav * 1.0;
     final seatH = nav * 1.0;
-    return Padding(
+    final bar = Padding(
       key: _bottomToolbarKey,
       padding: EdgeInsets.fromLTRB(
-        10,
-        2,
-        10,
-        4 + MediaQuery.paddingOf(context).bottom * 0.12,
+        showExpandedChat ? 6 : 10,
+        showExpandedChat ? 6 : 2,
+        showExpandedChat ? 6 : 10,
+        showExpandedChat
+            ? 8
+            : 4 + MediaQuery.paddingOf(context).bottom * 0.12,
       ),
       child: showExpandedChat
           ? _buildExpandedRoomChatBar()
@@ -12385,6 +12419,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               ],
             ),
     );
+    if (!showExpandedChat) return bar;
+    // Opaque strip so chat behind the lifted bar cannot bleed through
+    // the "Say Hi" field.
+    return ColoredBox(
+      color: const Color(0xF2141418),
+      child: bar,
+    );
   }
 
   Future<void> _onToolbarSeatTap() async {
@@ -12445,46 +12486,62 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             child: const Icon(Icons.close, color: Colors.white70, size: 20),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 6),
         Expanded(
           child: Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            height: 48,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.fromLTRB(14, 0, 4, 0),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(22),
+              color: const Color(0xFF2A2A32),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: Colors.yellowAccent.withValues(alpha: 0.5),
               ),
             ),
-            child: TextField(
-              controller: _messageController,
-              focusNode: _chatFocusNode,
-              autofocus: true,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: 'Say Hi',
-                hintStyle: TextStyle(color: Colors.white60, fontSize: 13),
-                border: InputBorder.none,
-              ),
-              onSubmitted: (_) => _sendMessage(),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _messageController,
+                    focusNode: _chatFocusNode,
+                    autofocus: true,
+                    maxLines: 1,
+                    textAlignVertical: TextAlignVertical.center,
+                    cursorColor: Colors.yellowAccent,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      height: 1.25,
+                    ),
+                    decoration: const InputDecoration(
+                      hintText: 'Say Hi',
+                      hintStyle: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 15,
+                        height: 1.25,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onSubmitted: (_) => _sendMessage(),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: _showRoomImageSourceSheet,
+                  child: const SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Icon(Iconsax.gallery, color: Colors.white, size: 20),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        GestureDetector(
-          onTap: _showRoomImageSourceSheet,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.12),
-            ),
-            child: const Icon(Iconsax.gallery, color: Colors.white, size: 20),
-          ),
-        ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         GestureDetector(
           onTap: _sendMessage,
           child: Container(

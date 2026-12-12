@@ -48,6 +48,16 @@ Future<RoomMicEmojiSendResult> sendRoomMicEmoji({
       messageId: map['message_id']?.toString(),
     );
   } catch (e) {
-    return RoomMicEmojiSendResult(success: false, error: e.toString());
+    final raw = e.toString();
+    final timedOut =
+        raw.contains('57014') ||
+        raw.toLowerCase().contains('statement timeout') ||
+        raw.toLowerCase().contains('timed out');
+    return RoomMicEmojiSendResult(
+      success: false,
+      error: timedOut
+          ? 'Server timed out sending emoji. Try again.'
+          : raw,
+    );
   }
 }
