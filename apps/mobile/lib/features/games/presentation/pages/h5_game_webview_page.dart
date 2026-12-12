@@ -114,21 +114,87 @@ void launchH5Game(
       : 70.0;
   final pct = (heightPercent ?? fallbackPct).clamp(35.0, wave ? 100.0 : 95.0);
 
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => H5GameWebViewSheet(
-      url: finalUrl,
-      wave: wave,
-      tulasi: tulasi,
-      baishun: baishun,
-      landscape: landscape,
-      heightPercent: pct,
-      roomId: roomId ?? kBaishunShowroomRoomId,
-      gameMode: gameMode ?? (roomId != null ? '3' : '2'),
+  Navigator.of(context).push(
+    _GameSheetRoute<void>(
+      builder: (_) => H5GameWebViewSheet(
+        url: finalUrl,
+        wave: wave,
+        tulasi: tulasi,
+        baishun: baishun,
+        landscape: landscape,
+        heightPercent: pct,
+        roomId: roomId ?? kBaishunShowroomRoomId,
+        gameMode: gameMode ?? (roomId != null ? '3' : '2'),
+      ),
     ),
   );
+}
+
+/// Looks like the bottom sheet the games used to open in, but the route is
+/// opaque once it finishes sliding up.
+///
+/// `showModalBottomSheet` builds a non-opaque route, so the live room below
+/// kept being painted on every single frame behind the game. That is why the
+/// same games run smoothly from the home tab and stutter inside a busy room.
+/// An opaque route lets Flutter skip the room's paint entirely while leaving it
+/// mounted — its gateway socket, realtime subscriptions, presence heartbeat and
+/// voice session keep running untouched.
+class _GameSheetRoute<T> extends PageRoute<T> {
+  _GameSheetRoute({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  bool get opaque => true;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 200);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final slide = Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
+        .chain(CurveTween(curve: Curves.easeOutCubic))
+        .animate(animation);
+    final scrim = CurveTween(curve: Curves.easeOut).animate(animation);
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: FadeTransition(
+            opacity: scrim,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).maybePop(),
+              child: const ColoredBox(color: Color(0xD9000000)),
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SlideTransition(position: slide, child: builder(context)),
+        ),
+      ],
+    );
+  }
 }
 
 class H5GameWebViewSheet extends StatefulWidget {
@@ -291,13 +357,25 @@ class _H5GameWebViewSheetState extends State<H5GameWebViewSheet> {
         top: false,
         child: Column(
           children: [
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(2),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragEnd: (details) {
+                if ((details.primaryVelocity ?? 0) > 120) {
+                  Navigator.of(context).maybePop();
+                }
+              },
+              onTap: () {},
+              child: Container(
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
               ),
             ),
             Expanded(

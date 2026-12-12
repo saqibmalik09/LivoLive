@@ -166,16 +166,18 @@ class UserFramedAvatar extends ConsumerWidget {
     required this.userId,
     this.avatarUrl,
     this.radius = 22,
+    this.frameScale = 1.8,
   });
 
   final String userId;
   final String? avatarUrl;
   final double radius;
+  final double frameScale;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final avatarBox = radius * 2;
-    final frameSize = avatarBox * 1.8;
+    final frameSize = avatarBox * frameScale;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final avatarDecodePx = (avatarBox * dpr).round().clamp(32, 256);
     final frameDecodePx = (frameSize * dpr).round().clamp(32, 320);

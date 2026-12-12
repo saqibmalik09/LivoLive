@@ -6,16 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:sk_live/core/widgets/copy_on_long_press.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
-import 'package:sk_live/core/providers/vip_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/util/display_user_id.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/follow_relationship_button.dart';
-import 'package:sk_live/core/widgets/special_id_badge.dart';
-import 'package:sk_live/core/widgets/user_badge_chip.dart';
+import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
 import 'package:sk_live/core/widgets/user_member_identity.dart';
 import 'package:sk_live/features/auth/presentation/widgets/profile/profile_screen_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -84,22 +82,17 @@ class UserProfileMiniSheet {
       builder: (ctx) {
         final h = MediaQuery.sizeOf(ctx).height;
         final bottomInset = MediaQuery.paddingOf(ctx).bottom;
-        const avatarFloat = 28.0;
         return Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: h * 0.88),
-            child: Padding(
-              padding: const EdgeInsets.only(top: avatarFloat),
-              child: Material(
-                color: Colors.transparent,
-                clipBehavior: Clip.none,
-                child: _UserProfileMiniSheetBody(
-                  userId: userId,
-                  onSendGift: onSendGift ?? roomActions?.onSendGift,
-                  onMention: onMention,
-                  roomActions: roomActions,
-                ),
+            child: Material(
+              color: Colors.transparent,
+              child: _UserProfileMiniSheetBody(
+                userId: userId,
+                onSendGift: onSendGift ?? roomActions?.onSendGift,
+                onMention: onMention,
+                roomActions: roomActions,
               ),
             ),
           ),
@@ -129,8 +122,7 @@ class _UserProfileMiniSheetBody extends ConsumerStatefulWidget {
 
 class _UserProfileMiniSheetBodyState
     extends ConsumerState<_UserProfileMiniSheetBody> {
-  static const double _avatarRadius = 40;
-  static double get _avatarFrameSize => _avatarRadius * 2.75;
+  static const double _avatarRadius = 30;
 
   @override
   void initState() {
@@ -142,28 +134,6 @@ class _UserProfileMiniSheetBodyState
   }
 
   String get userId => widget.userId;
-
-  int? _ageFromBirth(dynamic dob) {
-    if (dob == null) return null;
-    final parsed = DateTime.tryParse(dob.toString());
-    if (parsed == null) return null;
-    final now = DateTime.now();
-    var age = now.year - parsed.year;
-    if (now.month < parsed.month ||
-        (now.month == parsed.month && now.day < parsed.day)) {
-      age--;
-    }
-    return age;
-  }
-
-  String? _countryName(String? countryCode) {
-    if (countryCode == null || countryCode.isEmpty) return null;
-    try {
-      return Country.parse(countryCode).name;
-    } catch (_) {
-      return countryCode;
-    }
-  }
 
   String _flagEmoji(String? countryCode) {
     if (countryCode == null || countryCode.isEmpty) return '';
@@ -238,94 +208,114 @@ class _UserProfileMiniSheetBodyState
     final avatarUrl = user['avatar_url']?.toString();
     final gender = user['gender']?.toString();
     final countryCode = user['country_code']?.toString();
-    final countryName = _countryName(countryCode);
-    final age = _ageFromBirth(user['date_of_birth']);
+    final flag = _flagEmoji(countryCode);
     final shortId = displayUserId(user);
-    final specialIdLevel = (user['special_id_level'] as num?)?.toInt();
     final currentUid = Supabase.instance.client.auth.currentUser?.id;
     final isSelf = currentUid != null && currentUid == userId;
-    final cardUrl = ref.watch(vipCardProvider(vipLevel)).valueOrNull;
-    final expectCard = vipLevel > 0 && cardUrl != null && cardUrl.isNotEmpty;
     final gifts = (user['gifts'] as List?) ?? const [];
-
-    final contentTop = expectCard ? 104.0 : (_avatarFrameSize / 2) + 34;
-
-    final avatar = UserFramedAvatar(
-      userId: userId,
-      avatarUrl: avatarUrl,
-      radius: _avatarRadius,
-    );
+    final cpData = user['cp_data'] is Map
+        ? Map<String, dynamic>.from(user['cp_data'] as Map)
+        : null;
+    final family = user['family'] is Map
+        ? Map<String, dynamic>.from(user['family'] as Map)
+        : null;
+    final familyName = family?['name']?.toString().trim() ?? '';
 
     return _OuterCard(
-      vipCardUrl: expectCard ? cardUrl : null,
-      avatar: GestureDetector(
-        onTap: () => _openFullProfile(context),
-        child: avatar,
-      ),
       topTrailing: _HeaderIconButton(
         icon: Icons.more_horiz_rounded,
         color: AppColors.textSecondary,
         onTap: () => _openFullProfile(context),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, contentTop, 16, 14),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 14),
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                username,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.2,
+              GestureDetector(
+                onTap: () => _openFullProfile(context),
+                child: UserFramedAvatar(
+                  userId: userId,
+                  avatarUrl: avatarUrl,
+                  radius: _avatarRadius,
+                  frameScale: 1.55,
                 ),
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
+              const SizedBox(height: 8),
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Long-press to copy: the ID in a room profile could be read
-                  // but not taken, so anyone wanting to pass it on had to
-                  // retype it from memory.
-                  CopyOnLongPress(
-                    text: shortId,
-                    borderRadius: BorderRadius.circular(10),
-                    child: SpecialIdBadge(
-                      id: shortId,
-                      level: specialIdLevel,
-                      height: 20,
-                    ),
-                  ),
-                  if (countryName != null)
-                    Text(
-                      '|  ${_flagEmoji(countryCode)} $countryName'.trim(),
+                  if (flag.isNotEmpty) ...[
+                    Text(flag, style: const TextStyle(fontSize: 14, height: 1)),
+                    const SizedBox(width: 5),
+                  ],
+                  const Text('🌸', style: TextStyle(fontSize: 11, height: 1)),
+                  const SizedBox(width: 3),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: Text(
+                      username,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        color: AppColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        fontStyle: FontStyle.italic,
+                        letterSpacing: 0.15,
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 3),
+                  const Text('🌸', style: TextStyle(fontSize: 11, height: 1)),
                 ],
               ),
-              if (gender != null) ...[
-                const SizedBox(height: 8),
-                _GenderAgeBadge(gender: gender, age: age),
-              ],
               const SizedBox(height: 8),
-              _MiniBadgesSection(userId: userId),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (gender != null && gender.isNotEmpty) ...[
+                    _GenderMark(gender: gender),
+                    const SizedBox(width: 8),
+                  ],
+                  _IdCopyRow(id: shortId),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ProfileTitlesMedalsRow(userId: userId, compact: true),
+              const SizedBox(height: 12),
+              _MiniCpBanner(
+                username: username,
+                avatarUrl: avatarUrl,
+                cpData: cpData,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _MiniStatusTile(
+                      label: familyName.isNotEmpty ? familyName : 'No Family',
+                      empty: familyName.isEmpty,
+                      colors: const [Color(0xFF90CAF9), Color(0xFF1565C0)],
+                      backgroundAsset: 'assets/social/family_card_bg.webp',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MiniStatusTile(
+                      label: vipLevel > 0 ? 'VIP $vipLevel' : 'No VIP',
+                      empty: vipLevel <= 0,
+                      colors: const [Color(0xFFFFE082), Color(0xFFFF8F00)],
+                      backgroundAsset: 'assets/social/vip_card_bg.webp',
+                    ),
+                  ),
+                ],
+              ),
               if (gifts.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 _MiniGiftStrip(gifts: gifts),
               ],
               const SizedBox(height: 14),
@@ -468,56 +458,35 @@ class _UserProfileMiniSheetBodyState
 class _OuterCard extends StatelessWidget {
   const _OuterCard({
     required this.child,
-    this.avatar,
     this.topTrailing,
-    this.vipCardUrl,
   });
 
   final Widget child;
-  final Widget? avatar;
   final Widget? topTrailing;
-  final String? vipCardUrl;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
-      clipBehavior: Clip.none,
       alignment: Alignment.topCenter,
       children: [
         Container(
           width: double.infinity,
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-            gradient: const LinearGradient(
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFFFFFBF5), AppColors.surface, Color(0xFFFFF8EE)],
+              colors: [
+                Color(0xFFFFE0B2),
+                Color(0xFFFFF3E0),
+                Color(0xFFFFFFFF),
+                Color(0xFFFFFFFF),
+              ],
+              stops: [0.0, 0.16, 0.34, 1.0],
             ),
-            border: Border.all(color: AppColors.border),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 24,
-                offset: const Offset(0, -4),
-              ),
-            ],
           ),
           child: child,
         ),
-        if (vipCardUrl != null)
-          Positioned(
-            top: -36,
-            left: 24,
-            right: 24,
-            child: IgnorePointer(
-              child: AppNetworkImage(
-                imageUrl: vipCardUrl!,
-                height: 72,
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
-        if (avatar != null) Positioned(top: -28, child: avatar!),
         if (topTrailing != null)
           Positioned(top: 10, right: 12, child: topTrailing!),
       ],
@@ -553,70 +522,302 @@ class _HeaderIconButton extends StatelessWidget {
   }
 }
 
-class _GenderAgeBadge extends StatelessWidget {
-  const _GenderAgeBadge({required this.gender, this.age});
+class _GenderMark extends StatelessWidget {
+  const _GenderMark({required this.gender});
 
   final String gender;
-  final int? age;
 
   @override
   Widget build(BuildContext context) {
     final isMale = gender.toLowerCase() == 'male';
-    final color = isMale ? const Color(0xFF4FC3F7) : const Color(0xFFFF80AB);
+    final color = isMale ? const Color(0xFF2563EB) : const Color(0xFFEC4899);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: Icon(
+        isMale ? Icons.male_rounded : Icons.female_rounded,
+        size: 14,
+        color: Colors.white,
       ),
+    );
+  }
+}
+
+class _IdCopyRow extends StatelessWidget {
+  const _IdCopyRow({required this.id});
+
+  final String id;
+
+  static const _orange = Color(0xFFF97316);
+  static const _ink = Color(0xFF8D6E3B);
+
+  Future<void> _copy(BuildContext context) async {
+    if (id.isEmpty || id == '—') return;
+    await Clipboard.setData(ClipboardData(text: id));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('ID copied'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _copy(context),
+      behavior: HitTestBehavior.opaque,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(isMale ? Icons.male : Icons.female, size: 14, color: color),
-          if (age != null) ...[
-            const SizedBox(width: 4),
-            Text(
-              '$age',
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: _orange,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: const Text(
+              'ID',
               style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                height: 1.1,
               ),
             ),
-          ],
+          ),
+          const SizedBox(width: 6),
+          Text(
+            id,
+            style: const TextStyle(
+              color: _ink,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 4),
+          const Icon(Icons.copy_outlined, size: 14, color: _ink),
         ],
       ),
     );
   }
 }
 
-class _MiniBadgesSection extends ConsumerWidget {
-  const _MiniBadgesSection({required this.userId});
+class _MiniCpBanner extends StatelessWidget {
+  const _MiniCpBanner({
+    required this.username,
+    required this.avatarUrl,
+    required this.cpData,
+  });
 
-  final String userId;
+  final String username;
+  final String? avatarUrl;
+  final Map<String, dynamic>? cpData;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final badgesAsync = ref.watch(userBadgesProvider(userId));
-    return badgesAsync.when(
-      data: (badges) {
-        final shown = badges
-            .where((b) => b.type != 'agency' && b.type != 'family')
-            .take(10)
-            .toList();
-        if (shown.isEmpty) return const SizedBox(height: 4);
-        return Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 6,
-          runSpacing: 6,
+  Widget build(BuildContext context) {
+    final partner = cpData?['partner'] is Map
+        ? Map<String, dynamic>.from(cpData!['partner'] as Map)
+        : null;
+    final days = (cpData?['days'] as num?)?.toInt() ?? 0;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: AspectRatio(
+        aspectRatio: 984 / 342,
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            for (final b in shown) UserBadgeChip(badge: b, height: 18),
+            const Positioned.fill(
+              child: Image(
+                image: AssetImage('assets/social/cp_card_bg.webp'),
+                fit: BoxFit.fill,
+              ),
+            ),
+            Align(
+              alignment: Alignment.center,
+              child: _CpHeart(days: days),
+            ),
+            Positioned(
+              left: 18,
+              right: 18,
+              bottom: 12,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _CpAvatar(name: username, avatarUrl: avatarUrl),
+                  const Spacer(),
+                  const SizedBox(width: 88),
+                  const Spacer(),
+                  _CpAvatar(
+                    name: partner?['username']?.toString() ?? '',
+                    avatarUrl: partner?['avatar_url']?.toString(),
+                    empty: partner == null,
+                  ),
+                ],
+              ),
+            ),
           ],
-        );
-      },
-      loading: () => const SizedBox(height: 4),
-      error: (_, _) => const SizedBox(height: 4),
+        ),
+      ),
+    );
+  }
+}
+
+class _CpHeart extends StatelessWidget {
+  const _CpHeart({required this.days});
+
+  final int days;
+
+  static const double _size = 104;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: _size,
+      height: _size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          const Image(
+            image: AssetImage('assets/social/cp_heart_badge.webp'),
+            width: _size,
+            height: _size,
+            fit: BoxFit.contain,
+          ),
+          // Crown/wings sit above the pink heart; keep the count in that disc.
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              '$days\nDay',
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 8,
+                fontWeight: FontWeight.w800,
+                height: 1.05,
+                shadows: [
+                  Shadow(color: Color(0x99000000), blurRadius: 4),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CpAvatar extends StatelessWidget {
+  const _CpAvatar({
+    required this.name,
+    this.avatarUrl,
+    this.empty = false,
+  });
+
+  final String name;
+  final String? avatarUrl;
+  final bool empty;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (empty || avatarUrl == null || avatarUrl!.isEmpty)
+          Image.asset(
+            'assets/social/cp_avatar_empty.webp',
+            width: 52,
+            height: 52,
+            fit: BoxFit.contain,
+          )
+        else
+          FastCircleAvatar(
+            radius: 26,
+            imageUrl: avatarUrl,
+            backgroundColor: Colors.white,
+          ),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: 72,
+          child: Text(
+            empty ? '' : name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Color(0xFFAD1457),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniStatusTile extends StatelessWidget {
+  const _MiniStatusTile({
+    required this.label,
+    required this.empty,
+    required this.colors,
+    this.backgroundAsset,
+  });
+
+  final String label;
+  final bool empty;
+  final List<Color> colors;
+  final String? backgroundAsset;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasArt = backgroundAsset != null && backgroundAsset!.isNotEmpty;
+    return Container(
+      height: 72,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: hasArt ? null : BorderRadius.circular(14),
+        image: hasArt
+            ? DecorationImage(
+                image: AssetImage(backgroundAsset!),
+                fit: BoxFit.fill,
+              )
+            : null,
+        gradient: hasArt
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  colors.first.withValues(alpha: 0.35),
+                  colors.last.withValues(alpha: 0.18),
+                  Colors.white,
+                ],
+              ),
+        border: hasArt
+            ? null
+            : Border.all(color: colors.last.withValues(alpha: 0.45), width: 1.4),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(hasArt ? 14 : 8, hasArt ? 16 : 0, hasArt ? 14 : 8, hasArt ? 10 : 0),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: empty ? colors.last.withValues(alpha: 0.75) : colors.last,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
     );
   }
 }

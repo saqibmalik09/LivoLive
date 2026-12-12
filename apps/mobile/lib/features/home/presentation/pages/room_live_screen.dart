@@ -437,6 +437,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   String _activeTab = 'chat';
 
   void _notifyChatListChanged() {
+    // A game sheet does not paint over the chat column opaquely, so every new
+    // line would repaint the room behind the webview. Hold the bump and replay
+    // it once the sheet closes; the messages themselves are already in state.
+    if (_gameEffectsPaused) {
+      _chatDirtyWhilePaused = true;
+      return;
+    }
     _chatListVersion.value++;
   }
 
@@ -6472,6 +6479,22 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   bool _gameEffectsPaused = false;
+  bool _rebuildDirtyWhilePaused = false;
+  bool _chatDirtyWhilePaused = false;
+
+  /// Realtime keeps flowing under a game sheet, but the sheet is not an opaque
+  /// route: every `setState` the gateway triggers relayouts and repaints the
+  /// whole room behind the WebView, which is what makes the game itself stutter.
+  /// Apply the state change immediately and defer only the frame.
+  @override
+  void setState(VoidCallback fn) {
+    if (_gameEffectsPaused && mounted) {
+      fn();
+      _rebuildDirtyWhilePaused = true;
+      return;
+    }
+    super.setState(fn);
+  }
 
   /// While a room game WebView is open, stop the live-room visual work that
   /// fights it for CPU/GPU. Outside the room the same games run fine; inside a
@@ -6515,6 +6538,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       OrbitVoiceSessionService.setSpeakerLevelsHandler(
         _applyOrbitSpeakerLevels,
       );
+      // Replay the frames held back while the sheet was up: state is already
+      // current, so this is one rebuild instead of one per realtime event.
+      if (_chatDirtyWhilePaused) {
+        _chatDirtyWhilePaused = false;
+        _chatListVersion.value++;
+      }
+      if (_rebuildDirtyWhilePaused) {
+        _rebuildDirtyWhilePaused = false;
+        super.setState(() {});
+      }
       debugPrint('[ROOM] resumed effects after game overlay');
     }
   }
