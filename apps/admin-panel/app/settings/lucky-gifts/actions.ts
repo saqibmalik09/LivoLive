@@ -1,5 +1,6 @@
 "use server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { uploadPublicBucketToR2 } from "@/lib/r2";
 import { revalidatePath } from "next/cache";
 export type GiftBonusConfigInput = {
   receiver_percent: number;
@@ -123,6 +124,39 @@ export async function setLuckyComboStripUrl(
   }
 }
 
+/** Shop and gifts already live on Cloudflare R2. MinIO on this host is full
+ *  (XMinioStorageFull) even when `df` still shows some free space, because
+ *  MinIO stops writes near its fill watermark. */
+async function uploadLuckyPublicAsset(
+  fileName: string,
+  buffer: Buffer,
+  contentType: string,
+  ext: string,
+) {
+  try {
+    const { publicUrl } = await uploadPublicBucketToR2({
+      bucket: "app_assets",
+      objectPath: fileName,
+      body: buffer,
+      contentType,
+    });
+    return publicUrl;
+  } catch (r2Err: any) {
+    const bucket = supabaseAdmin.storage.from("app_assets");
+    let uploadError = (await bucket.upload(fileName, buffer, { contentType, upsert: true }))
+      .error;
+    if (uploadError && ext === "svga") {
+      uploadError = (await bucket.upload(fileName, buffer, { upsert: true })).error;
+    }
+    if (uploadError) {
+      throw new Error(
+        `${uploadError.message} (R2: ${r2Err?.message || r2Err})`,
+      );
+    }
+    return bucket.getPublicUrl(fileName).data.publicUrl;
+  }
+}
+
 export async function uploadLuckyComboStripMedia(formData: FormData) {
   try {
     const fileEntry = formData.get("file");
@@ -141,16 +175,7 @@ export async function uploadLuckyComboStripMedia(formData: FormData) {
       .replace(/[^a-zA-Z0-9_-]/g, "")
       .slice(0, 48);
     const fileName = `lucky-combo-strip/${Date.now()}-${safeBase || "strip"}.${ext}`;
-    const bucket = supabaseAdmin.storage.from("app_assets");
-    let uploadError = (await bucket.upload(fileName, buffer, { contentType, upsert: true }))
-      .error;
-    if (uploadError && ext === "svga") {
-      uploadError = (await bucket.upload(fileName, buffer, { upsert: true })).error;
-    }
-    if (uploadError) throw uploadError;
-    const {
-      data: { publicUrl },
-    } = bucket.getPublicUrl(fileName);
+    const publicUrl = await uploadLuckyPublicAsset(fileName, buffer, contentType, ext);
     return { success: true as const, url: publicUrl };
   } catch (error: any) {
     return { success: false as const, error: error.message, url: "" };
@@ -324,16 +349,7 @@ export async function uploadLuckyGiftCountMedia(formData: FormData) {
       .replace(/[^a-zA-Z0-9_-]/g, "")
       .slice(0, 48);
     const fileName = `lucky-gift-count/${Date.now()}-${safeBase || "media"}.${ext}`;
-    const bucket = supabaseAdmin.storage.from("app_assets");
-    let uploadError = (await bucket.upload(fileName, buffer, { contentType, upsert: true }))
-      .error;
-    if (uploadError && ext === "svga") {
-      uploadError = (await bucket.upload(fileName, buffer, { upsert: true })).error;
-    }
-    if (uploadError) throw uploadError;
-    const {
-      data: { publicUrl },
-    } = bucket.getPublicUrl(fileName);
+    const publicUrl = await uploadLuckyPublicAsset(fileName, buffer, contentType, ext);
     return { success: true as const, url: publicUrl };
   } catch (error: any) {
     return { success: false as const, error: error.message, url: "" };
