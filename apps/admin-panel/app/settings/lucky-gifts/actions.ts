@@ -1,6 +1,7 @@
 "use server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { uploadPublicBucketToR2 } from "@/lib/r2";
+import { publicMediaUrl } from "@/lib/media-url";
 import { revalidatePath } from "next/cache";
 export type GiftBonusConfigInput = {
   receiver_percent: number;
@@ -106,7 +107,7 @@ export async function setLuckyComboStripUrl(
 ) {
   try {
     const key = LUCKY_COMBO_STRIP_KEYS[variant];
-    const trimmed = url.trim();
+    const trimmed = publicMediaUrl(url.trim());
     const { error } = await supabaseAdmin.from("system_settings").upsert(
       {
         key,
@@ -140,7 +141,7 @@ async function uploadLuckyPublicAsset(
       body: buffer,
       contentType,
     });
-    return publicUrl;
+    return publicMediaUrl(publicUrl);
   } catch (r2Err: any) {
     const bucket = supabaseAdmin.storage.from("app_assets");
     let uploadError = (await bucket.upload(fileName, buffer, { contentType, upsert: true }))

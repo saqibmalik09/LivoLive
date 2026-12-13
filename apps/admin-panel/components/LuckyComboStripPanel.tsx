@@ -4,6 +4,7 @@ import {
   setLuckyComboStripUrl,
   uploadLuckyComboStripMedia,
 } from "@/app/settings/lucky-gifts/actions";
+import { publicMediaUrl } from "@/lib/media-url";
 import { Loader2, ImageIcon } from "lucide-react";
 
 type StripKind = "lucky" | "lucky_pro" | "lucky_tap" | "lucky_pro_tap";
@@ -28,7 +29,7 @@ function Slot({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState(url);
-  const preview = local.trim();
+  const preview = publicMediaUrl(local.trim());
   const isSvga = preview.toLowerCase().includes(".svga");
 
   async function persist(next: string) {
@@ -64,8 +65,10 @@ function Slot({
       </div>
       <div className="h-20 rounded-xl border border-white/10 bg-black/40 overflow-hidden flex items-center justify-center">
         {preview && !isSvga ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={preview} alt="" className="h-full w-full object-contain" />
+          <a href={preview} target="_blank" rel="noreferrer" className="block h-full w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={preview} alt="" className="h-full w-full object-contain" />
+          </a>
         ) : preview && isSvga ? (
           <span className="text-[10px] font-mono text-white/40">SVGA uploaded</span>
         ) : (

@@ -9,6 +9,7 @@ import {
   type LuckyGiftCountSvgaRow,
 } from "@/components/LuckyGiftCountSvgasPanel";
 import { LuckyComboStripPanel } from "@/components/LuckyComboStripPanel";
+import { publicMediaUrl } from "@/lib/media-url";
 import { LuckyRoomWinSvgaToggle } from "@/components/LuckyRoomWinSvgaToggle";
 import { LuckyDailyCapResetPanel } from "@/components/LuckyDailyCapResetPanel";
 import { ArrowLeft, Sparkles } from "lucide-react";
@@ -167,10 +168,10 @@ export default async function LuckyGiftsSettingsPage() {
           config={luckyProConfig ?? DEFAULT_LUCKY_PRO_CONFIG}
         />
         <LuckyComboStripPanel
-          luckyUrl={settingMap["lucky_combo_strip_url"] ?? ""}
-          luckyProUrl={settingMap["lucky_pro_combo_strip_url"] ?? ""}
-          tapLuckyUrl={settingMap["lucky_combo_tap_strip_url"] ?? ""}
-          tapLuckyProUrl={settingMap["lucky_pro_combo_tap_strip_url"] ?? ""}
+          luckyUrl={publicMediaUrl(settingMap["lucky_combo_strip_url"] ?? "")}
+          luckyProUrl={publicMediaUrl(settingMap["lucky_pro_combo_strip_url"] ?? "")}
+          tapLuckyUrl={publicMediaUrl(settingMap["lucky_combo_tap_strip_url"] ?? "")}
+          tapLuckyProUrl={publicMediaUrl(settingMap["lucky_pro_combo_tap_strip_url"] ?? "")}
         />
         <LuckyGiftCountSvgasPanel
           rows={(countSvgas ?? []) as LuckyGiftCountSvgaRow[]}
