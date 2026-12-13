@@ -119,11 +119,11 @@ export function LuckyComboStripPanel({
         <div>
           <h2 className="text-lg font-black tracking-tight">Lucky combo strip</h2>
           <p className="text-xs text-white/45 mt-1 max-w-2xl">
-            Center bar in the live room. The tap combo (x1, x2, …) runs on this strip.
-            When the lucky bonus is paid back, <span className="text-white/70">+amount</span>{" "}
-            shows on the right — whatever the server returned, not a fixed number.
-            Upload a wide PNG/WebP/GIF or SVGA. Count-reached SVGAs (x5, x10…) stay separate
-            and still play full-screen.
+            Center bar in the live room — <span className="text-white/70">only when a Lucky / Lucky Pro
+            bonus is paid back</span>. The right side shows <span className="text-white/70">+amount</span>{" "}
+            (whatever the server returned). While they keep tapping with no win, this bar stays
+            hidden; x1 x2 x3 stays on the send button. Count-reached SVGAs (x5, x10…) stay
+            separate and still play full-screen. Upload a wide PNG/WebP/GIF or SVGA.
           </p>
         </div>
       </header>
