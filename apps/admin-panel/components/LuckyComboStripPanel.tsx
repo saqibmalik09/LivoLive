@@ -6,17 +6,23 @@ import {
 } from "@/app/settings/lucky-gifts/actions";
 import { Loader2, ImageIcon } from "lucide-react";
 
+type StripKind = "lucky" | "lucky_pro" | "lucky_tap" | "lucky_pro_tap";
+
 function Slot({
   title,
   hint,
   url,
   variant,
+  emptyLabel,
+  clearLabel,
   onSaved,
 }: {
   title: string;
   hint: string;
   url: string;
-  variant: "lucky" | "lucky_pro";
+  variant: StripKind;
+  emptyLabel: string;
+  clearLabel: string;
   onSaved: (next: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -63,7 +69,7 @@ function Slot({
         ) : preview && isSvga ? (
           <span className="text-[10px] font-mono text-white/40">SVGA uploaded</span>
         ) : (
-          <span className="text-[10px] text-white/30">Bundled bar (bonuspatti.webp)</span>
+          <span className="text-[10px] text-white/30">{emptyLabel}</span>
         )}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -93,7 +99,7 @@ function Slot({
             onClick={() => void persist("")}
             className="px-3 py-2 rounded-lg bg-white/10 text-white/70 text-xs font-bold disabled:opacity-50"
           >
-            Use bundled
+            {clearLabel}
           </button>
         ) : null}
       </div>
@@ -104,44 +110,87 @@ function Slot({
 export function LuckyComboStripPanel({
   luckyUrl,
   luckyProUrl,
+  tapLuckyUrl,
+  tapLuckyProUrl,
 }: {
   luckyUrl: string;
   luckyProUrl: string;
+  tapLuckyUrl: string;
+  tapLuckyProUrl: string;
 }) {
   const [, setLucky] = useState(luckyUrl);
   const [, setPro] = useState(luckyProUrl);
+  const [, setTapLucky] = useState(tapLuckyUrl);
+  const [, setTapPro] = useState(tapLuckyProUrl);
   return (
-    <section className="space-y-4">
+    <section className="space-y-8">
       <header className="flex items-start gap-3">
         <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/20 flex items-center justify-center text-amber-400">
           <ImageIcon size={18} />
         </div>
         <div>
-          <h2 className="text-lg font-black tracking-tight">Lucky combo strip</h2>
+          <h2 className="text-lg font-black tracking-tight">Lucky center strips</h2>
           <p className="text-xs text-white/45 mt-1 max-w-2xl">
-            Center bar in the live room — <span className="text-white/70">only when a Lucky / Lucky Pro
-            bonus is paid back</span>. The right side shows <span className="text-white/70">+amount</span>{" "}
-            (whatever the server returned). While they keep tapping with no win, this bar stays
-            hidden; x1 x2 x3 stays on the send button. Count-reached SVGAs (x5, x10…) stay
-            separate and still play full-screen. Upload a wide PNG/WebP/GIF or SVGA.
+            Two different bars. Upload each separately. Count-reached SVGAs (x5, x10…) stay
+            full-screen and are not these strips.
           </p>
         </div>
       </header>
-      <div className="grid md:grid-cols-2 gap-4">
-        <Slot
-          title="Lucky"
-          hint="Used for Lucky gifts. Lucky Pro falls back here if its slot is empty."
-          url={luckyUrl}
-          variant="lucky"
-          onSaved={setLucky}
-        />
-        <Slot
-          title="Lucky Pro"
-          hint="Optional. Empty uses the Lucky strip."
-          url={luckyProUrl}
-          variant="lucky_pro"
-          onSaved={setPro}
-        />
+
+      <div className="space-y-3">
+        <h3 className="text-sm font-black text-white/80">Tap combo (no win)</h3>
+        <p className="text-xs text-white/40 max-w-2xl">
+          Center bar while they keep tapping with no bonus yet. Shows x1 x2 x3 — no +amount.
+          The send button still shows x1 x2 as well. Empty = this bar stays hidden.
+        </p>
+        <div className="grid md:grid-cols-2 gap-4">
+          <Slot
+            title="Lucky — tap"
+            hint="Shown on Lucky taps until a bonus pays."
+            url={tapLuckyUrl}
+            variant="lucky_tap"
+            emptyLabel="Hidden until you upload"
+            clearLabel="Clear (hide)"
+            onSaved={setTapLucky}
+          />
+          <Slot
+            title="Lucky Pro — tap"
+            hint="Optional. Empty uses the Lucky tap strip."
+            url={tapLuckyProUrl}
+            variant="lucky_pro_tap"
+            emptyLabel="Uses Lucky tap strip"
+            clearLabel="Clear"
+            onSaved={setTapPro}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h3 className="text-sm font-black text-white/80">Bonus win (already uploaded)</h3>
+        <p className="text-xs text-white/40 max-w-2xl">
+          Center bar only when a Lucky / Lucky Pro bonus is paid back. Right side shows
+          +amount (whatever the server returned). Empty = bundled bar.
+        </p>
+        <div className="grid md:grid-cols-2 gap-4">
+          <Slot
+            title="Lucky — win"
+            hint="Used for Lucky bonus wins. Lucky Pro falls back here if empty."
+            url={luckyUrl}
+            variant="lucky"
+            emptyLabel="Bundled bar (bonuspatti.webp)"
+            clearLabel="Use bundled"
+            onSaved={setLucky}
+          />
+          <Slot
+            title="Lucky Pro — win"
+            hint="Optional. Empty uses the Lucky win strip."
+            url={luckyProUrl}
+            variant="lucky_pro"
+            emptyLabel="Uses Lucky win strip"
+            clearLabel="Clear"
+            onSaved={setPro}
+          />
+        </div>
       </div>
     </section>
   );

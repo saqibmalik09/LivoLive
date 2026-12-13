@@ -84,10 +84,23 @@ export async function setLuckyRoomMultiplierSvgaEnabled(enabled: boolean) {
 const LUCKY_COMBO_STRIP_KEYS = {
   lucky: "lucky_combo_strip_url",
   lucky_pro: "lucky_pro_combo_strip_url",
+  lucky_tap: "lucky_combo_tap_strip_url",
+  lucky_pro_tap: "lucky_pro_combo_tap_strip_url",
 } as const;
 
+const LUCKY_COMBO_STRIP_DESCRIPTIONS: Record<keyof typeof LUCKY_COMBO_STRIP_KEYS, string> = {
+  lucky:
+    "Lucky bonus-win center strip (PNG/SVGA). Shows +amount when the bonus is paid. Empty = bundled bar.",
+  lucky_pro:
+    "Lucky Pro bonus-win center strip. Empty falls back to lucky_combo_strip_url.",
+  lucky_tap:
+    "Lucky tap combo strip (no win). Center bar with x1/x2 while tapping. Empty = hidden (combo stays on the send button).",
+  lucky_pro_tap:
+    "Lucky Pro tap combo strip (no win). Empty falls back to lucky_combo_tap_strip_url.",
+};
+
 export async function setLuckyComboStripUrl(
-  variant: "lucky" | "lucky_pro",
+  variant: keyof typeof LUCKY_COMBO_STRIP_KEYS,
   url: string,
 ) {
   try {
@@ -97,10 +110,7 @@ export async function setLuckyComboStripUrl(
       {
         key,
         value: trimmed,
-        description:
-          variant === "lucky_pro"
-            ? "Lucky Pro combo strip. Empty falls back to lucky_combo_strip_url."
-            : "Lucky gift combo strip (PNG/SVGA/WebP). Combo + bonus overlay this art.",
+        description: LUCKY_COMBO_STRIP_DESCRIPTIONS[variant],
         updated_at: new Date().toISOString(),
       },
       { onConflict: "key" },

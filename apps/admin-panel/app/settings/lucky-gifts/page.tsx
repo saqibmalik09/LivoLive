@@ -58,6 +58,8 @@ export default async function LuckyGiftsSettingsPage() {
         "lucky_room_win_svga_enabled",
         "lucky_combo_strip_url",
         "lucky_pro_combo_strip_url",
+        "lucky_combo_tap_strip_url",
+        "lucky_pro_combo_tap_strip_url",
       ]),
   ]);
   const utcDayStart = new Date();
@@ -167,6 +169,8 @@ export default async function LuckyGiftsSettingsPage() {
         <LuckyComboStripPanel
           luckyUrl={settingMap["lucky_combo_strip_url"] ?? ""}
           luckyProUrl={settingMap["lucky_pro_combo_strip_url"] ?? ""}
+          tapLuckyUrl={settingMap["lucky_combo_tap_strip_url"] ?? ""}
+          tapLuckyProUrl={settingMap["lucky_pro_combo_tap_strip_url"] ?? ""}
         />
         <LuckyGiftCountSvgasPanel
           rows={(countSvgas ?? []) as LuckyGiftCountSvgaRow[]}

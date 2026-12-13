@@ -4,14 +4,26 @@ import 'package:sk_live/core/util/gift_media.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
 
 class LuckyComboStripUrls {
-  const LuckyComboStripUrls({this.lucky = '', this.luckyPro = ''});
+  const LuckyComboStripUrls({
+    this.lucky = '',
+    this.luckyPro = '',
+    this.tapLucky = '',
+    this.tapLuckyPro = '',
+  });
 
   final String lucky;
   final String luckyPro;
+  final String tapLucky;
+  final String tapLuckyPro;
 
-  String forVariant({required bool isLuckyPro}) {
+  String winForVariant({required bool isLuckyPro}) {
     if (isLuckyPro && luckyPro.isNotEmpty) return luckyPro;
     return lucky;
+  }
+
+  String tapForVariant({required bool isLuckyPro}) {
+    if (isLuckyPro && tapLuckyPro.isNotEmpty) return tapLuckyPro;
+    return tapLucky;
   }
 }
 
@@ -40,6 +52,8 @@ class LuckyComboStripStore {
       _fetchedAt = DateTime.now();
       if (urls.lucky.isNotEmpty) GiftMedia.load(urls.lucky);
       if (urls.luckyPro.isNotEmpty) GiftMedia.load(urls.luckyPro);
+      if (urls.tapLucky.isNotEmpty) GiftMedia.load(urls.tapLucky);
+      if (urls.tapLuckyPro.isNotEmpty) GiftMedia.load(urls.tapLuckyPro);
       return urls;
     } finally {
       if (identical(_inFlight, future)) _inFlight = null;
@@ -61,17 +75,28 @@ class LuckyComboStripStore {
           .inFilter('key', [
             'lucky_combo_strip_url',
             'lucky_pro_combo_strip_url',
+            'lucky_combo_tap_strip_url',
+            'lucky_pro_combo_tap_strip_url',
           ]);
       var lucky = '';
       var pro = '';
+      var tapLucky = '';
+      var tapPro = '';
       for (final row in rows as List) {
         final map = Map<String, dynamic>.from(row as Map);
         final key = map['key']?.toString();
         final value = _clean(map['value']);
         if (key == 'lucky_combo_strip_url') lucky = value;
         if (key == 'lucky_pro_combo_strip_url') pro = value;
+        if (key == 'lucky_combo_tap_strip_url') tapLucky = value;
+        if (key == 'lucky_pro_combo_tap_strip_url') tapPro = value;
       }
-      return LuckyComboStripUrls(lucky: lucky, luckyPro: pro);
+      return LuckyComboStripUrls(
+        lucky: lucky,
+        luckyPro: pro,
+        tapLucky: tapLucky,
+        tapLuckyPro: tapPro,
+      );
     } catch (_) {
       return _cached;
     }
