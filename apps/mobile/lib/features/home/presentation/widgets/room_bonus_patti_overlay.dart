@@ -1,8 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/util/app_image_cache.dart';
-import 'package:sk_live/core/util/media_url_util.dart';
+import 'package:sk_live/core/util/gift_media.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/core/widgets/svga_player.dart';
 
 class RoomBonusPattiData {
   const RoomBonusPattiData({
@@ -58,11 +59,14 @@ class RoomBonusPattiOverlay extends StatefulWidget {
     super.key,
     required this.data,
     required this.visible,
+    this.stripUrl,
     this.onDismissed,
   });
 
   final RoomBonusPattiData data;
   final bool visible;
+  /// Dashboard PNG/SVGA; empty uses [asset].
+  final String? stripUrl;
   final VoidCallback? onDismissed;
 
   static const asset = 'assets/room/bonuspatti.webp';
@@ -80,6 +84,9 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
   late final Animation<double> _fade;
   late final Animation<double> _comboScale;
   late final Animation<double> _coinsScale;
+  late final AnimationController _coinsCount;
+  int _shownCoins = 0;
+  int _coinsFrom = 0;
   bool _notifiedDismiss = false;
 
   @override
@@ -98,6 +105,20 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
       vsync: this,
       duration: const Duration(milliseconds: 240),
     );
+    _coinsCount = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+    _shownCoins = widget.data.bonusCoins;
+    _coinsFrom = widget.data.bonusCoins;
+    _coinsCount.addListener(() {
+      final t = Curves.easeOutCubic.transform(_coinsCount.value);
+      final next =
+          (_coinsFrom + (widget.data.bonusCoins - _coinsFrom) * t).round();
+      if (next != _shownCoins && mounted) {
+        setState(() => _shownCoins = next);
+      }
+    });
     _slide = Tween<Offset>(begin: const Offset(-1.15, 0), end: Offset.zero)
         .animate(
           CurvedAnimation(
@@ -167,8 +188,15 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
     if (widget.data.comboCount > oldWidget.data.comboCount) {
       _comboPop.forward(from: 0);
     }
-    if (widget.data.bonusCoins > oldWidget.data.bonusCoins) {
-      _coinsPop.forward(from: 0);
+    if (widget.data.bonusCoins != oldWidget.data.bonusCoins) {
+      _coinsFrom = _shownCoins;
+      if (widget.data.bonusCoins > oldWidget.data.bonusCoins) {
+        _coinsPop.forward(from: 0);
+        _coinsCount.forward(from: 0);
+      } else {
+        _shownCoins = widget.data.bonusCoins;
+        _coinsCount.value = 1;
+      }
     }
   }
 
@@ -177,6 +205,7 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
     _controller.dispose();
     _comboPop.dispose();
     _coinsPop.dispose();
+    _coinsCount.dispose();
     super.dispose();
   }
 
@@ -193,7 +222,7 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
       left: 0,
       right: 0,
 
-      top: size.height * 0.58,
+      top: (size.height - barH) / 2,
       child: IgnorePointer(
         child: FadeTransition(
           opacity: _fade,
@@ -214,12 +243,7 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                       child: _Avatar(url: widget.data.avatarUrl),
                     ),
                     Positioned.fill(
-                      child: Image.asset(
-                        RoomBonusPattiOverlay.asset,
-                        fit: BoxFit.fitWidth,
-                        alignment: Alignment.centerLeft,
-                        filterQuality: FilterQuality.high,
-                      ),
+                      child: _StripArt(url: widget.stripUrl),
                     ),
 
                     Positioned(
@@ -310,8 +334,9 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                         child: ScaleTransition(
                           scale: _coinsScale,
                           child: _Gradient3DText(
-                            text:
-                                '+${NumberFormatter.format(widget.data.bonusCoins)}',
+                            text: _shownCoins > 0
+                                ? '+${NumberFormatter.format(_shownCoins)}'
+                                : '',
                             fontSize: 20,
                             colors: const [
                               Color(0xFFFFF4C2),
@@ -325,7 +350,8 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
 
                     // The multiplier the roll hit, under the coins: the room
                     // sees what the gift paid, not only how much.
-                    if (widget.data.bonusMultiplier > 1)
+                    if (widget.data.bonusMultiplier > 1 &&
+                        widget.data.bonusCoins > 0)
                       Positioned(
                         right: barW * 0.065,
                         top: barH * 0.58,
@@ -420,6 +446,49 @@ class _Gradient3DText extends StatelessWidget {
         style: style,
       ),
     );
+  }
+}
+
+class _StripArt extends StatelessWidget {
+  const _StripArt({this.url});
+
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = url?.trim() ?? '';
+    if (raw.isEmpty) {
+      return Image.asset(
+        RoomBonusPattiOverlay.asset,
+        fit: BoxFit.fitWidth,
+        alignment: Alignment.centerLeft,
+        filterQuality: FilterQuality.high,
+      );
+    }
+    switch (GiftMedia.kindOf(raw)) {
+      case GiftMediaKind.svga:
+        return RaveSVGAPlayer(
+          resUrl: raw,
+          fit: BoxFit.fitWidth,
+          repeat: true,
+          filterQuality: FilterQuality.medium,
+        );
+      case GiftMediaKind.image:
+      case GiftMediaKind.lottie:
+      case GiftMediaKind.video:
+      case GiftMediaKind.none:
+        return CachedNetworkImage(
+          imageUrl: raw,
+          fit: BoxFit.fitWidth,
+          alignment: Alignment.centerLeft,
+          fadeInDuration: Duration.zero,
+          errorWidget: (_, __, ___) => Image.asset(
+            RoomBonusPattiOverlay.asset,
+            fit: BoxFit.fitWidth,
+            alignment: Alignment.centerLeft,
+          ),
+        );
+    }
   }
 }
 

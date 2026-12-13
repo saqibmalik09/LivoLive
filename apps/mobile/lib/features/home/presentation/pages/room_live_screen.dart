@@ -81,6 +81,7 @@ import 'package:sk_live/features/home/presentation/widgets/room_bonus_patti_over
 import 'package:sk_live/features/home/presentation/widgets/room_bonus_multiplier_svga_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_lucky_count_media_overlay.dart';
 import 'package:sk_live/core/providers/lucky_bonus_multiplier_svgas_provider.dart';
+import 'package:sk_live/core/providers/lucky_combo_strip_provider.dart';
 import 'package:sk_live/core/providers/lucky_gift_count_svgas_provider.dart';
 import 'package:sk_live/core/providers/lucky_room_win_svga_provider.dart';
 import 'package:sk_live/core/util/room_win_card_util.dart';
@@ -6567,6 +6568,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     ref.watch(luckyBonusMultiplierSvgasProvider);
     ref.watch(luckyGiftCountSvgasProvider);
+    ref.watch(luckyComboStripProvider);
     ref.watch(luckyRoomSvgaFlagsProvider);
     ref.watch(myBusinessStaffProvider);
     final gameOverlayOpen = ref.watch(gameOverlayOpenProvider);
@@ -6999,6 +7001,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     key: ValueKey('bonus_patti_${_bonusPatti!.senderId}'),
                     data: _bonusPatti!,
                     visible: _bonusPattiVisible,
+                    stripUrl: ref
+                        .watch(luckyComboStripProvider)
+                        .valueOrNull
+                        ?.forVariant(isLuckyPro: _bonusPatti!.isLuckyPro),
                     onDismissed: _onBonusPattiDismissed,
                   ),
                 ..._activeLuckyFanbis.map((item) {
@@ -10876,13 +10882,20 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         _giftFlightController.hasPlayed(dedupeKey);
     if (!alreadyCounted) {
       _noteGiftCombo(senderId, quantity);
-      _bumpBonusPattiCombo(senderId: senderId, qty: quantity);
       if (isLuckyGift || isLuckyProGift) {
+        _ensureBonusPattiFromLuckySend(
+          senderId: senderId,
+          qty: quantity,
+          isLuckyPro: isLuckyProGift,
+          giftIcon: giftIcon,
+        );
         _maybeEnqueueLuckyCountReached(
           senderId: senderId,
           qty: quantity,
           variant: isLuckyProGift ? 'lucky_pro' : 'lucky',
         );
+      } else {
+        _bumpBonusPattiCombo(senderId: senderId, qty: quantity);
       }
     }
 
@@ -11641,6 +11654,63 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (entry == null) return 0;
     final age = DateTime.now().millisecondsSinceEpoch - entry.atMs;
     return age <= _repeatGiftVisibleFor.inMilliseconds ? entry.total : 0;
+  }
+
+  void _ensureBonusPattiFromLuckySend({
+    required String senderId,
+    required int qty,
+    required bool isLuckyPro,
+    String? giftIcon,
+  }) {
+    if (senderId.isEmpty) return;
+    final existing = _bonusPatti;
+    if (existing != null &&
+        existing.senderId == senderId &&
+        _bonusPattiVisible) {
+      _bumpBonusPattiCombo(senderId: senderId, qty: qty);
+      return;
+    }
+    var username = 'User';
+    String? avatarUrl;
+    final me = ref.read(userProfileProvider).value;
+    if (me?['id']?.toString() == senderId) {
+      username = me?['username']?.toString() ?? username;
+      avatarUrl = me?['avatar_url']?.toString();
+    } else {
+      for (final list in [_onlineUsers, _audience, _seats]) {
+        for (final m in list) {
+          final id = m['id']?.toString() ?? m['user_id']?.toString();
+          if (id != senderId) continue;
+          username = m['username']?.toString() ??
+              (m['user'] is Map
+                  ? (m['user'] as Map)['username']?.toString()
+                  : null) ??
+              username;
+          avatarUrl = m['avatar_url']?.toString() ??
+              (m['user'] is Map
+                  ? (m['user'] as Map)['avatar_url']?.toString()
+                  : null);
+          break;
+        }
+        if (avatarUrl != null && avatarUrl.isNotEmpty) break;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _bonusPatti = RoomBonusPattiData(
+        senderId: senderId,
+        username: username,
+        avatarUrl: avatarUrl,
+        giftIcon: giftIcon,
+        subtitle: '',
+        comboCount: _liveGiftCombo(senderId).clamp(1, 9999),
+        bonusCoins: 0,
+        isLuckyPro: isLuckyPro,
+        bonusMultiplier: 1,
+      );
+      _bonusPattiVisible = true;
+    });
+    _armBonusPattiHide();
   }
 
   void _bumpBonusPattiCombo({required String senderId, required int qty}) {

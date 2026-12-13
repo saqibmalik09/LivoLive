@@ -81,6 +81,72 @@ export async function setLuckyRoomMultiplierSvgaEnabled(enabled: boolean) {
     return { success: false as const, error: error.message };
   }
 }
+const LUCKY_COMBO_STRIP_KEYS = {
+  lucky: "lucky_combo_strip_url",
+  lucky_pro: "lucky_pro_combo_strip_url",
+} as const;
+
+export async function setLuckyComboStripUrl(
+  variant: "lucky" | "lucky_pro",
+  url: string,
+) {
+  try {
+    const key = LUCKY_COMBO_STRIP_KEYS[variant];
+    const trimmed = url.trim();
+    const { error } = await supabaseAdmin.from("system_settings").upsert(
+      {
+        key,
+        value: trimmed,
+        description:
+          variant === "lucky_pro"
+            ? "Lucky Pro combo strip. Empty falls back to lucky_combo_strip_url."
+            : "Lucky gift combo strip (PNG/SVGA/WebP). Combo + bonus overlay this art.",
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" },
+    );
+    if (error) throw error;
+    revalidatePath("/settings/lucky-gifts");
+    return { success: true as const };
+  } catch (error: any) {
+    return { success: false as const, error: error.message };
+  }
+}
+
+export async function uploadLuckyComboStripMedia(formData: FormData) {
+  try {
+    const fileEntry = formData.get("file");
+    if (!(fileEntry instanceof Blob) || fileEntry.size === 0) {
+      throw new Error("No file selected");
+    }
+    const originalName =
+      fileEntry instanceof File && fileEntry.name ? fileEntry.name : "strip.png";
+    const fileType = fileEntry instanceof File ? fileEntry.type : "";
+    const ext = resolveLuckyCountMediaExtension(originalName, fileType);
+    const contentType = resolveLuckyCountMediaContentType(fileEntry, originalName);
+    const buffer = Buffer.from(await fileEntry.arrayBuffer());
+    const safeBase = originalName
+      .replace(/\s+/g, "_")
+      .replace(/\.[^.]+$/, "")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 48);
+    const fileName = `lucky-combo-strip/${Date.now()}-${safeBase || "strip"}.${ext}`;
+    const bucket = supabaseAdmin.storage.from("app_assets");
+    let uploadError = (await bucket.upload(fileName, buffer, { contentType, upsert: true }))
+      .error;
+    if (uploadError && ext === "svga") {
+      uploadError = (await bucket.upload(fileName, buffer, { upsert: true })).error;
+    }
+    if (uploadError) throw uploadError;
+    const {
+      data: { publicUrl },
+    } = bucket.getPublicUrl(fileName);
+    return { success: true as const, url: publicUrl };
+  } catch (error: any) {
+    return { success: false as const, error: error.message, url: "" };
+  }
+}
+
 export async function setLuckyRoomWinSvgaEnabled(enabled: boolean) {
   const a = await setLuckyRoomFanbiSvgaEnabled(enabled);
   if (!a.success) return a;
