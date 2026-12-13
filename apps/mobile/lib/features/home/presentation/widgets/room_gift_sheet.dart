@@ -32,6 +32,8 @@ typedef GiftSentAnimationCallback =
       bool playFullScreenSvga,
       int priceCoins,
       String? giftName,
+      bool isLuckyGift,
+      bool isLuckyProGift,
     });
 
 typedef GiftBroadcastCallback = void Function(Map<String, dynamic> payload);
@@ -744,6 +746,8 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
         playFullScreenSvga: isFullScreen,
         priceCoins: unitPrice,
         giftName: _selectedGift!['name']?.toString(),
+        isLuckyGift: isLuckyGift,
+        isLuckyProGift: isLuckyProGift,
       );
 
       // Unlock Send before network so a slow/hung gateway cannot freeze the UI.

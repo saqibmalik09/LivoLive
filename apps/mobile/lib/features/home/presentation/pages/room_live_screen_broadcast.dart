@@ -560,6 +560,8 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
         isFullScreen: animationFields.isFullScreen,
         svgaUrl: animationFields.svgaUrl,
         playFullScreenSvga: false,
+        isLuckyGift: animationFields.isLuckyGift,
+        isLuckyProGift: animationFields.isLuckyProGift,
       );
       if (msg != null) {
         _rb._maybeEnqueueBigGiftPattiFromGiftMessage(msg);

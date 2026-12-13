@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sk_live/core/widgets/dynamic_chat_bubble.dart';
 import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
@@ -78,7 +79,9 @@ import 'package:sk_live/features/home/presentation/widgets/room_win_bonus_card.d
 import 'package:sk_live/features/home/presentation/widgets/room_lucky_pro_win_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_bonus_patti_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_bonus_multiplier_svga_overlay.dart';
+import 'package:sk_live/features/home/presentation/widgets/room_lucky_count_media_overlay.dart';
 import 'package:sk_live/core/providers/lucky_bonus_multiplier_svgas_provider.dart';
+import 'package:sk_live/core/providers/lucky_gift_count_svgas_provider.dart';
 import 'package:sk_live/core/providers/lucky_room_win_svga_provider.dart';
 import 'package:sk_live/core/util/room_win_card_util.dart';
 import 'package:sk_live/core/widgets/user_badge_chip.dart';
@@ -535,6 +538,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   final List<Map<String, dynamic>> _activeLuckyFanbis = [];
   final List<Map<String, dynamic>> _activeLuckyMultipliers = [];
+  final List<Map<String, dynamic>> _activeLuckyCountReached = [];
   RoomBonusPattiData? _bonusPatti;
   bool _bonusPattiVisible = false;
   Timer? _bonusPattiHideTimer;
@@ -542,6 +546,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   /// Running gift count per sender while their combo is live, so a lucky
   /// strip opens on the combo so far instead of x1 for the winning gift.
   final Map<String, ({int total, int atMs})> _giftComboBySender = {};
+
+  /// Lucky / Lucky Pro combo only — drives dashboard count-reached media.
+  final Map<String, ({int total, int atMs})> _luckyGiftComboBySender = {};
 
   final LinkedHashSet<String> _seenLuckyFloatKeys = LinkedHashSet();
   int _luckyFloatStackSeq = 0;
@@ -6525,10 +6532,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       }
       if (_activeLuckyFanbis.isNotEmpty ||
           _activeLuckyMultipliers.isNotEmpty ||
+          _activeLuckyCountReached.isNotEmpty ||
           _bonusPatti != null) {
         setState(() {
           _activeLuckyFanbis.clear();
           _activeLuckyMultipliers.clear();
+          _activeLuckyCountReached.clear();
           _bonusPatti = null;
           _bonusPattiVisible = false;
         });
@@ -6557,6 +6566,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     RoomFloatingBubbleService.micMuted = _isMuted;
 
     ref.watch(luckyBonusMultiplierSvgasProvider);
+    ref.watch(luckyGiftCountSvgasProvider);
     ref.watch(luckyRoomSvgaFlagsProvider);
     ref.watch(myBusinessStaffProvider);
     final gameOverlayOpen = ref.watch(gameOverlayOpenProvider);
@@ -7013,6 +7023,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     svgaUrl: svgaUrl,
                     stackOffsetY: stackY,
                     onFinished: () => _removeLuckyMultiplier(id),
+                  );
+                }),
+                ..._activeLuckyCountReached.map((item) {
+                  final id = item['id']?.toString() ?? '';
+                  final mediaUrl = item['mediaUrl']?.toString() ?? '';
+                  if (mediaUrl.isEmpty) return const SizedBox.shrink();
+                  return RoomLuckyCountMediaOverlay(
+                    key: ValueKey('count_$id'),
+                    mediaUrl: mediaUrl,
+                    onFinished: () => _removeLuckyCountReached(id),
                   );
                 }),
 
@@ -8016,7 +8036,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     return Padding(
       // Right 7 (was 8): 1px buffer kills sub-pixel right overflow stripe.
-      padding: const EdgeInsets.fromLTRB(10, 2, 7, 0),
+      padding: const EdgeInsets.fromLTRB(10, 0, 7, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -8036,10 +8056,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     );
                   },
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(3, 3, 5, 3),
+                    padding: const EdgeInsets.fromLTRB(2, 2, 4, 2),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.48),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.08),
                       ),
@@ -8048,10 +8068,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       children: [
                         // Cover leading (left corner of the pill).
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                           child: SizedBox(
-                            width: 44,
-                            height: 44,
+                            width: 34,
+                            height: 34,
                             child: coverUrl != null && coverUrl.isNotEmpty
                                 ? AppNetworkImage(
                                     imageUrl: coverUrl,
@@ -8063,13 +8083,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                     color: Color(0xFF2A2A3A),
                                     child: Icon(
                                       Icons.meeting_room,
-                                      size: 22,
+                                      size: 18,
                                       color: Colors.white70,
                                     ),
                                   ),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -8080,17 +8100,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 14.5,
-                                  height: 1.15,
+                                  fontSize: 13,
+                                  height: 1.05,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              const SizedBox(height: 2),
                               Row(
                                 children: [
                                   _buildHeaderLevelDot(hostLevel),
-                                  const SizedBox(width: 4),
+                                  const SizedBox(width: 3),
                                   Text(
                                     'LV.$hostLevel',
                                     maxLines: 1,
@@ -8099,13 +8118,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                       color: Colors.white.withValues(
                                         alpha: 0.9,
                                       ),
-                                      fontSize: 11.5,
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w600,
-                                      height: 1.1,
+                                      height: 1.0,
                                     ),
                                   ),
                                   if (publicId.isNotEmpty) ...[
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 4),
                                     Flexible(
                                       child: Text(
                                         'ID:$publicId',
@@ -8115,9 +8134,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                           color: Colors.white.withValues(
                                             alpha: 0.85,
                                           ),
-                                          fontSize: 11,
+                                          fontSize: 10.5,
                                           fontWeight: FontWeight.w600,
-                                          height: 1.1,
+                                          height: 1.0,
                                         ),
                                       ),
                                     ),
@@ -8204,8 +8223,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final assetLevel = level.clamp(1, 6);
     // Second-row level badge — readable next to LV / ID text.
     return SizedBox(
-      width: 28,
-      height: 28,
+      width: 16,
+      height: 16,
       child: Image.asset(
         'assets/levels/badge-$assetLevel.webp',
         fit: BoxFit.contain,
@@ -8232,13 +8251,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   Widget _buildHeaderHostBadge(String hostId, {int vipLevel = 0}) {
     const mark = Image(
       image: AssetImage('assets/room/toolbar/header_vip.webp'),
-      width: 40,
-      height: 36,
+      width: 30,
+      height: 27,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
     );
     if (vipLevel > 0) {
-      return const SizedBox(width: 40, height: 36, child: mark);
+      return const SizedBox(width: 30, height: 27, child: mark);
     }
     // Seat snapshot may omit vip_level; fall back to equipped vip badge.
     return Consumer(
@@ -8248,7 +8267,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           data: (badges) {
             final hasVip = badges.any((b) => b.type == 'vip');
             if (!hasVip) return const SizedBox.shrink();
-            return const SizedBox(width: 40, height: 36, child: mark);
+            return const SizedBox(width: 30, height: 27, child: mark);
           },
           loading: () => const SizedBox.shrink(),
           error: (_, _) => const SizedBox.shrink(),
@@ -8262,7 +8281,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // Spacer keeps a wide gap so viewers stay in the right corner.
     return Padding(
       // Match header right inset (7) so viewers never paint a 0.3px stripe.
-      padding: const EdgeInsets.fromLTRB(10, 4, 7, 10),
+      padding: const EdgeInsets.fromLTRB(10, 2, 7, 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -8849,15 +8868,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     final band = _kSeatBand * seatScale;
     final soundWave = band * 1.66;
-    final emptyCircle = 44.0 * seatScale;
-    final emptyOwnerOuter = 53.0 * seatScale;
+    final emptyCircle = 40.0 * seatScale;
+    final emptyOwnerOuter = 49.0 * seatScale;
     final avatarSize = 42.0 * seatScale;
     // Frame must outsize the avatar so the ring covers the photo edge.
     // 1.55× (was 1.8): slightly tighter ring; OverflowBox keeps centering
     // when the frame exceeds [band] (Stack max-constraints would squash it).
     final frameSize = avatarSize * 1.55;
     final lockIcon = 14.0 * seatScale;
-    final chairFallback = 25.0 * seatScale;
+    final chairFallback = 18.0 * seatScale;
 
     // Empty seats: simple "Sit". Occupied: username. Locked stays Locked.
     final underLabel = user != null
@@ -8973,15 +8992,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                             ),
                                           ),
                                         )
-                                      : Image.asset(
-                                          'assets/room/toolbar/seat_empty_chair.webp',
-                                          width: chairFallback * 1.35,
-                                          height: chairFallback * 1.25,
+                                      : SvgPicture.asset(
+                                          'assets/room/seat_empty_chair.svg',
+                                          width: chairFallback * 1.12,
+                                          height: chairFallback * 1.05,
                                           fit: BoxFit.contain,
-                                          filterQuality: FilterQuality.high,
-                                          errorBuilder: (_, __, ___) => Icon(
+                                          placeholderBuilder: (_) => Icon(
                                             Icons.event_seat_rounded,
-                                            color: Colors.white70,
+                                            color: const Color(0xFFB0B4BE),
                                             size: chairFallback,
                                           ),
                                         ),
@@ -10291,6 +10309,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _fullScreenGiftShowing = false;
     _activeLuckyFanbis.clear();
     _activeLuckyMultipliers.clear();
+    _activeLuckyCountReached.clear();
     _repeatGiftQueue.clear();
     _repeatGiftDraining = false;
   }
@@ -10310,6 +10329,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     String giftIcon,
     int quantity,
     List<String> targetIds,
+    bool isLuckyGift,
+    bool isLuckyProGift,
   })
   _giftAnimationFieldsFromPayload(
     Map<String, dynamic> payload,
@@ -10325,6 +10346,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         payload['giftIcon']?.toString() ??
         '';
     var quantity = (payload['quantity'] as num?)?.toInt() ?? 1;
+    var isLuckyGift = _truthyBool(payload['is_lucky_gift']);
+    var isLuckyProGift = _truthyBool(payload['is_lucky_pro_gift']);
     final targetIds = <String>[];
     Object? showDurationMs = payload['show_duration_ms'];
 
@@ -10350,6 +10373,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         giftIcon = metadata['gift_icon']?.toString() ?? '';
       }
       quantity = (metadata['quantity'] as num?)?.toInt() ?? quantity;
+      if (!isLuckyGift) {
+        isLuckyGift = _truthyBool(metadata['is_lucky_gift']);
+      }
+      if (!isLuckyProGift) {
+        isLuckyProGift = _truthyBool(metadata['is_lucky_pro_gift']);
+      }
       showDurationMs ??= metadata['show_duration_ms'];
       final targetId = metadata['target_id']?.toString() ?? '';
       if (targetId.isNotEmpty && !targetIds.contains(targetId)) {
@@ -10368,6 +10397,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       giftIcon: giftIcon,
       quantity: quantity,
       targetIds: targetIds,
+      isLuckyGift: isLuckyGift,
+      isLuckyProGift: isLuckyProGift,
     );
   }
 
@@ -10559,6 +10590,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       playFullScreenSvga: session.isFullScreen,
       priceCoins: session.priceCoins,
       giftName: session.giftName,
+      isLuckyGift: session.isLuckyGift,
+      isLuckyProGift: session.isLuckyProGift,
     );
     // No pre-settle room broadcast here: the gateway's gift:send emits the
     // settled room_gift to everyone. A per-tap gift:notify doubled the room
@@ -10829,6 +10862,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     bool isFullScreen = false,
     String svgaUrl = '',
     bool playFullScreenSvga = true,
+    bool isLuckyGift = false,
+    bool isLuckyProGift = false,
   }) {
     if (targetIds.isEmpty) return;
     if (giftIcon.isEmpty && !(isFullScreen && svgaUrl.isNotEmpty)) return;
@@ -10842,6 +10877,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (!alreadyCounted) {
       _noteGiftCombo(senderId, quantity);
       _bumpBonusPattiCombo(senderId: senderId, qty: quantity);
+      if (isLuckyGift || isLuckyProGift) {
+        _maybeEnqueueLuckyCountReached(
+          senderId: senderId,
+          qty: quantity,
+          variant: isLuckyProGift ? 'lucky_pro' : 'lucky',
+        );
+      }
     }
 
     // A game sheet covers the room: no new gift flights behind it (S6).
@@ -10894,6 +10936,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     bool playFullScreenSvga = true,
     int priceCoins = 0,
     String? giftName,
+    bool isLuckyGift = false,
+    bool isLuckyProGift = false,
   }) {
     final isBigGiftPatti = BigGiftPattiUtil.meetsThreshold(
       priceCoins: priceCoins,
@@ -10908,6 +10952,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       isFullScreen: isFullScreen,
       svgaUrl: svgaUrl,
       playFullScreenSvga: playFullScreenSvga,
+      isLuckyGift: isLuckyGift,
+      isLuckyProGift: isLuckyProGift,
     );
 
     if (isBigGiftPatti) {
@@ -11324,6 +11370,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     });
   }
 
+  void _removeLuckyCountReached(String id) {
+    if (!mounted || id.isEmpty) return;
+    setState(() {
+      _activeLuckyCountReached.removeWhere((e) => e['id']?.toString() == id);
+    });
+  }
+
   void _onBonusPattiDismissed() {
     if (!mounted) return;
     setState(() {
@@ -11505,6 +11558,81 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (_giftComboBySender.length > 64) {
       _giftComboBySender.remove(_giftComboBySender.keys.first);
     }
+  }
+
+  int _liveLuckyGiftCombo(String senderId) {
+    final entry = _luckyGiftComboBySender[senderId];
+    if (entry == null) return 0;
+    final age = DateTime.now().millisecondsSinceEpoch - entry.atMs;
+    return age <= _repeatGiftVisibleFor.inMilliseconds ? entry.total : 0;
+  }
+
+  void _noteLuckyGiftCombo(String senderId, int qty) {
+    if (senderId.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final prev = _luckyGiftComboBySender.remove(senderId);
+    var carried = 0;
+    if (prev != null &&
+        now - prev.atMs <= _repeatGiftVisibleFor.inMilliseconds) {
+      carried = prev.total;
+    }
+    _luckyGiftComboBySender[senderId] = (
+      total: carried + qty.clamp(1, 9999),
+      atMs: now,
+    );
+    if (_luckyGiftComboBySender.length > 64) {
+      _luckyGiftComboBySender.remove(_luckyGiftComboBySender.keys.first);
+    }
+  }
+
+  void _maybeEnqueueLuckyCountReached({
+    required String senderId,
+    required int qty,
+    required String variant,
+  }) {
+    final previous = _liveLuckyGiftCombo(senderId);
+    _noteLuckyGiftCombo(senderId, qty);
+    final current = _liveLuckyGiftCombo(senderId);
+    unawaited(
+      _enqueueLuckyCountReachedAsync(
+        senderId: senderId,
+        previousCount: previous,
+        currentCount: current,
+        variant: variant,
+      ),
+    );
+  }
+
+  Future<void> _enqueueLuckyCountReachedAsync({
+    required String senderId,
+    required int previousCount,
+    required int currentCount,
+    required String variant,
+  }) async {
+    if (currentCount <= previousCount) return;
+    if (ref.read(gameOverlayOpenProvider) > 0) return;
+    List<LuckyGiftCountSvga> assets;
+    try {
+      assets = await ref.read(luckyGiftCountSvgasProvider.future);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || assets.isEmpty) return;
+    final hit = resolveLuckyGiftCountReached(
+      assets: assets,
+      previousCount: previousCount,
+      currentCount: currentCount,
+      variant: variant,
+    );
+    if (hit == null || hit.mediaUrl.isEmpty) return;
+    if (ref.read(gameOverlayOpenProvider) > 0) return;
+    final id =
+        'count_${senderId}_${hit.giftCount}_${DateTime.now().millisecondsSinceEpoch}';
+    setState(() {
+      _activeLuckyCountReached
+        ..clear()
+        ..add({'id': id, 'mediaUrl': hit.mediaUrl, 'count': hit.giftCount});
+    });
   }
 
   /// The sender's combo so far, or 0 once it has gone quiet.
@@ -11813,6 +11941,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
 
     final senderId = msg['user_id']?.toString() ?? '';
+    final isLuckyGift = _truthyBool(metadata['is_lucky_gift']);
+    final isLuckyProGift = _truthyBool(metadata['is_lucky_pro_gift']);
     _enqueueGiftAnimation(
       dedupeKey: dedupeKey,
       senderId: senderId,
@@ -11822,6 +11952,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       isFullScreen: isFullScreen,
       svgaUrl: svgaUrl,
       playFullScreenSvga: false,
+      isLuckyGift: isLuckyGift,
+      isLuckyProGift: isLuckyProGift,
     );
     _maybeEnqueueBigGiftPattiFromGiftMessage(msg);
   }
@@ -12397,7 +12529,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }) {
     // Left nav outline icons — slightly larger than the prior ~28px base.
     final screenW = MediaQuery.sizeOf(context).width;
-    final leftGap = screenW < 360 ? 14.0 : 16.0;
+    final leftGap = screenW < 360 ? 6.0 : 7.0;
     final nav = screenW < 360 ? 30.0 : 32.0;
     // Chair webp reads a touch wide in the row — keep it close to the nav base.
     final seatW = nav * 1.0;
@@ -12405,7 +12537,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final bar = Padding(
       key: _bottomToolbarKey,
       padding: EdgeInsets.fromLTRB(
-        showExpandedChat ? 6 : 10,
+        showExpandedChat ? 6 : 6,
         showExpandedChat ? 6 : 2,
         showExpandedChat ? 6 : 10,
         showExpandedChat
@@ -12430,7 +12562,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     ),
                     SizedBox(width: leftGap),
                     RoomToolbarButton(
-                      assetPath: 'assets/room/toolbar/seat_empty_chair.webp',
+                      assetPath: 'assets/room/seat_empty_chair.svg',
                       style: RoomToolbarButtonStyle.outline,
                       width: seatW,
                       height: seatH,

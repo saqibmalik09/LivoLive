@@ -31,6 +31,8 @@ export function resolveRankingAssetContentType(file: Blob, fileName: string): st
       return "image/webp";
     case "gif":
       return "image/gif";
+    case "svg":
+      return "image/svg+xml";
     case "apng":
       return "image/apng";
     case "mp4":
@@ -53,7 +55,7 @@ export function resolveRankingAssetExtension(fileName: string, fileType = ""): s
     return "svga";
   }
   const ext = fileName.split(".").pop()?.toLowerCase();
-  const allowed = new Set(["png", "jpg", "jpeg", "webp", "gif", "svga"]);
+  const allowed = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "svga"]);
   if (ext && allowed.has(ext)) return ext;
   return "png";
 }

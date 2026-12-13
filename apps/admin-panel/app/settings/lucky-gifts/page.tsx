@@ -4,6 +4,10 @@ import {
   LuckyBonusMultiplierSvgasPanel,
   type LuckyBonusMultiplierSvgaRow,
 } from "@/components/LuckyBonusMultiplierSvgasPanel";
+import {
+  LuckyGiftCountSvgasPanel,
+  type LuckyGiftCountSvgaRow,
+} from "@/components/LuckyGiftCountSvgasPanel";
 import { LuckyRoomWinSvgaToggle } from "@/components/LuckyRoomWinSvgaToggle";
 import { LuckyDailyCapResetPanel } from "@/components/LuckyDailyCapResetPanel";
 import { ArrowLeft, Sparkles } from "lucide-react";
@@ -31,6 +35,7 @@ export default async function LuckyGiftsSettingsPage() {
     { data: luckyConfig },
     { data: luckyProConfig },
     { data: multiplierSvgas },
+    { data: countSvgas },
     { data: settingsRows },
   ] = await Promise.all([
     supabaseAdmin.from("lucky_gift_config").select("*").eq("id", 1).maybeSingle(),
@@ -39,6 +44,10 @@ export default async function LuckyGiftsSettingsPage() {
       .from("lucky_bonus_multiplier_svgas")
       .select("id, multiplier, label, svga_url, is_enabled, applies_to")
       .order("multiplier"),
+    supabaseAdmin
+      .from("lucky_gift_count_svgas")
+      .select("id, gift_count, label, media_url, is_enabled, applies_to")
+      .order("gift_count"),
     supabaseAdmin
       .from("system_settings")
       .select("key, value")
@@ -151,6 +160,9 @@ export default async function LuckyGiftsSettingsPage() {
         <LuckyGiftConfigForm
           variant="lucky_pro"
           config={luckyProConfig ?? DEFAULT_LUCKY_PRO_CONFIG}
+        />
+        <LuckyGiftCountSvgasPanel
+          rows={(countSvgas ?? []) as LuckyGiftCountSvgaRow[]}
         />
         <LuckyBonusMultiplierSvgasPanel
           rows={(multiplierSvgas ?? []) as LuckyBonusMultiplierSvgaRow[]}

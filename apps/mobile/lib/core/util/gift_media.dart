@@ -33,6 +33,7 @@ class GiftMedia {
       path = raw.toLowerCase();
     }
     if (path.endsWith('.json')) return GiftMediaKind.lottie;
+    if (path.endsWith('.svg')) return GiftMediaKind.image;
     for (final ext in _imageExts) {
       if (path.endsWith(ext)) return GiftMediaKind.image;
     }

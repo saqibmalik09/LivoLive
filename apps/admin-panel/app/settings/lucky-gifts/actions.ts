@@ -137,6 +137,149 @@ export async function deleteLuckyBonusMultiplierSvga(id: string) {
     return { success: false as const, error: error.message };
   }
 }
+
+type LuckyGiftCountApplies = "lucky" | "lucky_pro" | "both";
+
+export async function createLuckyGiftCountSvga(data: {
+  gift_count: number;
+  label: string;
+  applies_to: LuckyGiftCountApplies;
+  media_url: string;
+}) {
+  try {
+    const count = Math.floor(Number(data.gift_count));
+    if (!Number.isFinite(count) || count < 1) {
+      throw new Error("Gift count must be 1 or more");
+    }
+    const mediaUrl = data.media_url?.trim() ?? "";
+    if (!mediaUrl) throw new Error("Media URL is required");
+    const { data: row, error } = await supabaseAdmin
+      .from("lucky_gift_count_svgas")
+      .insert({
+        gift_count: count,
+        label: data.label?.trim() ?? "",
+        applies_to: data.applies_to || "both",
+        media_url: mediaUrl,
+        is_enabled: true,
+        sort_order: count,
+        updated_at: new Date().toISOString(),
+      })
+      .select("id, gift_count, label, media_url, is_enabled, applies_to")
+      .single();
+    if (error) throw error;
+    revalidatePath("/settings/lucky-gifts");
+    return { success: true as const, row };
+  } catch (error: any) {
+    return { success: false as const, error: error.message, row: null };
+  }
+}
+
+export async function setLuckyGiftCountSvgaEnabled(id: string, isEnabled: boolean) {
+  try {
+    const { error } = await supabaseAdmin
+      .from("lucky_gift_count_svgas")
+      .update({ is_enabled: isEnabled, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) throw error;
+    revalidatePath("/settings/lucky-gifts");
+    return { success: true as const };
+  } catch (error: any) {
+    return { success: false as const, error: error.message };
+  }
+}
+
+export async function updateLuckyGiftCountSvga(data: {
+  id: string;
+  gift_count: number;
+  label: string;
+  applies_to: LuckyGiftCountApplies;
+  media_url: string;
+}) {
+  try {
+    const count = Math.floor(Number(data.gift_count));
+    if (!Number.isFinite(count) || count < 1) {
+      throw new Error("Gift count must be 1 or more");
+    }
+    const { error } = await supabaseAdmin
+      .from("lucky_gift_count_svgas")
+      .update({
+        gift_count: count,
+        label: data.label?.trim() ?? "",
+        applies_to: data.applies_to || "both",
+        media_url: data.media_url?.trim() ?? "",
+        sort_order: count,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.id);
+    if (error) throw error;
+    revalidatePath("/settings/lucky-gifts");
+    return { success: true as const };
+  } catch (error: any) {
+    return { success: false as const, error: error.message };
+  }
+}
+
+export async function deleteLuckyGiftCountSvga(id: string) {
+  try {
+    const { error } = await supabaseAdmin.from("lucky_gift_count_svgas").delete().eq("id", id);
+    if (error) throw error;
+    revalidatePath("/settings/lucky-gifts");
+    return { success: true as const };
+  } catch (error: any) {
+    return { success: false as const, error: error.message };
+  }
+}
+
+export async function uploadLuckyGiftCountMedia(formData: FormData) {
+  try {
+    const fileEntry = formData.get("file");
+    if (!(fileEntry instanceof Blob) || fileEntry.size === 0) {
+      throw new Error("No file selected");
+    }
+    const originalName =
+      fileEntry instanceof File && fileEntry.name ? fileEntry.name : "count-media.png";
+    const fileType = fileEntry instanceof File ? fileEntry.type : "";
+    const ext = resolveLuckyCountMediaExtension(originalName, fileType);
+    const contentType = resolveLuckyCountMediaContentType(fileEntry, originalName);
+    const buffer = Buffer.from(await fileEntry.arrayBuffer());
+    const safeBase = originalName
+      .replace(/\s+/g, "_")
+      .replace(/\.[^.]+$/, "")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 48);
+    const fileName = `lucky-gift-count/${Date.now()}-${safeBase || "media"}.${ext}`;
+    const bucket = supabaseAdmin.storage.from("app_assets");
+    let uploadError = (await bucket.upload(fileName, buffer, { contentType, upsert: true }))
+      .error;
+    if (uploadError && ext === "svga") {
+      uploadError = (await bucket.upload(fileName, buffer, { upsert: true })).error;
+    }
+    if (uploadError) throw uploadError;
+    const {
+      data: { publicUrl },
+    } = bucket.getPublicUrl(fileName);
+    return { success: true as const, url: publicUrl };
+  } catch (error: any) {
+    return { success: false as const, error: error.message, url: "" };
+  }
+}
+
+function resolveLuckyCountMediaExtension(fileName: string, fileType = "") {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".svga") || fileType.toLowerCase().includes("svga")) return "svga";
+  const ext = fileName.split(".").pop()?.toLowerCase();
+  const allowed = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "svga"]);
+  if (ext && allowed.has(ext)) return ext;
+  return "png";
+}
+
+function resolveLuckyCountMediaContentType(file: Blob, fileName: string) {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".svga")) return "application/octet-stream";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (file.type) return file.type;
+  return "application/octet-stream";
+}
 export async function resetLuckyDailyCaps(scope: "lucky" | "lucky_pro" | "both" = "both") {
   try {
     const now = new Date().toISOString();

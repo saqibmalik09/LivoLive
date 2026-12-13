@@ -102,7 +102,7 @@ class _OutlineIconButton extends StatelessWidget {
           width: width,
           height: height,
           fit: BoxFit.contain,
-          // Keep baked SVG colors (white / gold chair); only tint Material icons.
+          // Keep baked SVG colors (grey chair); only tint Material icons.
           colorFilter: null,
         );
       } else {

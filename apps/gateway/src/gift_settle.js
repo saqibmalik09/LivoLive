@@ -376,6 +376,8 @@ async function buildNotifyFromSettle({
     show_duration_ms: showDurationMs(gift),
     lucky_engine: "gateway",
     settled_on_gateway: true,
+    is_lucky_gift: anyLucky,
+    is_lucky_pro_gift: anyLuckyPro,
     seat_gift_deltas: seatGiftDeltas,
     messages: messages,
     message: messages[0] || {},

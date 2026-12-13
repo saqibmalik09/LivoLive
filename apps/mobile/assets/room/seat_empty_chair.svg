@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 56" fill="none">
-  <!-- White armchair for empty seats (gold seat shape, no gold fill) -->
+  <!-- Grey armchair for empty seats -->
   <path
     d="M12.5 31
        C12.5 26.2 15.8 23.2 20.2 22.6
@@ -15,7 +15,7 @@
        C9.8 38 6.5 35.2 6.5 31
        C6.5 26.2 9.8 23.2 12.5 31
        Z"
-    stroke="#FFFFFF"
+    stroke="#B0B4BE"
     stroke-width="3.5"
     stroke-linejoin="round"
     stroke-linecap="round"
