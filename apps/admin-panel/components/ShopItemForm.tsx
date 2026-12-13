@@ -113,12 +113,9 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
       is_for_sale: formData.get("is_for_sale") === "on",
       is_gift: formData.get("is_gift") === "on",
       is_full_screen: formData.get("is_full_screen") === "on",
-      show_duration_ms: (() => {
-        // Left empty means "not set": the 5 s default, not 0 (own length).
-        const raw = String(formData.get("show_seconds") ?? "").trim();
-        const secs = raw === "" || !Number.isFinite(Number(raw)) ? 5 : Number(raw);
-        return Math.round(Math.max(0, Math.min(60, secs)) * 1000);
-      })(),
+      show_duration_ms: Math.round(
+        Math.max(0, Math.min(60, Number(formData.get("show_seconds")) || 0)) * 1000,
+      ),
       required_vip_level: parseInt((formData.get("required_vip_level") as string) || "0"),
       required_wealth_value: parseInt((formData.get("required_wealth_value") as string) || "0"),
       source_type: formData.get("source_type"),
@@ -325,17 +322,12 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
                 className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500/50 transition-all font-mono"
               />
               <p className="text-[10px] text-white/40">
-                Default 5 s. 0 = the animation&apos;s own length (3 s for still images and GIFs).
-                Every viewer holds the gift on screen this long.
+                0 = the animation&apos;s own length (3 s for still images). Every viewer holds the
+                gift on screen this long.
               </p>
             </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-4">
           <button
             type="submit"
-            disabled={loading || uploadingImage || uploadingSvga}
             className="w-full py-5 bg-amber-500 hover:bg-amber-400 text-black font-black rounded-2xl transition-all flex items-center justify-center gap-3 shadow-xl shadow-amber-500/10 active:scale-95 disabled:opacity-50"
           >
             {loading ? <Loader2 size={24} className="animate-spin" /> : <Save size={24} />}
