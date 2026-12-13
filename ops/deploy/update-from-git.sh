@@ -56,12 +56,17 @@ if ! git -C "$CLONE" diff --quiet || ! git -C "$CLONE" diff --cached --quiet; th
   exit 1
 fi
 
-echo "==> fetching $BRANCH"
-git -C "$CLONE" fetch --prune origin
-git -C "$CLONE" checkout "$BRANCH"
-git -C "$CLONE" pull --ff-only origin "$BRANCH"
-HEAD_SHA=$(git -C "$CLONE" rev-parse --short HEAD)
-echo "==> clone now at $HEAD_SHA on $BRANCH"
+if [[ "${SKIP_PULL:-}" == "1" ]]; then
+  HEAD_SHA=$(git -C "$CLONE" rev-parse --short HEAD)
+  echo "==> skip pull; clone already at $HEAD_SHA on $(git -C "$CLONE" branch --show-current)"
+else
+  echo "==> fetching $BRANCH"
+  git -C "$CLONE" fetch --prune origin
+  git -C "$CLONE" checkout "$BRANCH"
+  git -C "$CLONE" pull --ff-only origin "$BRANCH"
+  HEAD_SHA=$(git -C "$CLONE" rev-parse --short HEAD)
+  echo "==> clone now at $HEAD_SHA on $BRANCH"
+fi
 
 [[ -d "$CLONE/$SRC" ]] || { echo "missing $CLONE/$SRC" >&2; exit 1; }
 
@@ -72,7 +77,11 @@ diff -rq \
   --exclude='._*' \
   "$CLONE/$SRC" "$DEST" || true
 
-read -r -p "copy these changes into $DEST and rebuild? [y/N] " REPLY
+if [[ "${SKLIVE_DEPLOY_YES:-}" == "1" ]]; then
+  REPLY=y
+else
+  read -r -p "copy these changes into $DEST and rebuild? [y/N] " REPLY
+fi
 [[ "$REPLY" == "y" || "$REPLY" == "Y" ]] || { echo "aborted"; exit 0; }
 
 STAMP=$(date +%Y%m%d-%H%M%S)
