@@ -25,6 +25,10 @@ class GiftFlightRequest {
   /// the same [comboKey] skips the hold and flies straight away.
   final bool holdAtCenter;
 
+  /// Lucky gifts: hop onto each receiver seat. Nothing is drawn in the
+  /// room centre, and no copy flies from the centre to the profile.
+  final bool playOnTargets;
+
   /// Who is sending, for telling a fast combo apart from a fresh gift.
   /// [senderId] is only the spawn point and is shared by every sender.
   final String comboKey;
@@ -39,6 +43,7 @@ class GiftFlightRequest {
     this.svgaUrl = '',
     required this.resolveOffset,
     this.holdAtCenter = false,
+    this.playOnTargets = false,
     this.comboKey = '',
   });
 }
@@ -218,6 +223,21 @@ class GiftFlightManagerState extends State<GiftFlightManager>
       return;
     }
 
+    // Lucky / seat-only gifts never take the room centre or a full-screen
+    // overlay — only the receiver seat pop.
+    if (request.playOnTargets) {
+      if (request.dedupeKey != null && request.dedupeKey!.isNotEmpty) {
+        markPlayed(request.dedupeKey!);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _flyDirect(request, request.dedupeKey?.isNotEmpty == true
+            ? request.dedupeKey!
+            : 'chain_${_chainSeq++}', single: true);
+      });
+      return;
+    }
+
     if (request.isFullScreen && request.svgaUrl.isNotEmpty) {
       // Fire FS immediately when possible — the old 480ms delay stacked with
       // SVGA decode and made "sent" feel late even for cached assets.
@@ -258,6 +278,7 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     }
     final hold =
         request.holdAtCenter &&
+        !request.playOnTargets &&
         !isCombo &&
         _activeSingles.length < _heroMaxActive;
 
@@ -296,10 +317,12 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     String chainId, {
     bool single = false,
   }) {
-    final start = request.resolveOffset(request.senderId);
+    final spawn = request.resolveOffset(request.senderId);
     final qty = request.quantity.clamp(1, 9999);
-    final durationMs = _waveFlightMs(qty);
-    final waveCount = single
+    // Lucky: short soft settle onto the seat (~0.55s), not a centre fly.
+    final durationMs = request.playOnTargets ? 560 : _waveFlightMs(qty);
+    // Lucky: one icon per receiver. Extra waves looked like copies.
+    final waveCount = (single || request.playOnTargets)
         ? 1
         : (qty < _maxAnimatedWaves ? qty : _maxAnimatedWaves);
 
@@ -308,6 +331,10 @@ class GiftFlightManagerState extends State<GiftFlightManager>
       final batch = _RunnableBatch(chainId: chainId, items: []);
       for (final targetId in request.targetIds) {
         final end = request.resolveOffset(targetId);
+        // Start just behind the seat (down ~28px), never the room centre.
+        final start = request.playOnTargets
+            ? Offset(end.dx, end.dy + 28)
+            : spawn;
         batch.items.add(
           _SinglePending(
             start: start,
@@ -909,6 +936,30 @@ class _GiftFlightPaint extends StatelessWidget {
           flight.controller.value.clamp(0.0, 1.0),
         );
         if (rawT >= 1.0) return const SizedBox.shrink();
+
+        // Lucky seat settle: short path from just behind the seat. Smooth
+        // ease — no easeOutBack bounce / vibration.
+        final shortHop = (pending.start - pending.end).distance < 48;
+        if (shortHop) {
+          final t = Curves.easeOutCubic.transform(rawT);
+          final pos = Offset.lerp(pending.start, pending.end, t)!;
+          final scale = 0.82 + 0.18 * t;
+          final opacity = rawT < 0.72
+              ? 1.0
+              : ((1.0 - rawT) / 0.28).clamp(0.0, 1.0);
+          return Positioned(
+            left: pos.dx - iconHalf,
+            top: pos.dy - iconHalf,
+            child: Opacity(
+              opacity: opacity,
+              child: Transform.scale(
+                scale: scale,
+                filterQuality: FilterQuality.low,
+                child: child,
+              ),
+            ),
+          );
+        }
 
         final pos = Offset.lerp(pending.start, pending.end, rawT)!;
         final scale = _linkScale(rawT) * _seatEnterScale(rawT);

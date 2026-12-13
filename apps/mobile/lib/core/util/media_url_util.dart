@@ -62,9 +62,38 @@ class SupabaseImageTransform {
 class MediaUrlUtil {
   MediaUrlUtil._();
 
+  static const publicCdnBase = 'https://cdn.skliveparty.online';
+  static const _r2DevHost = 'pub-80dc1ca1b3fa42ebbe92e1941dfccda2.r2.dev';
+
   static String? nullableMediaUrl(String? url) {
     final trimmed = url?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;
+    return publicAssetUrl(trimmed);
+  }
+
+  /// Dashboard sometimes stores `/app_assets/...` or an r2.dev host.
+  /// Phones must load `https://cdn.skliveparty.online/...`.
+  static String publicAssetUrl(String url) {
+    var trimmed = url.trim();
+    if (trimmed.isEmpty) return trimmed;
+    if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+        (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+      trimmed = trimmed.substring(1, trimmed.length - 1).trim();
+    }
+    if (trimmed.startsWith('/')) {
+      trimmed = '$publicCdnBase$trimmed';
+    } else if (!trimmed.contains('://') &&
+        (trimmed.startsWith('app_assets/') ||
+            trimmed.startsWith('shop_assets/'))) {
+      trimmed = '$publicCdnBase/$trimmed';
+    }
+    try {
+      final uri = Uri.parse(trimmed);
+      if (uri.host.toLowerCase() == _r2DevHost) {
+        final path = uri.path.startsWith('/') ? uri.path : '/${uri.path}';
+        trimmed = '$publicCdnBase$path';
+      }
+    } catch (_) {}
     return SupabaseImageTransform.rewriteStorageHost(trimmed);
   }
 

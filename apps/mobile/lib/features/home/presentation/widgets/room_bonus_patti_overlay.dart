@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/util/app_image_cache.dart';
 import 'package:sk_live/core/util/gift_media.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 
@@ -60,13 +61,16 @@ class RoomBonusPattiOverlay extends StatefulWidget {
     required this.data,
     required this.visible,
     this.stripUrl,
+    this.winStripUrl,
     this.onDismissed,
   });
 
   final RoomBonusPattiData data;
   final bool visible;
-  /// Dashboard PNG/SVGA; empty uses [asset].
+  /// Tap combo strip (no win). Empty uses [asset].
   final String? stripUrl;
+  /// Bonus-win strip. Half-width on the right, drawn over [stripUrl].
+  final String? winStripUrl;
   final VoidCallback? onDismissed;
 
   static const asset = 'assets/room/bonuspatti.webp';
@@ -216,7 +220,13 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
 
     const nativeAspect = 720 / 220;
     final barH = barW / nativeAspect;
-    final avatarSize = barH * 0.62;
+    // Sit inside the strip circle, not spilling past the art.
+    final avatarSize = (barH * 0.40).clamp(28.0, 44.0) - 4.0;
+    final winUrl = widget.winStripUrl?.trim() ?? '';
+    final showWinOverTap =
+        widget.data.bonusCoins > 0 && winUrl.isNotEmpty;
+    // Compact win panel — further right, smaller than before.
+    final winW = barW * 0.28;
 
     return Positioned(
       left: 0,
@@ -233,17 +243,20 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                 width: barW,
                 height: barH,
                 child: Stack(
-                  clipBehavior: Clip.none,
+                  clipBehavior: Clip.hardEdge,
                   children: [
+                    // Tap combo strip stays up for the whole combo.
+                    Positioned.fill(
+                      child: _StripArt(url: widget.stripUrl),
+                    ),
+
+                    // Avatar after strip so it paints on top.
                     Positioned(
-                      left: barW * 0.018,
-                      top: (barH - avatarSize) / 2 - barH * 0.02,
+                      left: barW * 0.028,
+                      top: (barH - avatarSize) / 2,
                       width: avatarSize,
                       height: avatarSize,
                       child: _Avatar(url: widget.data.avatarUrl),
-                    ),
-                    Positioned.fill(
-                      child: _StripArt(url: widget.stripUrl),
                     ),
 
                     Positioned(
@@ -271,8 +284,8 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                     ),
 
                     Positioned(
-                      left: barW * 0.46,
-                      width: barW * 0.20,
+                      left: barW * 0.44,
+                      width: showWinOverTap ? barW * 0.22 : barW * 0.28,
                       top: 0,
                       bottom: 0,
                       child: Align(
@@ -283,12 +296,9 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                             if (widget.data.giftIcon != null &&
                                 widget.data.giftIcon!.isNotEmpty) ...[
                               SizedBox(
-                                width: 20,
-                                height: 20,
+                                width: 22,
+                                height: 22,
                                 child: CachedNetworkImage(
-                                  // Gift sheet's cached rendition: on disk
-                                  // already, so the icon is there as the
-                                  // strip slides in.
                                   imageUrl:
                                       SupabaseImageTransform.url(
                                         widget.data.giftIcon!,
@@ -305,13 +315,13 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                                       const SizedBox.shrink(),
                                 ),
                               ),
-                              const SizedBox(width: 3),
+                              const SizedBox(width: 4),
                             ],
                             ScaleTransition(
                               scale: _comboScale,
                               child: _Gradient3DText(
                                 text: 'x${widget.data.comboCount}',
-                                fontSize: 18,
+                                fontSize: 28,
                                 colors: const [
                                   Color(0xFFE8FF9D),
                                   Color(0xFFB8FF3C),
@@ -324,78 +334,141 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                       ),
                     ),
 
-                    Positioned(
-                      right: barW * 0.065,
-                      top: barH * 0.18,
-                      width: barW * 0.24,
-                      height: barH * 0.42,
-                      child: Align(
-                        alignment: Alignment.center,
-                        child: ScaleTransition(
-                          scale: _coinsScale,
-                          child: _Gradient3DText(
-                            text: _shownCoins > 0
-                                ? '+${NumberFormatter.format(_shownCoins)}'
-                                : '',
-                            fontSize: 20,
-                            colors: const [
-                              Color(0xFFFFF4C2),
-                              Color(0xFFFFD54F),
-                              Color(0xFFFFA000),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // The multiplier the roll hit, under the coins: the room
-                    // sees what the gift paid, not only how much.
-                    if (widget.data.bonusMultiplier > 1 &&
-                        widget.data.bonusCoins > 0)
+                    // Bonus win: smaller + further right; amount clipped inside.
+                    if (showWinOverTap)
                       Positioned(
-                        right: barW * 0.065,
-                        top: barH * 0.58,
-                        width: barW * 0.24,
-                        child: Align(
-                          alignment: Alignment.center,
-                          child: _Gradient3DText(
-                            text: 'x${widget.data.bonusMultiplier}',
-                            fontSize: 13,
-                            colors: const [
-                              Color(0xFFDFFBFF),
-                              Color(0xFF7BE8FF),
-                              Color(0xFF17A9E0),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                    Positioned(
-                      right: barW * 0.012,
-                      bottom: barH * 0.26,
-                      width: barW * 0.15,
-                      height: barH * 0.24,
-                      child: Center(
-                        child: Text(
-                          widget.data.isLuckyPro ? 'Pro' : 'Lucky',
-                          maxLines: 1,
-                          style: const TextStyle(
-                            color: Color(0xFFFFF3C4),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.3,
-                            height: 1,
-                            shadows: [
-                              Shadow(
-                                color: Colors.black87,
-                                blurRadius: 1,
-                                offset: Offset(0, 1),
+                        right: 0,
+                        top: barH * 0.12,
+                        bottom: barH * 0.12,
+                        width: winW,
+                        child: ClipRect(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            clipBehavior: Clip.hardEdge,
+                            children: [
+                              Transform.scale(
+                                scale: 0.88,
+                                child: _StripArt(url: winUrl),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    // Multiplier on top, win amount below.
+                                    if (widget.data.bonusMultiplier > 1) ...[
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: _Gradient3DText(
+                                          text:
+                                              'x${widget.data.bonusMultiplier}',
+                                          fontSize: 11,
+                                          colors: const [
+                                            Color(0xFFDFFBFF),
+                                            Color(0xFF7BE8FF),
+                                            Color(0xFF17A9E0),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                    ],
+                                    ScaleTransition(
+                                      scale: _coinsScale,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: _Gradient3DText(
+                                          text: _shownCoins > 0
+                                              ? '+${NumberFormatter.format(_shownCoins)}'
+                                              : '',
+                                          fontSize: 16,
+                                          colors: const [
+                                            Color(0xFFFFF4C2),
+                                            Color(0xFFFFD54F),
+                                            Color(0xFFFFA000),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
                         ),
+                      )
+                    else ...[
+                      Positioned(
+                        right: barW * 0.065,
+                        top: barH * 0.18,
+                        width: barW * 0.24,
+                        height: barH * 0.42,
+                        child: Align(
+                          alignment: Alignment.center,
+                          child: ScaleTransition(
+                            scale: _coinsScale,
+                            child: _Gradient3DText(
+                              text: _shownCoins > 0
+                                  ? '+${NumberFormatter.format(_shownCoins)}'
+                                  : '',
+                              fontSize: 20,
+                              colors: const [
+                                Color(0xFFFFF4C2),
+                                Color(0xFFFFD54F),
+                                Color(0xFFFFA000),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (widget.data.bonusMultiplier > 1 &&
+                          widget.data.bonusCoins > 0)
+                        Positioned(
+                          right: barW * 0.065,
+                          top: barH * 0.58,
+                          width: barW * 0.24,
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: _Gradient3DText(
+                              text: 'x${widget.data.bonusMultiplier}',
+                              fontSize: 13,
+                              colors: const [
+                                Color(0xFFDFFBFF),
+                                Color(0xFF7BE8FF),
+                                Color(0xFF17A9E0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        right: barW * 0.012,
+                        bottom: barH * 0.26,
+                        width: barW * 0.15,
+                        height: barH * 0.24,
+                        child: Center(
+                          child: Text(
+                            widget.data.isLuckyPro ? 'Pro' : 'Lucky',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: Color(0xFFFFF3C4),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.3,
+                              height: 1,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black87,
+                                  blurRadius: 1,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

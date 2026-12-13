@@ -5,8 +5,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/widgets/gift_animation_view.dart';
 
-/// Center media when a lucky / lucky-pro combo hits a dashboard count.
-/// SVGA, SVG, image, video, or Lottie — not the sequential combo xN counter.
+/// Media when a lucky / lucky-pro combo hits a dashboard count.
+/// Sits just above the tap-combo strip (same vertical band as the bonus bar).
 class RoomLuckyCountMediaOverlay extends StatefulWidget {
   final String mediaUrl;
   final VoidCallback onFinished;
@@ -129,8 +129,15 @@ class _RoomLuckyCountMediaOverlayState extends State<RoomLuckyCountMediaOverlay>
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final boxH = (size.height * 0.52).clamp(340.0, 520.0);
     final url = MediaUrlUtil.nullableMediaUrl(widget.mediaUrl) ?? widget.mediaUrl;
+
+    // Match RoomBonusPattiOverlay bar geometry so this sits just above it.
+    final barW = (size.width * 0.94).clamp(300.0, 420.0);
+    const nativeAspect = 720 / 220;
+    final barH = barW / nativeAspect;
+    final stripTop = (size.height - barH) / 2;
+    final boxH = (size.height * 0.22).clamp(140.0, 200.0);
+    final boxW = size.width * 0.78;
 
     Widget media;
     if (MediaUrlUtil.isSvgUrl(url)) {
@@ -149,17 +156,21 @@ class _RoomLuckyCountMediaOverlayState extends State<RoomLuckyCountMediaOverlay>
       );
     }
 
-    return Positioned.fill(
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: (stripTop - boxH * 0.92).clamp(MediaQuery.paddingOf(context).top, size.height),
+      height: boxH,
       child: IgnorePointer(
         child: Opacity(
           opacity: _started ? 1 : 0,
-          child: Center(
-            child: FadeTransition(
-              opacity: _fade,
-              child: ScaleTransition(
-                scale: _scale,
+          child: FadeTransition(
+            opacity: _fade,
+            child: ScaleTransition(
+              scale: _scale,
+              child: Center(
                 child: SizedBox(
-                  width: size.width,
+                  width: boxW,
                   height: boxH,
                   child: media,
                 ),

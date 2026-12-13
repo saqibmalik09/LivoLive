@@ -2496,6 +2496,14 @@ io.on("connection", (socket) => {
           : undefined,
         lucky_engine: payload.lucky_engine || undefined,
         settled_on_gateway: payload.settled_on_gateway === true,
+        // Clients need these to skip the centre-hold gift flight.
+        is_lucky_gift: payload.is_lucky_gift === true,
+        is_lucky_pro_gift: payload.is_lucky_pro_gift === true,
+        gift_category:
+          payload.gift_category ||
+          payload.category_name ||
+          payload.gift_category_name ||
+          undefined,
         sent_at: new Date().toISOString(),
       };
       // Seat totals + room_gift emit FIRST. Lucky rolls used to run before

@@ -6968,11 +6968,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     if (_chatBarOpen.value || _repeatGiftSession == null) {
                       return const SizedBox.shrink();
                     }
+                    // Slightly left of the far-right edge, and a bit higher.
                     return Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: floatingBottom + 72,
-                      child: Center(child: _buildRepeatGiftFloatingButton()),
+                      right: 42,
+                      bottom: floatingBottom + 136,
+                      child: _buildRepeatGiftFloatingButton(),
                     );
                   },
                 ),
@@ -7002,18 +7002,34 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     data: _bonusPatti!,
                     visible: _bonusPattiVisible,
                     stripUrl: () {
-                      final strips = ref
-                          .watch(luckyComboStripProvider)
-                          .valueOrNull;
-                      if (strips == null) return null;
+                      ref.watch(luckyComboStripProvider);
+                      final strips = LuckyComboStripStore.peek();
+                      final tap = strips.tapForVariant(
+                        isLuckyPro: _bonusPatti!.isLuckyPro,
+                      );
+                      // Keep tap strip under a win; only fall back to win art
+                      // when no tap strip is configured.
+                      if (tap.isNotEmpty) return tap;
                       if (_bonusPatti!.bonusCoins > 0) {
                         return strips.winForVariant(
                           isLuckyPro: _bonusPatti!.isLuckyPro,
                         );
                       }
-                      return strips.tapForVariant(
+                      return tap;
+                    }(),
+                    winStripUrl: () {
+                      if (_bonusPatti!.bonusCoins <= 0) return null;
+                      ref.watch(luckyComboStripProvider);
+                      final strips = LuckyComboStripStore.peek();
+                      final tap = strips.tapForVariant(
                         isLuckyPro: _bonusPatti!.isLuckyPro,
                       );
+                      final win = strips.winForVariant(
+                        isLuckyPro: _bonusPatti!.isLuckyPro,
+                      );
+                      // Half-width win overlay only when tap strip is also up.
+                      if (tap.isEmpty || win.isEmpty) return null;
+                      return win;
                     }(),
                     onDismissed: _onBonusPattiDismissed,
                   ),
@@ -10198,6 +10214,20 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
   }
 
+  int? _seatIndexForUser(String userId) {
+    final normalized = _normalizePresenceUserId(userId) ?? userId;
+    for (var i = 0; i < _seats.length; i++) {
+      final seat = _seats[i];
+      final seatUid =
+          _normalizePresenceUserId(seat['user_id']) ??
+          _normalizePresenceUserId(
+            seat['user'] is Map ? seat['user']['id'] : null,
+          );
+      if (seatUid == normalized) return i;
+    }
+    return null;
+  }
+
   Offset _getOffsetForUser(String userId, {GlobalKey? fallbackKey}) {
     final normalized = _normalizePresenceUserId(userId) ?? userId;
     for (var i = 0; i < _seats.length; i++) {
@@ -10364,6 +10394,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     var quantity = (payload['quantity'] as num?)?.toInt() ?? 1;
     var isLuckyGift = _truthyBool(payload['is_lucky_gift']);
     var isLuckyProGift = _truthyBool(payload['is_lucky_pro_gift']);
+    final payloadCategory =
+        payload['gift_category']?.toString() ??
+        payload['category']?.toString() ??
+        payload['category_name']?.toString();
+    if (!isLuckyProGift && isLuckyProCategoryName(payloadCategory)) {
+      isLuckyProGift = true;
+    }
+    if (!isLuckyGift &&
+        !isLuckyProGift &&
+        isLuckyFamilyCategoryName(payloadCategory)) {
+      isLuckyGift = true;
+    }
     final targetIds = <String>[];
     Object? showDurationMs = payload['show_duration_ms'];
 
@@ -10394,6 +10436,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       }
       if (!isLuckyProGift) {
         isLuckyProGift = _truthyBool(metadata['is_lucky_pro_gift']);
+      }
+      if (!isLuckyGift &&
+          !isLuckyProGift &&
+          isLuckyFamilyCategoryName(
+            metadata['gift_category']?.toString() ??
+                metadata['category']?.toString(),
+          )) {
+        isLuckyGift = true;
       }
       showDurationMs ??= metadata['show_duration_ms'];
       final targetId = metadata['target_id']?.toString() ?? '';
@@ -10911,6 +10961,37 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     // A game sheet covers the room: no new gift flights behind it (S6).
     if (ref.read(gameOverlayOpenProvider) > 0) return;
+
+    final luckySeatOnly = isLuckyGift || isLuckyProGift;
+
+    // Lucky: short glide onto the seat from just behind it — never the room
+    // centre, never a full-screen SVGA, never the bouncy mic-emoji pop.
+    if (luckySeatOnly) {
+      if (giftIcon.isEmpty) return;
+      final seatedTargets = <String>[];
+      for (final id in targetIds) {
+        if (_seatIndexForUser(id) != null) seatedTargets.add(id);
+      }
+      if (seatedTargets.isEmpty) return;
+      _giftFlightController.enqueue(
+        GiftFlightRequest(
+          dedupeKey: dedupeKey,
+          senderId: '__gift_spawn__',
+          targetIds: seatedTargets,
+          imageUrl: giftIcon,
+          quantity: quantity,
+          isFullScreen: false,
+          svgaUrl: '',
+          holdAtCenter: false,
+          playOnTargets: true,
+          comboKey: senderId,
+          resolveOffset: (userId) {
+            return _getOffsetForUser(userId, fallbackKey: _audienceKey);
+          },
+        ),
+      );
+      return;
+    }
 
     // Full screen goes through the batch guard, never straight from the flight
     // manager: the sender's own send and the echo of it are one gift, and the
@@ -11680,12 +11761,57 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       _bumpBonusPattiCombo(senderId: senderId, qty: qty);
       return;
     }
-    // Tap strip is opt-in: no dashboard URL means combo stays on the button.
+    // Tap strip is opt-in. Peek can be empty on the first tap (settings
+    // still loading, or a relative /app_assets URL that needed rewriting).
     final tapUrl = LuckyComboStripStore.peek().tapForVariant(
       isLuckyPro: isLuckyPro,
     );
-    if (tapUrl.isEmpty) return;
+    if (tapUrl.isEmpty) {
+      unawaited(
+        _ensureBonusPattiTapAfterLoad(
+          senderId: senderId,
+          qty: qty,
+          isLuckyPro: isLuckyPro,
+          giftIcon: giftIcon,
+        ),
+      );
+      return;
+    }
+    _showLuckyTapBonusPatti(
+      senderId: senderId,
+      isLuckyPro: isLuckyPro,
+      giftIcon: giftIcon,
+    );
+  }
 
+  Future<void> _ensureBonusPattiTapAfterLoad({
+    required String senderId,
+    required int qty,
+    required bool isLuckyPro,
+    String? giftIcon,
+  }) async {
+    final urls = await LuckyComboStripStore.load(force: true);
+    if (!mounted) return;
+    if (urls.tapForVariant(isLuckyPro: isLuckyPro).isEmpty) return;
+    final existing = _bonusPatti;
+    if (existing != null &&
+        existing.senderId == senderId &&
+        _bonusPattiVisible) {
+      _bumpBonusPattiCombo(senderId: senderId, qty: qty);
+      return;
+    }
+    _showLuckyTapBonusPatti(
+      senderId: senderId,
+      isLuckyPro: isLuckyPro,
+      giftIcon: giftIcon,
+    );
+  }
+
+  void _showLuckyTapBonusPatti({
+    required String senderId,
+    required bool isLuckyPro,
+    String? giftIcon,
+  }) {
     var username = 'User';
     String? avatarUrl;
     final me = ref.read(userProfileProvider).value;
@@ -12015,20 +12141,27 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       ms: metadata['show_duration_ms'],
     );
 
-    _maybeShowFullScreenGiftAnimation(
-      batchId: batchId,
-      svgaUrl: svgaUrl,
-      isFullScreen: isFullScreen,
-      fallbackIconUrl: giftIcon,
-    );
+    final isLuckyGift =
+        _truthyBool(metadata['is_lucky_gift']) ||
+        isLuckyFamilyCategoryName(
+          metadata['gift_category']?.toString() ??
+              metadata['category']?.toString(),
+        );
+    final isLuckyProGift = _truthyBool(metadata['is_lucky_pro_gift']);
+    if (!(isLuckyGift || isLuckyProGift)) {
+      _maybeShowFullScreenGiftAnimation(
+        batchId: batchId,
+        svgaUrl: svgaUrl,
+        isFullScreen: isFullScreen,
+        fallbackIconUrl: giftIcon,
+      );
+    }
 
     if (dedupeKey.isNotEmpty && _giftFlightController.hasPlayed(dedupeKey)) {
       return;
     }
 
     final senderId = msg['user_id']?.toString() ?? '';
-    final isLuckyGift = _truthyBool(metadata['is_lucky_gift']);
-    final isLuckyProGift = _truthyBool(metadata['is_lucky_pro_gift']);
     _enqueueGiftAnimation(
       dedupeKey: dedupeKey,
       senderId: senderId,
@@ -14125,6 +14258,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   Widget _buildRepeatGiftFloatingButton() {
     final session = _repeatGiftSession!;
+    final luckyTap =
+        session.isLuckyGift || session.isLuckyProGift;
     return RoomGiftComboButton(
       giftIcon: session.giftIcon,
       count: _repeatComboCount < 1 ? 1 : _repeatComboCount,
@@ -14132,6 +14267,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       window: _repeatGiftVisibleFor,
       onTap: _enqueueRepeatGift,
       onLongPress: _clearRepeatGiftSession,
+      // Always Strike in the disc (never the gift listing image).
+      // Lucky: xN lives on the centre strip, not above this button.
+      showCount: !luckyTap,
+      strikeStyle: true,
     );
   }
 

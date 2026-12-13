@@ -30,7 +30,7 @@ class LuckyComboStripUrls {
 class LuckyComboStripStore {
   LuckyComboStripStore._();
 
-  static const _ttl = Duration(minutes: 10);
+  static const _ttl = Duration(seconds: 45);
   static LuckyComboStripUrls _cached = const LuckyComboStripUrls();
   static DateTime? _fetchedAt;
   static Future<LuckyComboStripUrls>? _inFlight;
@@ -61,10 +61,10 @@ class LuckyComboStripStore {
   }
 
   static String _clean(Object? raw) {
-    final v = raw?.toString().trim() ?? '';
+    final v = MediaUrlUtil.nullableMediaUrl(raw?.toString()) ?? '';
     if (v.isEmpty) return '';
     if (!(v.startsWith('http://') || v.startsWith('https://'))) return '';
-    return MediaUrlUtil.nullableMediaUrl(v) ?? v;
+    return v;
   }
 
   static Future<LuckyComboStripUrls> _fetch() async {

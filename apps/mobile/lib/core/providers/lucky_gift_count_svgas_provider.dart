@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 
 class LuckyGiftCountSvga {
   final String id;
@@ -21,7 +22,10 @@ class LuckyGiftCountSvga {
       id: json['id']?.toString() ?? '',
       giftCount: (json['gift_count'] as num?)?.toInt() ?? 0,
       label: json['label']?.toString() ?? '',
-      mediaUrl: json['media_url']?.toString() ?? '',
+      mediaUrl:
+          MediaUrlUtil.nullableMediaUrl(json['media_url']?.toString()) ??
+          json['media_url']?.toString() ??
+          '',
       appliesTo: json['applies_to']?.toString() ?? 'both',
     );
   }

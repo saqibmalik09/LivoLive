@@ -14,13 +14,18 @@ function normalizeCategory(name) {
     .trim()
     .toLowerCase();
 }
-function isLuckyCategory(categoryName) {
-  const n = normalizeCategory(categoryName);
-  return n === "lucky" || n === "luck";
-}
 function isLuckyProCategory(categoryName) {
   const n = normalizeCategory(categoryName);
-  return n === "lucky pro" || n === "lucky_pro" || n === "luckypro";
+  return (
+    n.includes("lucky pro") ||
+    n.includes("lucky_pro") ||
+    n.includes("luckypro")
+  );
+}
+function isLuckyCategory(categoryName) {
+  const n = normalizeCategory(categoryName);
+  if (!n || isLuckyProCategory(n)) return false;
+  return n === "lucky" || n === "luck" || n.includes("lucky");
 }
 // Shop items barely change, yet every single tap of a combo re-read the row.
 // A short TTL keeps an admin price edit visible within a minute while taking
@@ -255,6 +260,7 @@ function buildUiMessage({
     lucky_bonus_won: luckyBonusWon,
     lucky_bonus_coins: luckyBonusCoins,
     is_lucky_pro_gift: isLuckyProGift,
+    gift_category: gift.category_name || "",
     lucky_pro_bonus_won: luckyProBonusWon,
     lucky_pro_bonus_coins: luckyProBonusCoins,
     bonus_multiplier: 1,
@@ -331,6 +337,7 @@ async function buildNotifyFromSettle({
         svga_url: gift.svga_url,
         is_full_screen: gift.is_full_screen,
         show_duration_ms: gift.show_duration_ms,
+        category_name: gift.category_name,
       },
       quantity: quantity,
       animationBatchId: animationBatchId,
@@ -378,6 +385,7 @@ async function buildNotifyFromSettle({
     settled_on_gateway: true,
     is_lucky_gift: anyLucky,
     is_lucky_pro_gift: anyLuckyPro,
+    gift_category: gift.category_name || "",
     seat_gift_deltas: seatGiftDeltas,
     messages: messages,
     message: messages[0] || {},

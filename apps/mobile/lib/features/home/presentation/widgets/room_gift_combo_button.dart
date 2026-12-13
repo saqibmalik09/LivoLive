@@ -1,11 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-/// Send-again button shown after a gift: gift image in the centre, a ring that
-/// drains over [window] and a combo count that pops on every tap. A new [tick]
-/// restarts the ring, so the parent never rebuilds the room to animate it.
+/// Send-again button after a gift: pink Strike disc with a white drain ring.
+/// Optional xN badge above for non-lucky gifts. No seconds label.
 class RoomGiftComboButton extends StatefulWidget {
   const RoomGiftComboButton({
     super.key,
@@ -15,6 +13,8 @@ class RoomGiftComboButton extends StatefulWidget {
     required this.window,
     required this.onTap,
     this.onLongPress,
+    this.showCount = true,
+    this.strikeStyle = false,
   });
 
   final String giftIcon;
@@ -24,13 +24,19 @@ class RoomGiftComboButton extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
+  /// Lucky tap strip already shows xN — hide the badge above this button.
+  final bool showCount;
+
+  /// Pink Strike disc (lucky combo).
+  final bool strikeStyle;
+
   @override
   State<RoomGiftComboButton> createState() => _RoomGiftComboButtonState();
 }
 
 class _RoomGiftComboButtonState extends State<RoomGiftComboButton>
     with TickerProviderStateMixin {
-  static const double _size = 74;
+  static const double _size = 78;
 
   late final AnimationController _ring = AnimationController(
     vsync: this,
@@ -42,13 +48,18 @@ class _RoomGiftComboButtonState extends State<RoomGiftComboButton>
     duration: const Duration(milliseconds: 220),
   );
 
+  late final AnimationController _glow = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat(reverse: true);
+
   late final Animation<double> _popScale = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.18), weight: 35),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.12), weight: 35),
     TweenSequenceItem(
       tween: Tween(
-        begin: 1.18,
+        begin: 1.12,
         end: 1.0,
-      ).chain(CurveTween(curve: Curves.easeOutBack)),
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
       weight: 65,
     ),
   ]).animate(_pop);
@@ -69,26 +80,12 @@ class _RoomGiftComboButtonState extends State<RoomGiftComboButton>
   void dispose() {
     _ring.dispose();
     _pop.dispose();
+    _glow.dispose();
     super.dispose();
-  }
-
-  Widget _giftImage() {
-    const fallback = Icon(Icons.card_giftcard, color: Colors.white, size: 30);
-    if (widget.giftIcon.isEmpty) return fallback;
-    return CachedNetworkImage(
-      imageUrl: widget.giftIcon,
-      width: 42,
-      height: 42,
-      memCacheWidth: 128,
-      fit: BoxFit.contain,
-      fadeInDuration: Duration.zero,
-      errorWidget: (_, _, _) => fallback,
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final windowMs = widget.window.inMilliseconds;
     return RepaintBoundary(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -99,78 +96,153 @@ class _RoomGiftComboButtonState extends State<RoomGiftComboButton>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'x${widget.count}',
-                  style: const TextStyle(
-                    color: Color(0xFFFFD54F),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    fontStyle: FontStyle.italic,
-                    height: 1.15,
+              if (widget.showCount) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    'x${widget.count}',
+                    style: const TextStyle(
+                      color: Color(0xFFFFD54F),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      fontStyle: FontStyle.italic,
+                      height: 1.15,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              SizedBox(
-                width: _size,
-                height: _size,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      width: _size - 8,
-                      height: _size - 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const RadialGradient(
-                          colors: [Color(0xFFFFB347), Color(0xFFFF4D8D)],
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.pinkAccent.withValues(alpha: 0.45),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: _giftImage(),
-                    ),
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _ComboRingPainter(progress: _ring),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 2),
+                const SizedBox(height: 4),
+              ],
               AnimatedBuilder(
-                animation: _ring,
-                builder: (context, _) {
-                  final leftMs = ((1 - _ring.value) * windowMs).ceil();
-                  final seconds = (leftMs / 1000).toStringAsFixed(1);
-                  return Text(
-                    '${seconds}s',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      shadows: const [
-                        Shadow(color: Colors.black54, blurRadius: 4),
+                animation: _glow,
+                builder: (context, child) {
+                  final pulse = 0.28 + _glow.value * 0.18;
+                  final centerPulse = 0.38 + _glow.value * 0.28;
+                  return Container(
+                    width: _size + 12,
+                    height: _size + 12,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        // Softer outer / corner glow — still above + around.
+                        BoxShadow(
+                          color: const Color(0xFFFF2DAA).withValues(alpha: pulse),
+                          blurRadius: 12 + _glow.value * 6,
+                          spreadRadius: 0.5 + _glow.value * 1.5,
+                        ),
+                        BoxShadow(
+                          color: const Color(0xFFFF69B4)
+                              .withValues(alpha: 0.22 + _glow.value * 0.12),
+                          blurRadius: 8,
+                          spreadRadius: 0,
+                          offset: const Offset(0, -2),
+                        ),
+                        BoxShadow(
+                          color:
+                              const Color(0xFFFF1493).withValues(alpha: 0.28),
+                          blurRadius: 5,
+                          spreadRadius: 0,
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Centre glow — same pink family as the border glow.
+                        Container(
+                          width: _size * 0.72,
+                          height: _size * 0.72,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: [
+                                Color.fromRGBO(
+                                  255,
+                                  180,
+                                  220,
+                                  0.5 + _glow.value * 0.2,
+                                ),
+                                Color.fromRGBO(255, 45, 170, centerPulse * 0.45),
+                                Colors.transparent,
+                              ],
+                              stops: const [0.0, 0.45, 1.0],
+                            ),
+                          ),
+                        ),
+                        child!,
                       ],
                     ),
                   );
                 },
+                child: SizedBox(
+                  width: _size,
+                  height: _size,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: _size - 10,
+                        height: _size - 10,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            center: Alignment(-0.15, -0.3),
+                            radius: 1.05,
+                            colors: [
+                              Color(0xFFFF9AD4),
+                              Color(0xFFFF1493),
+                              Color(0xFFC4006A),
+                            ],
+                          ),
+                          border: Border.fromBorderSide(
+                            BorderSide(
+                              color: Color(0xFFFFB6D9),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'Strike',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.2,
+                            height: 1,
+                            shadows: [
+                              Shadow(
+                                color: Color(0xFFFF69B4),
+                                blurRadius: 8,
+                              ),
+                              Shadow(
+                                color: Colors.black54,
+                                blurRadius: 3,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Padding(
+                          padding: const EdgeInsets.all(9),
+                          child: CustomPaint(
+                            painter: _ComboRingPainter(progress: _ring),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -185,7 +257,7 @@ class _ComboRingPainter extends CustomPainter {
 
   final Animation<double> progress;
 
-  static const double _stroke = 4;
+  static const double _stroke = 3.2;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -196,19 +268,26 @@ class _ComboRingPainter extends CustomPainter {
       size.height - _stroke,
     );
     final track = Paint()
-      ..color = Colors.white.withValues(alpha: 0.25)
+      ..color = Colors.white.withValues(alpha: 0.28)
       ..style = PaintingStyle.stroke
       ..strokeWidth = _stroke;
     canvas.drawArc(rect, 0, math.pi * 2, false, track);
 
     final remaining = 1 - progress.value;
     if (remaining <= 0) return;
-    final arc = Paint()
+    final soft = Paint()
+      ..color = Colors.white.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = _stroke
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.8);
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * remaining, false, soft);
+    final core = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = _stroke;
-    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * remaining, false, arc);
+      ..strokeWidth = _stroke * 0.75;
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * remaining, false, core);
   }
 
   @override

@@ -386,30 +386,12 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
       isSending: _isSending,
       sendLabel: context.l10n.chat_send,
       onSendGift: (gift) {
-        setState(
-          () => _selectedGift = {
-            'id': gift.id,
-            'name': gift.name,
-            'price_coins': gift.priceCoins,
-            'icon_url': gift.imageUrl,
-            'svga_url': gift.svgaUrl,
-            'is_full_screen': gift.isFullScreen,
-          },
-        );
+        setState(() => _selectedGift = _giftMapForSend(gift));
         GiftMedia.prefetch(gift.svgaUrl ?? '');
         _handleSendGift(_getAllMembers());
       },
       onGiftSelected: (gift) {
-        setState(
-          () => _selectedGift = {
-            'id': gift.id,
-            'name': gift.name,
-            'price_coins': gift.priceCoins,
-            'icon_url': gift.imageUrl,
-            'svga_url': gift.svgaUrl,
-            'is_full_screen': gift.isFullScreen,
-          },
-        );
+        setState(() => _selectedGift = _giftMapForSend(gift));
         // Every gift with an animation plays it on send (full screen, or in
         // the centre before the flight), so warm it while the user picks.
         GiftMedia.prefetch(gift.svgaUrl ?? '');
@@ -608,6 +590,39 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
     );
   }
 
+  String? _categoryNameForGift(ShopItem gift) {
+    final fromItem = gift.categoryName?.trim();
+    if (fromItem != null && fromItem.isNotEmpty) return fromItem;
+    final cats = ref.read(giftCategoriesProvider).valueOrNull;
+    if (cats == null) return null;
+    final id = gift.categoryId.isNotEmpty
+        ? gift.categoryId
+        : _selectedCategoryId;
+    if (id == null) return null;
+    for (final c in cats) {
+      if (c.id == id) return c.name;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> _giftMapForSend(ShopItem gift) {
+    final categoryName = _categoryNameForGift(gift);
+    final isPro = isLuckyProCategoryName(categoryName);
+    final isLucky = isPro || isLuckyFamilyCategoryName(categoryName);
+    return {
+      'id': gift.id,
+      'name': gift.name,
+      'price_coins': gift.priceCoins,
+      'icon_url': gift.imageUrl,
+      'svga_url': gift.svgaUrl,
+      'is_full_screen': gift.isFullScreen,
+      'category_id': gift.categoryId,
+      'category_name': categoryName,
+      'is_lucky_gift': isLucky && !isPro,
+      'is_lucky_pro_gift': isPro,
+    };
+  }
+
   void _handleSendGift(List<Map<String, dynamic>> allMembers) async {
     debugPrint(
       '[GIFT_SEND] tap sending=$_isSending '
@@ -682,9 +697,12 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
       final isFullScreen = _selectedGift!['is_full_screen'] == true;
       final onRepeatGiftReady = widget.onRepeatGiftReady;
 
-      String? selectedCategoryName;
+      String? selectedCategoryName =
+          _selectedGift!['category_name']?.toString();
       final cats = ref.read(giftCategoriesProvider).valueOrNull;
-      if (cats != null && _selectedCategoryId != null) {
+      if ((selectedCategoryName == null || selectedCategoryName.isEmpty) &&
+          cats != null &&
+          _selectedCategoryId != null) {
         for (final c in cats) {
           if (c.id == _selectedCategoryId) {
             selectedCategoryName = c.name;
@@ -692,8 +710,12 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
           }
         }
       }
-      final isLuckyGift = isLuckyCategoryName(selectedCategoryName);
-      final isLuckyProGift = isLuckyProCategoryName(selectedCategoryName);
+      final isLuckyProGift =
+          isLuckyProCategoryName(selectedCategoryName) ||
+          _selectedGift!['is_lucky_pro_gift'] == true;
+      final isLuckyGift = !isLuckyProGift &&
+          (isLuckyFamilyCategoryName(selectedCategoryName) ||
+              _selectedGift!['is_lucky_gift'] == true);
       // All categories settle on the gateway now, one socket call instead of a
       // phone-side RPC plus a second broadcast call. sendRoomGiftsViaGateway
       // falls back to the RPC path by itself when the socket is down or an

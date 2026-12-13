@@ -539,11 +539,13 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
       giftMessages,
     );
 
-    _rb._maybeShowFullScreenGiftAnimation(
-      batchId: batchId,
-      svgaUrl: animationFields.svgaUrl,
-      isFullScreen: animationFields.isFullScreen,
-    );
+    if (!animationFields.isLuckyGift && !animationFields.isLuckyProGift) {
+      _rb._maybeShowFullScreenGiftAnimation(
+        batchId: batchId,
+        svgaUrl: animationFields.svgaUrl,
+        isFullScreen: animationFields.isFullScreen,
+      );
+    }
 
     if (animationFields.targetIds.isNotEmpty) {
       _rb._enqueueGiftAnimation(

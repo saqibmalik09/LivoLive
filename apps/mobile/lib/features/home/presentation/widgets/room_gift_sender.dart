@@ -11,12 +11,20 @@ import 'package:uuid/uuid.dart';
 
 bool isLuckyCategoryName(String? name) {
   final n = (name ?? '').trim().toLowerCase();
-  return n == 'lucky' || n == 'luck';
+  if (n.isEmpty || isLuckyProCategoryName(name)) return false;
+  return n == 'lucky' || n == 'luck' || n.contains('lucky');
 }
 
 bool isLuckyProCategoryName(String? name) {
   final n = (name ?? '').trim().toLowerCase();
-  return n == 'lucky pro' || n == 'lucky_pro' || n == 'luckypro';
+  return n.contains('lucky pro') ||
+      n.contains('lucky_pro') ||
+      n.contains('luckypro');
+}
+
+bool isLuckyFamilyCategoryName(String? name) {
+  final n = (name ?? '').trim().toLowerCase();
+  return n.contains('lucky') || n == 'luck';
 }
 
 class RepeatGiftSession {
