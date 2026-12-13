@@ -141,7 +141,7 @@ async function loadRoomSeats(roomId, { wearResolver } = {}) {
     `SELECT s.id, s.room_id, s.user_id, s.seat_index, s.is_muted, s.is_locked, s.updated_at,\n            u.username, u.avatar_url, u.vip_level\n     FROM room_seats s\n     LEFT JOIN users u ON u.id = s.user_id\n     WHERE s.room_id = $1\n     ORDER BY s.seat_index ASC`,
     [roomId],
   );
-  return rows.map((r) => ({
+  const seats = rows.map((r) => ({
     id: r.id,
     room_id: r.room_id,
     user_id: r.user_id,
@@ -158,6 +158,319 @@ async function loadRoomSeats(roomId, { wearResolver } = {}) {
         }
       : null,
   }));
+  if (wearResolver) {
+    const ids = seatUserIds(seats);
+    if (ids.length) applySeatWear(seats, await wearResolver(ids));
+  } else {
+    await attachSeatWear(seats);
+  }
+  return seats;
+}
+function seatUserIds(seats) {
+  const ids = [];
+  const seen = new Set();
+  for (const seat of seats || []) {
+    const id = seat && seat.user_id ? String(seat.user_id) : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+function wearText(value) {
+  return value == null ? "" : String(value);
+}
+function isSeatFrameCategory(category) {
+  return (
+    category === "profile photo frame" ||
+    (category.includes("frame") && !category.includes("card"))
+  );
+}
+function isSeatTitle(category, name) {
+  if (
+    category === "profile photo frame" ||
+    category === "car" ||
+    category === "entrance show" ||
+    category.includes("bubble") ||
+    category.includes("gift") ||
+    category.includes("lucky") ||
+    category.includes("profile card")
+  ) {
+    return false;
+  }
+  if (
+    category.includes("title") ||
+    category.includes("nameplate") ||
+    category.includes("name plate")
+  ) {
+    return true;
+  }
+  return (name || "").includes("title");
+}
+function isSeatMedal(category, sourceType) {
+  return (
+    sourceType === "medal" ||
+    category.includes("medal") ||
+    (category.includes("badge") && !category.includes("title"))
+  );
+}
+async function attachSeatWear(seats) {
+  const ids = seatUserIds(seats);
+  if (!ids.length) return;
+  applySeatWear(seats, await loadSeatWearForUsers(ids));
+}
+/**
+ * Resolves frame + badge data for a set of users straight from Postgres.
+ *
+ * Returns a Map keyed by user id. Every requested id gets an entry when the
+ * inventory and level reads succeed, even when the user wears nothing, because
+ * the client treats a seat without these fields as "wear unknown" and falls
+ * back to its own fan-out of queries.
+ */
+async function loadSeatWearForUsers(userIds) {
+  const ids = [...new Set((userIds || []).map(String).filter(Boolean))];
+  const wearByUser = new Map();
+  if (!ids.length) return wearByUser;
+  // All three reads go out together. The agency read used to run after the
+  // other two finished, which made a cold snapshot two round trips deep.
+  const [invRes, levelRes, agencyRes] = await Promise.allSettled([
+    query(
+        `SELECT ui.user_id, si.image_url, si.svga_url, si.name,
+                lower(coalesce(si.source_type, '')) AS source_type,
+                lower(coalesce(sc.name, '')) AS category
+         FROM user_inventory ui
+         JOIN shop_items si ON si.id = ui.item_id
+         LEFT JOIN shop_categories sc ON sc.id = si.category_id
+         WHERE ui.user_id = ANY($1::uuid[])
+           AND ui.is_equipped = true
+           AND (ui.expires_at IS NULL OR ui.expires_at > now())`,
+        [ids],
+      ),
+      query(
+        `SELECT u.id AS user_id,
+                COALESCE(u.wealth_level, 1) AS wealth_level,
+                COALESCE(u.charm_level, 1) AS charm_level,
+                COALESCE(u.vip_level, 0) AS vip_level,
+                wl.badge_url AS wealth_badge,
+                (SELECT cl.image_url FROM charm_level_assets cl
+                  WHERE cl.level = COALESCE(u.charm_level, 1)
+                    AND cl.feature_key = 'badge'
+                  LIMIT 1) AS charm_badge,
+                (SELECT v.image_url FROM vip_level_assets v
+                  WHERE v.level = u.vip_level
+                    AND v.feature_key = 'has_vip_title'
+                  LIMIT 1) AS vip_badge,
+                (SELECT fa.image_url FROM families f
+                  JOIN family_level_assets fa
+                    ON fa.feature_key = 'badge' AND fa.level <= f.level
+                  WHERE f.id = u.family_id
+                  ORDER BY fa.level DESC
+                  LIMIT 1) AS family_badge,
+                (SELECT f.level FROM families f WHERE f.id = u.family_id) AS family_level,
+                cp.cp_level,
+                cpc.badge_url AS cp_badge,
+                cpc.frame_url AS cp_frame
+         FROM users u
+         LEFT JOIN level_configs wl
+           ON wl.category = 'user_wealth'
+          AND wl.level = COALESCE(u.wealth_level, 1)
+         LEFT JOIN LATERAL (
+           SELECT c.cp_level
+           FROM couples c
+           WHERE c.user1_id = u.id OR c.user2_id = u.id
+           ORDER BY c.cp_level DESC NULLS LAST
+           LIMIT 1
+         ) cp ON true
+         LEFT JOIN cp_level_configs cpc
+           ON cp.cp_level IS NOT NULL
+          AND cpc.level = GREATEST(cp.cp_level, 1)
+         WHERE u.id = ANY($1::uuid[])`,
+        [ids],
+      ),
+    query(
+      `SELECT u.id AS user_id,
+              COALESCE(owned.name, mem.name, 'Agency') AS name,
+              COALESCE(owned.id, mem.id) AS agency_id,
+              alc.badge_url,
+              alc.level
+       FROM users u
+       LEFT JOIN LATERAL (
+         SELECT a.id, a.name FROM agencies a WHERE a.owner_id = u.id LIMIT 1
+       ) owned ON true
+       LEFT JOIN LATERAL (
+         SELECT a.id, a.name
+         FROM agency_members m
+         JOIN agencies a ON a.id = m.agency_id
+         WHERE m.user_id = u.id
+         LIMIT 1
+       ) mem ON owned.id IS NULL
+       JOIN agency_rankings ar
+         ON ar.agency_id = COALESCE(owned.id, mem.id)
+        AND ar.ranking_type = 'weekly'
+       JOIN LATERAL (
+         SELECT c.level, c.badge_url
+         FROM agency_level_configs c
+         WHERE c.min_exp <= COALESCE(ar.score, 0)
+         ORDER BY c.min_exp DESC
+         LIMIT 1
+       ) alc ON alc.badge_url IS NOT NULL AND alc.badge_url <> ''
+       WHERE u.id = ANY($1::uuid[])`,
+      [ids],
+    ),
+  ]);
+  if (invRes.status !== "fulfilled" || levelRes.status !== "fulfilled") {
+    const reason = invRes.reason || levelRes.reason;
+    console.warn("[seats] wear attach skipped:", reason?.message || reason);
+    return wearByUser;
+  }
+  const inventory = invRes.value.rows || [];
+  const levels = levelRes.value.rows || [];
+  const agencyByUser = new Map();
+  if (agencyRes.status === "fulfilled") {
+    for (const row of agencyRes.value.rows || []) {
+      agencyByUser.set(String(row.user_id), row);
+    }
+  } else {
+    console.warn(
+      "[seats] agency badge skipped:",
+      agencyRes.reason?.message || agencyRes.reason,
+    );
+  }
+  const invByUser = new Map();
+  for (const row of inventory) {
+    const id = String(row.user_id);
+    const list = invByUser.get(id);
+    if (list) list.push(row);
+    else invByUser.set(id, [row]);
+  }
+  const levelByUser = new Map();
+  for (const row of levels) levelByUser.set(String(row.user_id), row);
+  for (const id of ids) {
+    const items = invByUser.get(id) || [];
+    const level = levelByUser.get(id);
+    let frameImage = "";
+    let frameSvga = "";
+    const badges = [];
+    for (const item of items) {
+      const category = wearText(item.category);
+      const name = wearText(item.name);
+      const image = wearText(item.image_url).trim();
+      const svga = wearText(item.svga_url).trim();
+      if (!frameImage && !frameSvga && isSeatFrameCategory(category)) {
+        frameImage = image;
+        frameSvga = svga;
+        continue;
+      }
+      if (!image) continue;
+      if (isSeatTitle(category, name.toLowerCase())) {
+        badges.push({
+          name: name || "Item",
+          image_url: image,
+          type: "title",
+          priority: 35,
+          isEquipped: true,
+        });
+      } else if (isSeatMedal(category, wearText(item.source_type))) {
+        badges.push({
+          name: name || "Item",
+          image_url: image,
+          type: "medal",
+          priority: 45,
+          isEquipped: true,
+        });
+      }
+    }
+    const cpLevel = Number(level && level.cp_level) || 0;
+    if (!frameImage && !frameSvga && cpLevel > 0) {
+      frameImage = wearText(level.cp_frame).trim();
+    }
+    if (level) {
+      const wealthLevel = Number(level.wealth_level) || 1;
+      const wealthUrl = wearText(level.wealth_badge).trim();
+      if (wealthUrl) {
+        badges.push({
+          name: `Wealth Lv.${wealthLevel}`,
+          image_url: wealthUrl,
+          level: wealthLevel,
+          type: "wealth",
+          priority: 1,
+        });
+      }
+      const charmLevel = Number(level.charm_level) || 1;
+      const charmUrl = wearText(level.charm_badge).trim();
+      if (charmUrl) {
+        badges.push({
+          name: `Charm Lv.${charmLevel}`,
+          image_url: charmUrl,
+          level: charmLevel,
+          type: "charm",
+          priority: 2,
+        });
+      }
+      const vipLevel = Number(level.vip_level) || 0;
+      const vipUrl = wearText(level.vip_badge).trim();
+      if (vipLevel > 0 && vipUrl) {
+        badges.push({
+          name: `VIP ${vipLevel}`,
+          image_url: vipUrl,
+          type: "vip",
+          priority: 0,
+        });
+      }
+      const familyUrl = wearText(level.family_badge).trim();
+      const familyLevel = Number(level.family_level) || 0;
+      if (familyUrl && familyLevel > 0) {
+        badges.push({
+          name: `Family Lv.${familyLevel}`,
+          image_url: familyUrl,
+          level: familyLevel,
+          type: "family",
+          priority: 4,
+        });
+      }
+      const cpUrl = wearText(level.cp_badge).trim();
+      if (level.cp_level != null && cpUrl) {
+        const badgeLevel = Math.max(cpLevel, 1);
+        badges.push({
+          name: `CP Lv.${badgeLevel}`,
+          image_url: cpUrl,
+          level: badgeLevel,
+          type: "cp",
+          priority: 3,
+        });
+      }
+    }
+    const agency = agencyByUser.get(id);
+    const agencyUrl = wearText(agency && agency.badge_url).trim();
+    if (agencyUrl) {
+      badges.push({
+        name: wearText(agency.name).trim() || "Agency",
+        image_url: agencyUrl,
+        level: Number(agency.level) || 0,
+        type: "agency",
+        priority: 5,
+        refId: agency.agency_id ? String(agency.agency_id) : null,
+      });
+    }
+    badges.sort((a, b) => a.priority - b.priority);
+    wearByUser.set(id, {
+      frame_image_url: frameImage,
+      frame_svga_url: frameSvga,
+      badges: badges,
+    });
+  }
+  return wearByUser;
+}
+function applySeatWear(seats, wearByUser) {
+  if (!wearByUser || typeof wearByUser.get !== "function") return;
+  for (const seat of seats || []) {
+    if (!seat || !seat.user || !seat.user_id) continue;
+    const wear = wearByUser.get(String(seat.user_id));
+    if (!wear) continue;
+    seat.user.frame_image_url = wear.frame_image_url;
+    seat.user.frame_svga_url = wear.frame_svga_url;
+    seat.user.badges = wear.badges;
+  }
 }
 async function loadRoomMeta(roomId) {
   const { rows: rows } = await query(
