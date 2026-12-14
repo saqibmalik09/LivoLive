@@ -229,15 +229,7 @@ class _RoomDetailsSheetState extends ConsumerState<RoomDetailsSheet>
       ),
       child: Column(
         children: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.black26,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const SizedBox(height: 12),
 
           Expanded(
             child: SingleChildScrollView(

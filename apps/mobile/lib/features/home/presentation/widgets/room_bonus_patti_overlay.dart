@@ -62,6 +62,7 @@ class RoomBonusPattiOverlay extends StatefulWidget {
     required this.visible,
     this.stripUrl,
     this.winStripUrl,
+    this.stackOffsetY = 0,
     this.onDismissed,
   });
 
@@ -71,6 +72,8 @@ class RoomBonusPattiOverlay extends StatefulWidget {
   final String? stripUrl;
   /// Bonus-win strip. Half-width on the right, drawn over [stripUrl].
   final String? winStripUrl;
+  /// Vertical shift so multiple senders stack above/below each other.
+  final double stackOffsetY;
   final VoidCallback? onDismissed;
 
   static const asset = 'assets/room/bonuspatti.webp';
@@ -231,8 +234,7 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
     return Positioned(
       left: 0,
       right: 0,
-
-      top: (size.height - barH) / 2,
+      top: (size.height - barH) / 2 + widget.stackOffsetY,
       child: IgnorePointer(
         child: FadeTransition(
           opacity: _fade,

@@ -62,8 +62,10 @@ class SupabaseImageTransform {
 class MediaUrlUtil {
   MediaUrlUtil._();
 
-  static const publicCdnBase = 'https://cdn.skliveparty.online';
+  static const publicCdnBase = 'https://sklive.sfo3.digitaloceanspaces.com';
   static const _r2DevHost = 'pub-80dc1ca1b3fa42ebbe92e1941dfccda2.r2.dev';
+  static const _legacyCdnHost = 'cdn.skliveparty.online';
+  static const _spacesCdnHost = 'sklive.sfo3.cdn.digitaloceanspaces.com';
 
   static String? nullableMediaUrl(String? url) {
     final trimmed = url?.trim();
@@ -72,7 +74,7 @@ class MediaUrlUtil {
   }
 
   /// Dashboard sometimes stores `/app_assets/...` or an r2.dev host.
-  /// Phones must load `https://cdn.skliveparty.online/...`.
+  /// Phones load DigitalOcean Spaces (origin) for public media.
   static String publicAssetUrl(String url) {
     var trimmed = url.trim();
     if (trimmed.isEmpty) return trimmed;
@@ -89,12 +91,36 @@ class MediaUrlUtil {
     }
     try {
       final uri = Uri.parse(trimmed);
-      if (uri.host.toLowerCase() == _r2DevHost) {
+      final host = uri.host.toLowerCase();
+      if (host == _r2DevHost) {
         final path = uri.path.startsWith('/') ? uri.path : '/${uri.path}';
         trimmed = '$publicCdnBase$path';
+      } else if (host == _spacesCdnHost || host == _legacyCdnHost) {
+        return trimmed;
       }
     } catch (_) {}
+    trimmed = _rewriteSupabasePublicToSpaces(trimmed);
     return SupabaseImageTransform.rewriteStorageHost(trimmed);
+  }
+
+  static const _objectPublic = '/storage/v1/object/public/';
+
+  /// Hostinger MinIO public objects → Spaces (same keys as the sync script).
+  static String _rewriteSupabasePublicToSpaces(String url) {
+    try {
+      final uri = Uri.parse(url);
+      final idx = uri.path.indexOf(_objectPublic);
+      if (idx < 0) return url;
+      var rest = uri.path.substring(idx + _objectPublic.length);
+      if (rest.startsWith('real_name_kyc/')) return url;
+      if (rest.startsWith('shop_assets/')) {
+        rest = rest.substring('shop_assets/'.length);
+      }
+      if (rest.isEmpty) return url;
+      return '$publicCdnBase/$rest';
+    } catch (_) {
+      return url;
+    }
   }
 
   static bool isSvgaUrl(String? url) {

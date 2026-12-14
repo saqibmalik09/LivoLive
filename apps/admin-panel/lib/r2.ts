@@ -9,6 +9,7 @@
  */
 
 import sharp from "sharp";
+import { spacesEnabled, spacesPublicBaseUrl, uploadToSpaces } from "./s3-spaces";
 
 function required(name: string): string {
   const v = process.env[name]?.trim();
@@ -22,7 +23,10 @@ export const R2_WEBP_WIDTHS = [256, 600, 1200] as const;
 export const R2_WEBP_QUALITY = 90;
 
 export function r2PublicBaseUrl(): string {
-  return required("R2_PUBLIC_BASE_URL").replace(/\/$/, "");
+  if (spacesEnabled()) return spacesPublicBaseUrl();
+  const v = (process.env.R2_PUBLIC_BASE_URL || process.env.MEDIA_PUBLIC_BASE || "").trim();
+  if (!v) throw new Error("Missing MEDIA_PUBLIC_BASE or R2_PUBLIC_BASE_URL");
+  return v.replace(/\/$/, "");
 }
 
 export function r2PublicUrlForKey(key: string): string {
@@ -75,6 +79,9 @@ export async function uploadToR2(opts: {
   body: Buffer;
   contentType: string;
 }): Promise<{ key: string; publicUrl: string }> {
+  if (spacesEnabled()) {
+    return uploadToSpaces(opts);
+  }
   const accountId = required("CLOUDFLARE_ACCOUNT_ID");
   const token = required("CLOUDFLARE_API_TOKEN");
   const bucket = process.env.R2_BUCKET?.trim() || "sklive-shop-assets";

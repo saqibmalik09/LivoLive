@@ -25,8 +25,8 @@ class GiftFlightRequest {
   /// the same [comboKey] skips the hold and flies straight away.
   final bool holdAtCenter;
 
-  /// Lucky gifts: hop onto each receiver seat. Nothing is drawn in the
-  /// room centre, and no copy flies from the centre to the profile.
+  /// Lucky gifts: quick centre → seat flight (no hold / no full-screen).
+  /// Starts slightly off centre and flies straight to the receiver profile.
   final bool playOnTargets;
 
   /// Who is sending, for telling a fast combo apart from a fresh gift.
@@ -223,17 +223,28 @@ class GiftFlightManagerState extends State<GiftFlightManager>
       return;
     }
 
-    // Lucky / seat-only gifts never take the room centre or a full-screen
-    // overlay — only the receiver seat pop.
+    // Lucky: quick centre → seat flight (no hold / no full-screen).
     if (request.playOnTargets) {
       if (request.dedupeKey != null && request.dedupeKey!.isNotEmpty) {
         markPlayed(request.dedupeKey!);
       }
+      if (request.imageUrl.isNotEmpty) {
+        final provider = _providerFor(request.imageUrl);
+        precacheImage(provider, context).catchError((_) {});
+      }
+      // Two frames so seat GlobalKeys have size before we sample offsets.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _flyDirect(request, request.dedupeKey?.isNotEmpty == true
-            ? request.dedupeKey!
-            : 'chain_${_chainSeq++}', single: true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _flyDirect(
+            request,
+            request.dedupeKey?.isNotEmpty == true
+                ? request.dedupeKey!
+                : 'chain_${_chainSeq++}',
+            single: true,
+          );
+        });
       });
       return;
     }
@@ -317,10 +328,19 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     String chainId, {
     bool single = false,
   }) {
-    final spawn = request.resolveOffset(request.senderId);
+    final size = MediaQuery.sizeOf(context);
+    // Seat / spawn resolvers return global coords; Positioned needs local.
+    final overlayBox = context.findRenderObject() as RenderBox?;
+    Offset toLocal(Offset global) {
+      if (overlayBox == null || !overlayBox.hasSize) return global;
+      return overlayBox.globalToLocal(global);
+    }
+
+    final roomCenter = toLocal(Offset(size.width / 2, size.height * 0.38));
+    final spawn = toLocal(request.resolveOffset(request.senderId));
     final qty = request.quantity.clamp(1, 9999);
-    // Lucky: short soft settle onto the seat (~0.55s), not a centre fly.
-    final durationMs = request.playOnTargets ? 560 : _waveFlightMs(qty);
+    // Lucky: quick glide off-centre → seat, no hold.
+    final durationMs = request.playOnTargets ? 520 : _waveFlightMs(qty);
     // Lucky: one icon per receiver. Extra waves looked like copies.
     final waveCount = (single || request.playOnTargets)
         ? 1
@@ -330,11 +350,23 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     for (var wave = 0; wave < waveCount; wave++) {
       final batch = _RunnableBatch(chainId: chainId, items: []);
       for (final targetId in request.targetIds) {
-        final end = request.resolveOffset(targetId);
-        // Start just behind the seat (down ~28px), never the room centre.
-        final start = request.playOnTargets
-            ? Offset(end.dx, end.dy + 28)
-            : spawn;
+        var end = toLocal(request.resolveOffset(targetId));
+        // If the seat key was not laid out, nudge below centre instead of
+        // collapsing the path to a near-zero hop.
+        if ((end - roomCenter).distance < 24) {
+          end = Offset(roomCenter.dx, roomCenter.dy + size.height * 0.18);
+        }
+        final Offset start;
+        if (request.playOnTargets) {
+          // Slightly off centre toward that seat, then fly fast to profile.
+          final delta = end - roomCenter;
+          final dist = delta.distance;
+          start = dist > 1
+              ? roomCenter + delta * (48 / dist)
+              : Offset(roomCenter.dx, roomCenter.dy - 24);
+        } else {
+          start = spawn;
+        }
         batch.items.add(
           _SinglePending(
             start: start,
@@ -937,8 +969,7 @@ class _GiftFlightPaint extends StatelessWidget {
         );
         if (rawT >= 1.0) return const SizedBox.shrink();
 
-        // Lucky seat settle: short path from just behind the seat. Smooth
-        // ease — no easeOutBack bounce / vibration.
+        // Very short paths only (legacy seat-hop). Lucky uses centre→seat.
         final shortHop = (pending.start - pending.end).distance < 48;
         if (shortHop) {
           final t = Curves.easeOutCubic.transform(rawT);

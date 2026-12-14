@@ -64,16 +64,7 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           emojisAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(32),

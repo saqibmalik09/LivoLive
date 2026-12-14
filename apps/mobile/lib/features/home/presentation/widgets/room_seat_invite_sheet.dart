@@ -87,17 +87,7 @@ class _RoomSeatInviteSheetState extends ConsumerState<RoomSeatInviteSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
             const Text(
               'Invite on Seat',
               style: TextStyle(

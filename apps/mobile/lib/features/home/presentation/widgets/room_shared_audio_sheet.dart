@@ -157,17 +157,9 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
           ),
           child: Column(
             children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+              const SizedBox(height: 16),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 16, 8),
+                padding: const EdgeInsets.fromLTRB(24, 8, 16, 8),
                 child: Row(
                   children: [
                     Expanded(

@@ -25,11 +25,21 @@ class _ActiveChat {
 class RoomPrivateMessagesSheet extends ConsumerStatefulWidget {
   const RoomPrivateMessagesSheet({super.key});
 
+  /// Same teal → mint → white flow as [RoomGamesSheet].
+  static const _gradTop = Color(0xFF0FAE9A);
+  static const _gradMidTeal = Color(0xFF5FCBBA);
+  static const _gradMint = Color(0xFFC9EEE4);
+  static const _gradPale = Color(0xFFEEF9F5);
+  static const _gradBottom = Color(0xFFFFFFFF);
+  static const _ink = Color(0xFF0F3D38);
+
   static Future<void> show(BuildContext context) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      enableDrag: true,
+      showDragHandle: false,
       builder: (context) => const RoomPrivateMessagesSheet(),
     );
   }
@@ -95,10 +105,20 @@ class _RoomPrivateMessagesSheetState
       maxChildSize: 0.92,
       builder: (context, scrollController) {
         return Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF1A1A2E).withValues(alpha: 0.98),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(color: Colors.white10),
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                RoomPrivateMessagesSheet._gradTop,
+                RoomPrivateMessagesSheet._gradMidTeal,
+                RoomPrivateMessagesSheet._gradMint,
+                RoomPrivateMessagesSheet._gradPale,
+                RoomPrivateMessagesSheet._gradBottom,
+              ],
+              stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: inChat
@@ -121,107 +141,132 @@ class _RoomPrivateMessagesSheetState
     final roomsAsync = ref.watch(chatRoomsWithDetailsProvider);
     final mutualFriendsAsync = ref.watch(mutualFriendsProvider);
 
-    return Column(
-      children: [
-        const SizedBox(height: 12),
-        Container(
-          width: 40,
-          height: 4,
-          decoration: BoxDecoration(
-            color: Colors.white24,
-            borderRadius: BorderRadius.circular(2),
+    return CustomScrollView(
+      controller: scrollController,
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 16, 8),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Messages',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(
+                    Icons.close,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 16, 8),
-          child: Row(
-            children: [
-              const Expanded(
+        ...roomsAsync.when(
+          data: (rooms) {
+            final mutualIds = mutualFriendsAsync.value ?? [];
+            final friendRooms = rooms.where((room) {
+              final otherUser = room['other_user'] as Map<String, dynamic>?;
+              if (otherUser == null) return false;
+              return mutualIds.contains(otherUser['id']?.toString());
+            }).toList();
+
+            if (friendRooms.isEmpty) {
+              return [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Iconsax.message,
+                            size: 56,
+                            color: RoomPrivateMessagesSheet._ink.withValues(
+                              alpha: 0.28,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'No friend messages yet',
+                            style: TextStyle(
+                              color: RoomPrivateMessagesSheet._ink,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Messages from mutual friends will appear here.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: RoomPrivateMessagesSheet._ink.withValues(
+                                alpha: 0.55,
+                              ),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ];
+            }
+
+            return [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final room = friendRooms[index];
+                    return _FriendMessageTile(
+                      room: room,
+                      onTap: () => _openConversation(room),
+                    );
+                  }, childCount: friendRooms.length),
+                ),
+              ),
+            ];
+          },
+          loading: () => [
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: CircularProgressIndicator(
+                  color: RoomPrivateMessagesSheet._ink,
+                ),
+              ),
+            ),
+          ],
+          error: (err, _) => [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
                 child: Text(
-                  'Messages',
+                  'Could not load messages',
                   style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                    color: RoomPrivateMessagesSheet._ink.withValues(
+                      alpha: 0.65,
+                    ),
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close, color: Colors.white54),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: roomsAsync.when(
-            data: (rooms) {
-              final mutualIds = mutualFriendsAsync.value ?? [];
-              final friendRooms = rooms.where((room) {
-                final otherUser = room['other_user'] as Map<String, dynamic>?;
-                if (otherUser == null) return false;
-                return mutualIds.contains(otherUser['id']?.toString());
-              }).toList();
-
-              if (friendRooms.isEmpty) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Iconsax.message,
-                          size: 56,
-                          color: Colors.white.withValues(alpha: 0.25),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No friend messages yet',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.7),
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Messages from mutual friends will appear here.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-
-              return ListView.builder(
-                controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: friendRooms.length,
-                itemBuilder: (context, index) {
-                  final room = friendRooms[index];
-                  return _FriendMessageTile(
-                    room: room,
-                    onTap: () => _openConversation(room),
-                  );
-                },
-              );
-            },
-            loading: () => const Center(
-              child: CircularProgressIndicator(color: Colors.yellowAccent),
             ),
-            error: (err, _) => Center(
-              child: Text(
-                'Could not load messages',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
-              ),
-            ),
-          ),
+          ],
         ),
       ],
     );
@@ -243,18 +288,26 @@ class _FriendMessageTile extends StatelessWidget {
         ? DateTime.parse(room['last_message_at'] as String)
         : null;
 
+    const ink = RoomPrivateMessagesSheet._ink;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: unreadCount > 0
-            ? Colors.white.withValues(alpha: 0.12)
-            : Colors.white.withValues(alpha: 0.06),
+            ? Colors.white.withValues(alpha: 0.82)
+            : Colors.white.withValues(alpha: 0.62),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: unreadCount > 0
-              ? AppColors.gold.withValues(alpha: 0.35)
-              : Colors.white10,
+              ? const Color(0xFF0FAE9A).withValues(alpha: 0.45)
+              : const Color(0xFF0FAE9A).withValues(alpha: 0.18),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: ink.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -306,7 +359,7 @@ class _FriendMessageTile extends StatelessWidget {
                             child: Text(
                               otherUser?['username'] as String? ?? 'User',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: ink,
                                 fontWeight: unreadCount > 0
                                     ? FontWeight.bold
                                     : FontWeight.w600,
@@ -320,7 +373,7 @@ class _FriendMessageTile extends StatelessWidget {
                             Text(
                               _formatTime(lastMsgTime),
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.45),
+                                color: ink.withValues(alpha: 0.45),
                                 fontSize: 11,
                               ),
                             ),
@@ -332,8 +385,8 @@ class _FriendMessageTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withValues(
-                            alpha: unreadCount > 0 ? 0.85 : 0.5,
+                          color: ink.withValues(
+                            alpha: unreadCount > 0 ? 0.78 : 0.5,
                           ),
                           fontSize: 13,
                           fontWeight: unreadCount > 0

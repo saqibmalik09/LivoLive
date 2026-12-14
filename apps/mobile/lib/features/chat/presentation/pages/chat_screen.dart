@@ -561,14 +561,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       conversationDetailProvider(widget.conversationId),
     );
 
+    // Embedded room sheet uses the teal→white gradient behind a transparent
+    // scaffold so chat matches Games / Messages sheet chrome.
     return Scaffold(
       backgroundColor: widget.embeddedInSheet
-          ? const Color(0xFF1A1A2E)
+          ? Colors.transparent
           : const Color(0xFFF8F9FE),
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
         backgroundColor: widget.embeddedInSheet
-            ? const Color(0xFF1A1A2E)
+            ? Colors.transparent
             : Colors.white,
         elevation: 0,
         centerTitle: false,
@@ -576,11 +578,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         leading: Padding(
           padding: const EdgeInsets.only(left: 8.0),
           child: IconButton(
-            icon: Icon(
+            icon: const Icon(
               Icons.arrow_back_ios_new,
-              color: widget.embeddedInSheet
-                  ? Colors.white
-                  : AppColors.textPrimary,
+              color: AppColors.textPrimary,
               size: 20,
             ),
             onPressed: widget.onBack ?? () => context.pop(),
@@ -598,9 +598,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: widget.embeddedInSheet
-                        ? Colors.white24
-                        : AppColors.primary.withOpacity(0.2),
+                    color: AppColors.primary.withOpacity(0.2),
                     width: 2,
                   ),
                 ),
@@ -626,17 +624,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 children: [
                   Text(
                     widget.targetUsername,
-                    style: TextStyle(
-                      color: widget.embeddedInSheet
-                          ? Colors.white
-                          : AppColors.textPrimary,
+                    style: const TextStyle(
+                      color: AppColors.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   _ChatUserStatusLine(
                     userId: widget.targetUserId,
-                    embeddedInSheet: widget.embeddedInSheet,
+                    embeddedInSheet: false,
                   ),
                 ],
               ),
@@ -647,14 +643,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           FollowRelationshipButton(
             targetUserId: widget.targetUserId,
             compact: true,
-            onDarkBackground: widget.embeddedInSheet,
+            onDarkBackground: false,
           ),
           IconButton(
-            icon: Icon(
+            icon: const Icon(
               Icons.more_vert_rounded,
-              color: widget.embeddedInSheet
-                  ? Colors.white
-                  : AppColors.textPrimary,
+              color: AppColors.textPrimary,
               size: 24,
             ),
             onPressed: () {
@@ -1152,11 +1146,12 @@ class _ChatInputBar extends StatelessWidget {
         ? 10.0
         : (viewInsets > 0 ? 8.0 : safeBottom + 8);
 
-    final isDark = embeddedInSheet;
-    final barBg = isDark ? const Color(0xFF252540) : Colors.white;
-    final fieldBg = isDark ? const Color(0xFF1A1A2E) : barBg;
-    final replyBg = isDark ? const Color(0xFF1F1F35) : const Color(0xFFF5F6F8);
-    final replyBorder = isDark ? Colors.white12 : const Color(0xFFE8E8E8);
+    // Room messages sheet is light (teal→white); keep the light composer.
+    const barBg = Colors.white;
+    const fieldBg = Colors.white;
+    const replyBg = Color(0xFFF5F6F8);
+    const replyBorder = Color(0xFFE8E8E8);
+    const isDark = false;
 
     return RepaintBoundary(
       child: Material(

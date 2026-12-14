@@ -343,16 +343,8 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 12),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 14, 12, 6),
+            padding: const EdgeInsets.fromLTRB(24, 6, 12, 6),
             child: Row(
               children: [
                 Expanded(

@@ -17,14 +17,17 @@ const LEGACY_STORAGE_HOSTS: Record<string, string> = {
 const OBJECT_PATH = "/storage/v1/object/public/";
 const RENDER_PATH = "/storage/v1/render/image/public/";
 const LEGACY_R2_DEV_HOST = "pub-80dc1ca1b3fa42ebbe92e1941dfccda2.r2.dev";
+const SPACES_ORIGIN_HOST = "sklive.sfo3.digitaloceanspaces.com";
+const SPACES_CDN_HOST = "sklive.sfo3.cdn.digitaloceanspaces.com";
 
 function cdnBase(): string {
   const raw =
     (typeof process !== "undefined" &&
       process.env.NEXT_PUBLIC_CDN_BASE_URL?.trim()) ||
     (typeof process !== "undefined" &&
-      process.env.R2_PUBLIC_BASE_URL?.trim()) ||
-    "https://cdn.skliveparty.online";
+      process.env.R2_PUBLIC_BASE_URL?.trim() ||
+      process.env.MEDIA_PUBLIC_BASE?.trim()) ||
+    "https://sklive.sfo3.digitaloceanspaces.com";
   return raw.replace(/\/$/, "");
 }
 
@@ -107,7 +110,9 @@ function isOurCdnHost(host: string): boolean {
   try {
     return (
       host.toLowerCase() === new URL(cdnBase()).hostname.toLowerCase() ||
-      host.toLowerCase() === LEGACY_R2_DEV_HOST
+      host.toLowerCase() === LEGACY_R2_DEV_HOST ||
+      host.toLowerCase() === SPACES_ORIGIN_HOST ||
+      host.toLowerCase() === SPACES_CDN_HOST
     );
   } catch {
     return false;

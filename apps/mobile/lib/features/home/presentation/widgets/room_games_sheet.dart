@@ -35,7 +35,7 @@ class RoomGamesSheet extends StatelessWidget {
         _crossAxisCount;
     final rowH = cellW / _childAspectRatio;
     final rowsH = _visibleRows * rowH + (_visibleRows - 1) * _mainAxisSpacing;
-    const headerH = 108.0;
+    const headerH = 88.0;
     return ((headerH + rowsH + 16 + bottom) / size.height).clamp(0.35, 0.9);
   }
 
@@ -44,7 +44,14 @@ class RoomGamesSheet extends StatelessWidget {
   static const _crossAxisSpacing = 12.0;
   static const _childAspectRatio = 0.78;
   static const _visibleRows = 4;
-  static const _sheetBg = Color(0xFF1A1A2E);
+
+  /// Teal → mint → white (matches the games-sheet reference gradient).
+  static const _gradTop = Color(0xFF0FAE9A);
+  static const _gradMidTeal = Color(0xFF5FCBBA);
+  static const _gradMint = Color(0xFFC9EEE4);
+  static const _gradPale = Color(0xFFEEF9F5);
+  static const _gradBottom = Color(0xFFFFFFFF);
+  static const _ink = Color(0xFF0F3D38);
 
   List<_GameSection> _sections() {
     final byKey = <String, _GameSection>{};
@@ -102,116 +109,126 @@ class RoomGamesSheet extends StatelessWidget {
       borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
       child: SizedBox.expand(
         child: Container(
-          decoration: BoxDecoration(
-            color: _sheetBg.withValues(alpha: 0.95),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            border: Border.all(color: Colors.white10),
+          decoration: const BoxDecoration(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                _gradTop,
+                _gradMidTeal,
+                _gradMint,
+                _gradPale,
+                _gradBottom,
+              ],
+              stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+            ),
           ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 10, 20, 8 + bottom),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(2),
-                      color: Colors.white24,
+          // One scroll view owns header + grid so a drag anywhere on the
+          // sheet (not a top lid) can resize / dismiss via the sheet controller.
+          child: CustomScrollView(
+            controller: scrollController,
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Games',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Pick a game to play',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                  ),
+                ),
+              ),
+              if (games.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: _ink,
+                      strokeWidth: 2.4,
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Games',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Pick a game to play',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Expanded(
-                  child: games.isEmpty
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: Colors.yellowAccent,
-                            strokeWidth: 2.4,
-                          ),
-                        )
-                      : ListView.builder(
-                          controller: scrollController,
-                          padding: EdgeInsets.zero,
-                          itemCount: sections.length,
-                          itemBuilder: (context, sIndex) {
-                            final section = sections[sIndex];
-                            return Padding(
-                              padding: EdgeInsets.only(
-                                bottom: sIndex == sections.length - 1 ? 4 : 18,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    section.title,
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.85,
-                                      ),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  GridView.builder(
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    itemCount: section.games.length,
-                                    gridDelegate:
-                                        const SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: _crossAxisCount,
-                                          mainAxisSpacing: _mainAxisSpacing,
-                                          crossAxisSpacing: _crossAxisSpacing,
-                                          childAspectRatio: _childAspectRatio,
-                                        ),
-                                    itemBuilder: (context, index) {
-                                      final game = section.games[index];
-                                      final name =
-                                          (game['display_name'] ??
-                                                  game['name'] ??
-                                                  'Game')
-                                              .toString();
-                                      final icon =
-                                          (game['icon_url'] ??
-                                                  'assets/games/game_logo.webp')
-                                              .toString();
-                                      return _GameTile(
-                                        name: name,
-                                        iconUrlOrAsset: icon,
-                                        onTap: () => onGameTap(game),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, 8 + bottom),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate((context, sIndex) {
+                      final section = sections[sIndex];
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          bottom: sIndex == sections.length - 1 ? 4 : 18,
                         ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              section.title,
+                              style: const TextStyle(
+                                color: _ink,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: section.games.length,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: _crossAxisCount,
+                                    mainAxisSpacing: _mainAxisSpacing,
+                                    crossAxisSpacing: _crossAxisSpacing,
+                                    childAspectRatio: _childAspectRatio,
+                                  ),
+                              itemBuilder: (context, index) {
+                                final game = section.games[index];
+                                final name =
+                                    (game['display_name'] ??
+                                            game['name'] ??
+                                            'Game')
+                                        .toString();
+                                final icon =
+                                    (game['icon_url'] ??
+                                            'assets/games/game_logo.webp')
+                                        .toString();
+                                return _GameTile(
+                                  name: name,
+                                  iconUrlOrAsset: icon,
+                                  onTap: () => onGameTap(game),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }, childCount: sections.length),
+                  ),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
@@ -266,10 +283,17 @@ class _GameTile extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: Colors.white.withValues(alpha: 0.72),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.14),
+                      color: const Color(0xFF0FAE9A).withValues(alpha: 0.22),
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0F3D38).withValues(alpha: 0.08),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: _buildIcon(),
@@ -281,8 +305,8 @@ class _GameTile extends StatelessWidget {
                 width: double.infinity,
                 child: _SlowMarqueeText(
                   text: name,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
+                  style: const TextStyle(
+                    color: Color(0xFF0F3D38),
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     height: 1.2,
@@ -320,7 +344,7 @@ class _GameTile extends StatelessWidget {
         ),
         errorWidget: (context, url, error) => const Icon(
           Icons.sports_esports_rounded,
-          color: Colors.white70,
+          color: Color(0xFF4A7A72),
           size: 32,
         ),
       );
@@ -332,7 +356,7 @@ class _GameTile extends StatelessWidget {
       height: double.infinity,
       errorBuilder: (context, error, stackTrace) => const Icon(
         Icons.sports_esports_rounded,
-        color: Colors.white70,
+        color: Color(0xFF4A7A72),
         size: 32,
       ),
     );

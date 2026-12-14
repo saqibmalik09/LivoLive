@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sk_live/core/widgets/dynamic_chat_bubble.dart';
 import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
@@ -161,6 +160,14 @@ class _PendingRepeatGift {
   int taps = 1;
 
   int get quantity => session.quantity * taps;
+}
+
+class _ActiveBonusPatti {
+  _ActiveBonusPatti({required this.data});
+
+  RoomBonusPattiData data;
+  bool visible = true;
+  Timer? hideTimer;
 }
 
 /// A lucky gift's chat line, parked until its roll stops.
@@ -540,9 +547,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   final List<Map<String, dynamic>> _activeLuckyFanbis = [];
   final List<Map<String, dynamic>> _activeLuckyMultipliers = [];
   final List<Map<String, dynamic>> _activeLuckyCountReached = [];
-  RoomBonusPattiData? _bonusPatti;
-  bool _bonusPattiVisible = false;
-  Timer? _bonusPattiHideTimer;
+  /// One strip per lucky sender so 3–5 players stack above/below, each with
+  /// their own combo counter (not replacing each other).
+  static const int _maxBonusPattis = 5;
+  final List<_ActiveBonusPatti> _bonusPattis = [];
 
   /// Running gift count per sender while their combo is live, so a lucky
   /// strip opens on the combo so far instead of x1 for the winning gift.
@@ -741,6 +749,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
     LuckyRoomSvgaFlagsStore.invalidate();
     unawaited(LuckyRoomSvgaFlagsStore.load(force: true));
+    unawaited(LuckyComboStripStore.load());
 
     final roomId = widget.room['id'].toString();
     RoomSwitchCoordinator.markEnteringRoom(roomId);
@@ -5483,15 +5492,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
+            const SizedBox(height: 12),
             ListTile(
               leading: const Icon(Iconsax.gallery, color: Colors.white),
               title: const Text(
@@ -5987,7 +5988,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _reconcilePollTimer?.cancel();
     _repeatGiftHideTimer?.cancel();
     _repeatComboTick.dispose();
-    _bonusPattiHideTimer?.cancel();
+    for (final p in _bonusPattis) {
+      p.hideTimer?.cancel();
+    }
     _cancelPendingLuckyGiftComments();
     _voiceHealDebounce?.cancel();
 
@@ -6534,13 +6537,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       if (_activeLuckyFanbis.isNotEmpty ||
           _activeLuckyMultipliers.isNotEmpty ||
           _activeLuckyCountReached.isNotEmpty ||
-          _bonusPatti != null) {
+          _bonusPattis.isNotEmpty) {
+        for (final p in _bonusPattis) {
+          p.hideTimer?.cancel();
+        }
         setState(() {
           _activeLuckyFanbis.clear();
           _activeLuckyMultipliers.clear();
           _activeLuckyCountReached.clear();
-          _bonusPatti = null;
-          _bonusPattiVisible = false;
+          _bonusPattis.clear();
         });
       }
       debugPrint('[ROOM] paused effects under game overlay');
@@ -6996,43 +7001,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
                 if (_isEntranceAnimating) _buildEntranceOverlay(),
 
-                if (_bonusPatti != null)
-                  RoomBonusPattiOverlay(
-                    key: ValueKey('bonus_patti_${_bonusPatti!.senderId}'),
-                    data: _bonusPatti!,
-                    visible: _bonusPattiVisible,
-                    stripUrl: () {
-                      ref.watch(luckyComboStripProvider);
-                      final strips = LuckyComboStripStore.peek();
-                      final tap = strips.tapForVariant(
-                        isLuckyPro: _bonusPatti!.isLuckyPro,
-                      );
-                      // Keep tap strip under a win; only fall back to win art
-                      // when no tap strip is configured.
-                      if (tap.isNotEmpty) return tap;
-                      if (_bonusPatti!.bonusCoins > 0) {
-                        return strips.winForVariant(
-                          isLuckyPro: _bonusPatti!.isLuckyPro,
-                        );
-                      }
-                      return tap;
-                    }(),
-                    winStripUrl: () {
-                      if (_bonusPatti!.bonusCoins <= 0) return null;
-                      ref.watch(luckyComboStripProvider);
-                      final strips = LuckyComboStripStore.peek();
-                      final tap = strips.tapForVariant(
-                        isLuckyPro: _bonusPatti!.isLuckyPro,
-                      );
-                      final win = strips.winForVariant(
-                        isLuckyPro: _bonusPatti!.isLuckyPro,
-                      );
-                      // Half-width win overlay only when tap strip is also up.
-                      if (tap.isEmpty || win.isEmpty) return null;
-                      return win;
-                    }(),
-                    onDismissed: _onBonusPattiDismissed,
-                  ),
+                ..._buildBonusPattiOverlays(context),
                 ..._activeLuckyFanbis.map((item) {
                   final id = item['id']?.toString() ?? '';
                   final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
@@ -8981,62 +8950,68 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                             alignment: Alignment.center,
                             clipBehavior: Clip.none,
                             children: [
-                              Container(
-                                width: emptyCircle,
-                                height: emptyCircle,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withValues(alpha: 0.32),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.22),
-                                    width: 1.0,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.12,
+                              if (seat['is_locked'] == true)
+                                Container(
+                                  width: emptyCircle,
+                                  height: emptyCircle,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withValues(alpha: 0.32),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.22,
                                       ),
-                                      blurRadius: 5,
-                                      offset: const Offset(0, 2),
+                                      width: 1.0,
                                     ),
-                                  ],
-                                ),
-                                child: Center(
-                                  child: seat['is_locked'] == true
-                                      ? Icon(
-                                          Icons.lock_rounded,
-                                          color: Colors.amber.shade700,
-                                          size: lockIcon,
-                                        )
-                                      : isOwnerSeat
-                                      ? Transform.scale(
-                                          scale: 1.22,
-                                          child: Image.asset(
-                                            'assets/room/owner_chair_crown.webp',
-                                            width: emptyCircle,
-                                            height: emptyCircle,
-                                            fit: BoxFit.contain,
-                                            filterQuality: FilterQuality.high,
-                                            errorBuilder: (_, __, ___) => Icon(
-                                              Icons.event_seat_rounded,
-                                              color: Colors.white,
-                                              size: chairFallback,
-                                            ),
-                                          ),
-                                        )
-                                      : SvgPicture.asset(
-                                          'assets/room/seat_empty_chair.svg',
-                                          width: chairFallback * 1.12,
-                                          height: chairFallback * 1.05,
-                                          fit: BoxFit.contain,
-                                          placeholderBuilder: (_) => Icon(
-                                            Icons.event_seat_rounded,
-                                            color: const Color(0xFFB0B4BE),
-                                            size: chairFallback,
-                                          ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.12,
                                         ),
+                                        blurRadius: 5,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Icon(
+                                    Icons.lock_rounded,
+                                    color: Colors.amber.shade700,
+                                    size: lockIcon,
+                                  ),
+                                )
+                              else if (isOwnerSeat)
+                                Transform.scale(
+                                  scale: 1.22,
+                                  child: Image.asset(
+                                    'assets/room/owner_chair_crown.webp',
+                                    width: emptyCircle,
+                                    height: emptyCircle,
+                                    fit: BoxFit.contain,
+                                    filterQuality: FilterQuality.high,
+                                    errorBuilder: (_, __, ___) => Icon(
+                                      Icons.event_seat_rounded,
+                                      color: Colors.white,
+                                      size: chairFallback,
+                                    ),
+                                  ),
+                                )
+                              else
+                                // Asset already draws the dark circular seat.
+                                ClipOval(
+                                  child: Image.asset(
+                                    'assets/room/seat_empty_chair.webp',
+                                    width: emptyCircle,
+                                    height: emptyCircle,
+                                    fit: BoxFit.cover,
+                                    filterQuality: FilterQuality.high,
+                                    gaplessPlayback: true,
+                                    errorBuilder: (_, __, ___) => Icon(
+                                      Icons.event_seat_rounded,
+                                      color: const Color(0xFFB0B4BE),
+                                      size: chairFallback,
+                                    ),
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
@@ -9313,16 +9288,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: emptySeatSheet ? Colors.black26 : Colors.white24,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
 
             if (!isOccupied) ...[
               _buildSeatOption(
@@ -10498,6 +10464,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   void _showGiftSheet() {
     _pruneGiftTargetIfNeeded();
+    // Warm lucky tap/win strips before the first send so the combo bar
+    // does not wait on system_settings mid-tap.
+    unawaited(LuckyComboStripStore.load());
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -10561,7 +10530,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       if (!mounted) return;
       _repeatComboCount = 0;
       setState(() => _repeatGiftSession = null);
-      _armBonusPattiHide();
+      final me = ref.read(userProfileProvider).value?['id']?.toString();
+      if (me != null) _armBonusPattiHide(me);
     });
   }
 
@@ -10575,7 +10545,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     } else {
       _repeatGiftSession = null;
     }
-    _armBonusPattiHide();
+    final me = ref.read(userProfileProvider).value?['id']?.toString();
+    if (me != null) _armBonusPattiHide(me);
   }
 
   int _giftCoinsAvailable(Map<String, dynamic> myUser) {
@@ -10964,20 +10935,22 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     final luckySeatOnly = isLuckyGift || isLuckyProGift;
 
-    // Lucky: short glide onto the seat from just behind it — never the room
-    // centre, never a full-screen SVGA, never the bouncy mic-emoji pop.
+    // Lucky: quick off-centre → seat flight — no hold, no full-screen SVGA.
     if (luckySeatOnly) {
       if (giftIcon.isEmpty) return;
+      // Prefer seated receivers, but never drop the flight if seat sync is
+      // lagging — fall back to every target so the icon still flies.
       final seatedTargets = <String>[];
       for (final id in targetIds) {
         if (_seatIndexForUser(id) != null) seatedTargets.add(id);
       }
-      if (seatedTargets.isEmpty) return;
+      final flyTargets =
+          seatedTargets.isNotEmpty ? seatedTargets : targetIds;
       _giftFlightController.enqueue(
         GiftFlightRequest(
           dedupeKey: dedupeKey,
           senderId: '__gift_spawn__',
-          targetIds: seatedTargets,
+          targetIds: flyTargets,
           imageUrl: giftIcon,
           quantity: quantity,
           isFullScreen: false,
@@ -11481,12 +11454,62 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     });
   }
 
-  void _onBonusPattiDismissed() {
-    if (!mounted) return;
-    setState(() {
-      _bonusPatti = null;
-      _bonusPattiVisible = false;
-    });
+  List<Widget> _buildBonusPattiOverlays(BuildContext context) {
+    ref.watch(luckyComboStripProvider);
+    final strips = LuckyComboStripStore.peek();
+    final n = _bonusPattis.length;
+    if (n == 0) return const <Widget>[];
+    final size = MediaQuery.sizeOf(context);
+    final barW = (size.width * 0.94).clamp(300.0, 420.0);
+    const nativeAspect = 720 / 220;
+    final barH = barW / nativeAspect;
+    const gap = 6.0;
+    return [
+      for (var i = 0; i < n; i++)
+        _buildOneBonusPattiOverlay(
+          entry: _bonusPattis[i],
+          strips: strips,
+          stackOffsetY: (i - (n - 1) / 2) * (barH + gap),
+        ),
+    ];
+  }
+
+  Widget _buildOneBonusPattiOverlay({
+    required _ActiveBonusPatti entry,
+    required LuckyComboStripUrls strips,
+    required double stackOffsetY,
+  }) {
+    final data = entry.data;
+    final tap = strips.tapForVariant(isLuckyPro: data.isLuckyPro);
+    final win = strips.winForVariant(isLuckyPro: data.isLuckyPro);
+    final stripUrl =
+        tap.isNotEmpty ? tap : (data.bonusCoins > 0 ? win : tap);
+    final winUrl =
+        data.bonusCoins > 0 && tap.isNotEmpty && win.isNotEmpty ? win : null;
+    return RoomBonusPattiOverlay(
+      key: ValueKey('bonus_patti_${data.senderId}'),
+      data: data,
+      visible: entry.visible,
+      stripUrl: stripUrl,
+      winStripUrl: winUrl,
+      stackOffsetY: stackOffsetY,
+      onDismissed: () => _onBonusPattiDismissed(data.senderId),
+    );
+  }
+
+  int _indexOfBonusPatti(String senderId) {
+    for (var i = 0; i < _bonusPattis.length; i++) {
+      if (_bonusPattis[i].data.senderId == senderId) return i;
+    }
+    return -1;
+  }
+
+  void _onBonusPattiDismissed(String senderId) {
+    if (!mounted || senderId.isEmpty) return;
+    final i = _indexOfBonusPatti(senderId);
+    if (i < 0) return;
+    _bonusPattis[i].hideTimer?.cancel();
+    setState(() => _bonusPattis.removeAt(i));
   }
 
   String _bonusPattiSubtitle(Map<String, dynamic> meta) {
@@ -11514,17 +11537,21 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return '$count people';
   }
 
-  void _armBonusPattiHide() {
-    _bonusPattiHideTimer?.cancel();
+  void _armBonusPattiHide(String senderId) {
+    if (senderId.isEmpty) return;
+    final i = _indexOfBonusPatti(senderId);
+    if (i < 0) return;
+    final entry = _bonusPattis[i];
+    entry.hideTimer?.cancel();
     final me = ref.read(userProfileProvider).value?['id']?.toString();
-    if (me != null &&
-        _bonusPatti?.senderId == me &&
-        _repeatGiftSession != null) {
+    if (me != null && senderId == me && _repeatGiftSession != null) {
       return;
     }
-    _bonusPattiHideTimer = Timer(_repeatGiftVisibleFor, () {
+    entry.hideTimer = Timer(_repeatGiftVisibleFor, () {
       if (!mounted) return;
-      setState(() => _bonusPattiVisible = false);
+      final j = _indexOfBonusPatti(senderId);
+      if (j < 0) return;
+      setState(() => _bonusPattis[j].visible = false);
     });
   }
 
@@ -11611,11 +11638,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     if (!mounted) return;
     setState(() {
-      final existing = _bonusPatti;
-      if (existing != null &&
-          existing.senderId == senderId &&
-          _bonusPattiVisible) {
-        _bonusPatti = existing.copyWith(
+      final i = _indexOfBonusPatti(senderId);
+      if (i >= 0 && _bonusPattis[i].visible) {
+        final existing = _bonusPattis[i].data;
+        _bonusPattis[i].data = existing.copyWith(
           username: username,
           avatarUrl: avatarUrl,
           giftIcon: (giftIcon != null && giftIcon.isNotEmpty)
@@ -11626,24 +11652,36 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           isLuckyPro: luckyProWon || existing.isLuckyPro,
           bonusMultiplier: multiplier,
         );
+        _bonusPattis[i].visible = true;
       } else {
-        _bonusPatti = RoomBonusPattiData(
-          senderId: senderId,
-          username: username,
-          avatarUrl: avatarUrl,
-          giftIcon: giftIcon,
-          subtitle: _bonusPattiSubtitle(meta),
-          comboCount: _liveGiftCombo(senderId) > giftQty
-              ? _liveGiftCombo(senderId)
-              : giftQty,
-          bonusCoins: rewardCoins,
-          isLuckyPro: luckyProWon,
-          bonusMultiplier: multiplier,
+        if (i >= 0) {
+          _bonusPattis[i].hideTimer?.cancel();
+          _bonusPattis.removeAt(i);
+        }
+        while (_bonusPattis.length >= _maxBonusPattis) {
+          _bonusPattis.first.hideTimer?.cancel();
+          _bonusPattis.removeAt(0);
+        }
+        _bonusPattis.add(
+          _ActiveBonusPatti(
+            data: RoomBonusPattiData(
+              senderId: senderId,
+              username: username,
+              avatarUrl: avatarUrl,
+              giftIcon: giftIcon,
+              subtitle: _bonusPattiSubtitle(meta),
+              comboCount: _liveGiftCombo(senderId) > giftQty
+                  ? _liveGiftCombo(senderId)
+                  : giftQty,
+              bonusCoins: rewardCoins,
+              isLuckyPro: luckyProWon,
+              bonusMultiplier: multiplier,
+            ),
+          ),
         );
       }
-      _bonusPattiVisible = true;
     });
-    _armBonusPattiHide();
+    _armBonusPattiHide(senderId);
   }
 
   void _noteGiftCombo(String senderId, int qty) {
@@ -11754,15 +11792,17 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     String? giftIcon,
   }) {
     if (senderId.isEmpty) return;
-    final existing = _bonusPatti;
-    if (existing != null &&
-        existing.senderId == senderId &&
-        _bonusPattiVisible) {
+    final i = _indexOfBonusPatti(senderId);
+    if (i >= 0 && _bonusPattis[i].visible) {
       _bumpBonusPattiCombo(senderId: senderId, qty: qty);
       return;
     }
-    // Tap strip is opt-in. Peek can be empty on the first tap (settings
-    // still loading, or a relative /app_assets URL that needed rewriting).
+    // Show immediately (local asset fallback if CDN URL not warm yet).
+    _showLuckyTapBonusPatti(
+      senderId: senderId,
+      isLuckyPro: isLuckyPro,
+      giftIcon: giftIcon,
+    );
     final tapUrl = LuckyComboStripStore.peek().tapForVariant(
       isLuckyPro: isLuckyPro,
     );
@@ -11775,13 +11815,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           giftIcon: giftIcon,
         ),
       );
-      return;
     }
-    _showLuckyTapBonusPatti(
-      senderId: senderId,
-      isLuckyPro: isLuckyPro,
-      giftIcon: giftIcon,
-    );
   }
 
   Future<void> _ensureBonusPattiTapAfterLoad({
@@ -11790,21 +11824,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     required bool isLuckyPro,
     String? giftIcon,
   }) async {
-    final urls = await LuckyComboStripStore.load(force: true);
+    // Never force-refresh on tap — that re-hits Supabase and delays the strip.
+    final urls = await LuckyComboStripStore.load();
     if (!mounted) return;
     if (urls.tapForVariant(isLuckyPro: isLuckyPro).isEmpty) return;
-    final existing = _bonusPatti;
-    if (existing != null &&
-        existing.senderId == senderId &&
-        _bonusPattiVisible) {
-      _bumpBonusPattiCombo(senderId: senderId, qty: qty);
-      return;
-    }
-    _showLuckyTapBonusPatti(
-      senderId: senderId,
-      isLuckyPro: isLuckyPro,
-      giftIcon: giftIcon,
-    );
+    // Rebuild so overlays pick up the warm URL from peek().
+    setState(() {});
   }
 
   void _showLuckyTapBonusPatti({
@@ -11839,33 +11864,45 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
     if (!mounted) return;
     setState(() {
-      _bonusPatti = RoomBonusPattiData(
-        senderId: senderId,
-        username: username,
-        avatarUrl: avatarUrl,
-        giftIcon: giftIcon,
-        subtitle: '',
-        comboCount: _liveGiftCombo(senderId).clamp(1, 9999),
-        bonusCoins: 0,
-        isLuckyPro: isLuckyPro,
-        bonusMultiplier: 1,
+      final existing = _indexOfBonusPatti(senderId);
+      if (existing >= 0) {
+        _bonusPattis[existing].hideTimer?.cancel();
+        _bonusPattis.removeAt(existing);
+      }
+      while (_bonusPattis.length >= _maxBonusPattis) {
+        _bonusPattis.first.hideTimer?.cancel();
+        _bonusPattis.removeAt(0);
+      }
+      _bonusPattis.add(
+        _ActiveBonusPatti(
+          data: RoomBonusPattiData(
+            senderId: senderId,
+            username: username,
+            avatarUrl: avatarUrl,
+            giftIcon: giftIcon,
+            subtitle: '',
+            comboCount: _liveGiftCombo(senderId).clamp(1, 9999),
+            bonusCoins: 0,
+            isLuckyPro: isLuckyPro,
+            bonusMultiplier: 1,
+          ),
+        ),
       );
-      _bonusPattiVisible = true;
     });
-    _armBonusPattiHide();
+    _armBonusPattiHide(senderId);
   }
 
   void _bumpBonusPattiCombo({required String senderId, required int qty}) {
-    final current = _bonusPatti;
-    if (current == null || !_bonusPattiVisible) return;
-    if (current.senderId != senderId) return;
+    final i = _indexOfBonusPatti(senderId);
+    if (i < 0 || !_bonusPattis[i].visible) return;
     if (!mounted) return;
+    final current = _bonusPattis[i].data;
     setState(() {
-      _bonusPatti = current.copyWith(
+      _bonusPattis[i].data = current.copyWith(
         comboCount: current.comboCount + qty.clamp(1, 9999),
       );
     });
-    _armBonusPattiHide();
+    _armBonusPattiHide(senderId);
   }
 
   void _maybeEnqueueLuckyWinFloats(Map<String, dynamic> luckyMsg) {
@@ -12327,7 +12364,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           if (msg['type'] == 'system') {
             final content = (msg['content'] ?? '').toString();
             final isEntryNotice = _isRoomEntryNotice(msg);
-            final isWelcome = isEntryNotice && !content.contains('Warning!');
             final isSkLiveWelcome = content.contains('Welcome to Livo');
             // An entry notice names whoever just walked in, so tapping it
             // should open that person — previously the name was inert and
@@ -12352,14 +12388,22 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 child: Text(
                   content,
                   style: TextStyle(
-                    color: isSkLiveWelcome
-                        ? const Color(0xFFFFD700)
-                        : isEntryNotice
-                        ? Colors.white
+                    color: (isSkLiveWelcome || isEntryNotice)
+                        ? const Color(0xFF22C55E)
                         : Colors.orangeAccent,
-                    fontSize: isWelcome ? 14 : 12,
-                    fontWeight: isWelcome ? FontWeight.w800 : FontWeight.bold,
-                    height: 1.25,
+                    fontSize: (isSkLiveWelcome || isEntryNotice)
+                        ? 10.5
+                        : 12,
+                    fontWeight: (isSkLiveWelcome || isEntryNotice)
+                        ? FontWeight.w500
+                        : FontWeight.bold,
+                    fontStyle: (isSkLiveWelcome || isEntryNotice)
+                        ? FontStyle.italic
+                        : FontStyle.normal,
+                    letterSpacing:
+                        (isSkLiveWelcome || isEntryNotice) ? 0.2 : 0,
+                    height:
+                        (isSkLiveWelcome || isEntryNotice) ? 1.35 : 1.25,
                   ),
                 ),
                 ),
@@ -12781,7 +12825,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     ),
                     SizedBox(width: leftGap),
                     RoomToolbarButton(
-                      assetPath: 'assets/room/seat_empty_chair.svg',
+                      assetPath: 'assets/room/seat_empty_chair.webp',
                       style: RoomToolbarButtonStyle.outline,
                       width: seatW,
                       height: seatH,
@@ -12995,296 +13039,310 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   void _showToolsSheet() {
     unawaited(OrbitVoiceSessionService.ensureDenoisePrefLoaded());
+    const ink = Color(0xFF0F3D38);
+    const inkMuted = Color(0xFF4A7A72);
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+      enableDrag: true,
+      showDragHandle: false,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setSheet) {
             final bottomInset = MediaQuery.paddingOf(context).bottom;
             final denoiseOn =
                 OrbitVoiceSessionService.noiseCancellationPrefEnabled;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(14, 8, 14, bottomInset + 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 32,
-                      height: 3,
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white24,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
+            return ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(22),
+              ),
+              child: Container(
+                decoration: const BoxDecoration(
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(22),
                   ),
-                  const Text(
-                    'Interactive play',
-                    style: TextStyle(
-                      color: Colors.white60,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      _buildInteractivePlayItem(
-                        'assets/room/lucky_bag.webp',
-                        context.l10n.room_luckyBag,
-                        onTap: () {
-                          Navigator.pop(context);
-                          LuckyBagSheet.show(
-                            context,
-                            roomId: widget.room['id'].toString(),
-                          );
-                        },
-                      ),
-                      if (_canManageRoom) ...[
-                        const SizedBox(width: 8),
-                        _buildInteractivePlayItem(
-                          'assets/room/pk_team.webp',
-                          context.l10n.room_teamPk,
-                          onTap: () {
-                            Navigator.pop(context);
-                            _showTeamPkSettingSheet();
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        _buildInteractivePlayItem(
-                          'assets/room/pk.webp',
-                          context.l10n.room_pk,
-                          onTap: () {
-                            Navigator.pop(context);
-                            _showPkSettingSheet();
-                          },
-                        ),
-                      ],
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFF0FAE9A),
+                      Color(0xFF5FCBBA),
+                      Color(0xFFC9EEE4),
+                      Color(0xFFEEF9F5),
+                      Color(0xFFFFFFFF),
                     ],
+                    stops: [0.0, 0.12, 0.32, 0.58, 1.0],
                   ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Room tool',
-                    style: TextStyle(
-                      color: Colors.white60,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                ),
+                padding: EdgeInsets.fromLTRB(14, 8, 14, bottomInset + 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 10),
+                    Text(
+                      'Interactive play',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 6,
-                    mainAxisSpacing: 6,
-                    crossAxisSpacing: 4,
-                    childAspectRatio: 0.85,
-                    children: [
-                      _buildToolItem(
-                        Iconsax.send_1,
-                        context.l10n.room_invite,
-                        onTap: () {
-                          Navigator.pop(context);
-                          _showShareRoomSheet();
-                        },
-                      ),
-                      _buildToolItem(
-                        _roomAudioMuted ? Icons.volume_off : Icons.volume_up,
-                        _roomAudioMuted ? 'Sound off' : 'Sound',
-                        color: _roomAudioMuted ? Colors.redAccent : null,
-                        onTap: _showSoundSheet,
-                      ),
-                      _buildToolItem(
-                        denoiseOn
-                            ? Icons.noise_aware_rounded
-                            : Icons.hearing_disabled_rounded,
-                        denoiseOn ? 'Denoiser' : 'Denoiser off',
-                        color: denoiseOn ? Colors.greenAccent : Colors.white54,
-                        onTap: () async {
-                          final next = !denoiseOn;
-                          await OrbitVoiceSessionService.setNoiseCancellation(
-                            next,
-                          );
-                          if (!context.mounted) return;
-                          setSheet(() {});
-                          ScaffoldMessenger.of(this.context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                next
-                                    ? 'Denoiser on'
-                                    : 'Denoiser off — try speaking',
-                              ),
-                              duration: const Duration(seconds: 2),
-                              backgroundColor: const Color(0xFF2A1450),
-                            ),
-                          );
-                        },
-                      ),
-                      if (_canUseRoomAudio)
-                        _buildToolItem(
-                          Icons.music_note_rounded,
-                          'Room Audio',
-                          color: Colors.cyanAccent,
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        _buildInteractivePlayItem(
+                          'assets/room/lucky_bag.webp',
+                          context.l10n.room_luckyBag,
                           onTap: () {
                             Navigator.pop(context);
-                            RoomSharedAudioSheet.show(
+                            LuckyBagSheet.show(
                               context,
-                              controller: _sharedAudioSync,
-                              queue: _sharedAudioQueue,
                               roomId: widget.room['id'].toString(),
                             );
                           },
                         ),
-                      if (_canManageRoom) ...[
-                        if (_isRoomHost || _isSuperAdmin) ...[
-                          _buildToolItem(
-                            Icons.grid_on,
-                            'Mic mode',
-                            onTap: _showRoomModeSheet,
-                          ),
-                          _buildToolItem(
-                            Icons.settings,
-                            context.l10n.room_settings,
-                            color: Colors.greenAccent,
-                            onTap: () async {
-                              Navigator.pop(context);
-                              await Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => RoomInfoScreen(
-                                    roomId: widget.room['id'].toString(),
-                                  ),
-                                ),
-                              );
-                              _fetchRoomDetails();
-                            },
-                          ),
-                          _buildToolItem(
-                            Iconsax.gift,
-                            'Charm',
-                            color: AppColors.cpHeartPink,
+                        if (_canManageRoom) ...[
+                          const SizedBox(width: 8),
+                          _buildInteractivePlayItem(
+                            'assets/room/pk_team.webp',
+                            context.l10n.room_teamPk,
                             onTap: () {
                               Navigator.pop(context);
-                              _showGiftSheet();
+                              _showTeamPkSettingSheet();
                             },
                           ),
-                        ],
-                        _buildToolItem(
-                          Icons.delete_sweep_outlined,
-                          'Clear chat',
-                          color: Colors.lightBlueAccent,
-                          onTap: () {
-                            Navigator.pop(context);
-                            _confirmClearChat();
-                          },
-                        ),
-                        if (_isRoomHost || _isSuperAdmin) ...[
-                          _buildToolItem(
-                            Icons.image_outlined,
-                            'Background',
-                            color: Colors.blueAccent,
-                            onTap: () async {
-                              Navigator.pop(context);
-                              await Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => RoomDecorationScreen(
-                                    roomId: widget.room['id'],
-                                    currentDecorationId:
-                                        _roomData?['decoration_id'],
-                                    currentBackgroundUrl:
-                                        _roomData?['background_url'],
-                                  ),
-                                ),
-                              );
-                              _fetchRoomDetails();
-                            },
-                          ),
-                          _buildToolItem(
-                            Icons.auto_fix_high,
-                            'Effect',
-                            color: Colors.purpleAccent,
-                            onTap: () async {
-                              Navigator.pop(context);
-                              await Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => RoomDecorationScreen(
-                                    roomId: widget.room['id'],
-                                    currentDecorationId:
-                                        _roomData?['decoration_id'],
-                                    currentBackgroundUrl:
-                                        _roomData?['background_url'],
-                                  ),
-                                ),
-                              );
-                              _fetchRoomDetails();
-                            },
-                          ),
-                          _buildToolItem(
-                            Icons.play_circle_fill,
-                            context.l10n.room_youtube,
-                            color: Colors.red,
-                            onTap: _showYoutubeSearchDialog,
-                          ),
-                          _buildToolItem(
-                            Icons.sports_esports,
-                            'Game mode',
-                            color: Colors.deepPurpleAccent,
+                          const SizedBox(width: 8),
+                          _buildInteractivePlayItem(
+                            'assets/room/pk.webp',
+                            context.l10n.room_pk,
                             onTap: () {
                               Navigator.pop(context);
-                              _showGamesMenu();
-                            },
-                          ),
-                          _buildToolItem(
-                            roomIsLocked(_roomData ?? widget.room)
-                                ? Icons.lock
-                                : Icons.lock_open,
-                            roomIsLocked(_roomData ?? widget.room)
-                                ? 'Unlock'
-                                : 'Room Lock',
-                            color: roomIsLocked(_roomData ?? widget.room)
-                                ? Colors.amber
-                                : Colors.white70,
-                            onTap: () async {
-                              Navigator.pop(context);
-                              if (!mounted) return;
-                              await _toggleRoomLock();
-                            },
-                          ),
-                          _buildToolItem(
-                            _roomData?['admin_only_chat'] == true
-                                ? Icons.chat_bubble
-                                : Icons.chat_bubble_outline,
-                            _roomData?['admin_only_chat'] == true
-                                ? 'Chat lock'
-                                : 'Open chat',
-                            color: _roomData?['admin_only_chat'] == true
-                                ? Colors.blueAccent
-                                : Colors.white70,
-                            onTap: () {
-                              Navigator.pop(context);
-                              _toggleAdminOnlyChat();
+                              _showPkSettingSheet();
                             },
                           ),
                         ],
                       ],
-                      _buildToolItem(
-                        Icons.report_problem,
-                        'Report',
-                        color: Colors.redAccent,
-                        onTap: _showReportSheet,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Room tool',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 6),
+                    GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 6,
+                      mainAxisSpacing: 6,
+                      crossAxisSpacing: 4,
+                      childAspectRatio: 0.85,
+                      children: [
+                        _buildToolItem(
+                          Iconsax.send_1,
+                          context.l10n.room_invite,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _showShareRoomSheet();
+                          },
+                        ),
+                        _buildToolItem(
+                          _roomAudioMuted ? Icons.volume_off : Icons.volume_up,
+                          _roomAudioMuted ? 'Sound off' : 'Sound',
+                          color: _roomAudioMuted ? Colors.redAccent : null,
+                          onTap: _showSoundSheet,
+                        ),
+                        _buildToolItem(
+                          denoiseOn
+                              ? Icons.noise_aware_rounded
+                              : Icons.hearing_disabled_rounded,
+                          denoiseOn ? 'Denoiser' : 'Denoiser off',
+                          color: denoiseOn
+                              ? const Color(0xFF1B8A5A)
+                              : inkMuted,
+                          onTap: () async {
+                            final next = !denoiseOn;
+                            await OrbitVoiceSessionService
+                                .setNoiseCancellation(next);
+                            if (!context.mounted) return;
+                            setSheet(() {});
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  next
+                                      ? 'Denoiser on'
+                                      : 'Denoiser off — try speaking',
+                                ),
+                                duration: const Duration(seconds: 2),
+                                backgroundColor: const Color(0xFF0F3D38),
+                              ),
+                            );
+                          },
+                        ),
+                        if (_canUseRoomAudio)
+                          _buildToolItem(
+                            Icons.music_note_rounded,
+                            'Room Audio',
+                            color: const Color(0xFF0E8A9A),
+                            onTap: () {
+                              Navigator.pop(context);
+                              RoomSharedAudioSheet.show(
+                                context,
+                                controller: _sharedAudioSync,
+                                queue: _sharedAudioQueue,
+                                roomId: widget.room['id'].toString(),
+                              );
+                            },
+                          ),
+                        if (_canManageRoom) ...[
+                          if (_isRoomHost || _isSuperAdmin) ...[
+                            _buildToolItem(
+                              Icons.grid_on,
+                              'Mic mode',
+                              onTap: _showRoomModeSheet,
+                            ),
+                            _buildToolItem(
+                              Icons.settings,
+                              context.l10n.room_settings,
+                              color: const Color(0xFF1B8A5A),
+                              onTap: () async {
+                                Navigator.pop(context);
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => RoomInfoScreen(
+                                      roomId: widget.room['id'].toString(),
+                                    ),
+                                  ),
+                                );
+                                _fetchRoomDetails();
+                              },
+                            ),
+                            _buildToolItem(
+                              Iconsax.gift,
+                              'Charm',
+                              color: AppColors.cpHeartPink,
+                              onTap: () {
+                                Navigator.pop(context);
+                                _showGiftSheet();
+                              },
+                            ),
+                          ],
+                          _buildToolItem(
+                            Icons.delete_sweep_outlined,
+                            'Clear chat',
+                            color: const Color(0xFF1E88C8),
+                            onTap: () {
+                              Navigator.pop(context);
+                              _confirmClearChat();
+                            },
+                          ),
+                          if (_isRoomHost || _isSuperAdmin) ...[
+                            _buildToolItem(
+                              Icons.image_outlined,
+                              'Background',
+                              color: Colors.blueAccent,
+                              onTap: () async {
+                                Navigator.pop(context);
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => RoomDecorationScreen(
+                                      roomId: widget.room['id'],
+                                      currentDecorationId:
+                                          _roomData?['decoration_id'],
+                                      currentBackgroundUrl:
+                                          _roomData?['background_url'],
+                                    ),
+                                  ),
+                                );
+                                _fetchRoomDetails();
+                              },
+                            ),
+                            _buildToolItem(
+                              Icons.auto_fix_high,
+                              'Effect',
+                              color: Colors.purpleAccent,
+                              onTap: () async {
+                                Navigator.pop(context);
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => RoomDecorationScreen(
+                                      roomId: widget.room['id'],
+                                      currentDecorationId:
+                                          _roomData?['decoration_id'],
+                                      currentBackgroundUrl:
+                                          _roomData?['background_url'],
+                                    ),
+                                  ),
+                                );
+                                _fetchRoomDetails();
+                              },
+                            ),
+                            _buildToolItem(
+                              Icons.play_circle_fill,
+                              context.l10n.room_youtube,
+                              color: Colors.red,
+                              onTap: _showYoutubeSearchDialog,
+                            ),
+                            _buildToolItem(
+                              Icons.sports_esports,
+                              'Game mode',
+                              color: Colors.deepPurpleAccent,
+                              onTap: () {
+                                Navigator.pop(context);
+                                _showGamesMenu();
+                              },
+                            ),
+                            _buildToolItem(
+                              roomIsLocked(_roomData ?? widget.room)
+                                  ? Icons.lock
+                                  : Icons.lock_open,
+                              roomIsLocked(_roomData ?? widget.room)
+                                  ? 'Unlock'
+                                  : 'Room Lock',
+                              color: roomIsLocked(_roomData ?? widget.room)
+                                  ? Colors.amber.shade800
+                                  : inkMuted,
+                              onTap: () async {
+                                Navigator.pop(context);
+                                if (!mounted) return;
+                                await _toggleRoomLock();
+                              },
+                            ),
+                            _buildToolItem(
+                              _roomData?['admin_only_chat'] == true
+                                  ? Icons.chat_bubble
+                                  : Icons.chat_bubble_outline,
+                              _roomData?['admin_only_chat'] == true
+                                  ? 'Chat lock'
+                                  : 'Open chat',
+                              color: _roomData?['admin_only_chat'] == true
+                                  ? Colors.blueAccent
+                                  : inkMuted,
+                              onTap: () {
+                                Navigator.pop(context);
+                                _toggleAdminOnlyChat();
+                              },
+                            ),
+                          ],
+                        ],
+                        _buildToolItem(
+                          Icons.report_problem,
+                          'Report',
+                          color: Colors.redAccent,
+                          onTap: _showReportSheet,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -14139,6 +14197,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     String label, {
     VoidCallback? onTap,
   }) {
+    const ink = Color(0xFF0F3D38);
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -14150,16 +14209,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             height: 42,
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
+              color: Colors.white.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+              border: Border.all(
+                color: const Color(0xFF0FAE9A).withValues(alpha: 0.28),
+              ),
             ),
             child: Image.asset(
               assetPath,
               fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) => Icon(
+              errorBuilder: (context, error, stackTrace) => const Icon(
                 Icons.sports_esports,
-                color: Colors.white.withValues(alpha: 0.5),
+                color: ink,
                 size: 20,
               ),
             ),
@@ -14171,7 +14232,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.88),
+              color: Colors.white.withValues(alpha: 0.95),
               fontSize: 9,
               fontWeight: FontWeight.w600,
             ),
@@ -14187,7 +14248,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     Color? color,
     VoidCallback? onTap,
   }) {
-    final accent = color ?? Colors.white70;
+    const ink = Color(0xFF0F3D38);
+    final accent = color ?? ink;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -14198,9 +14260,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
+              color: Colors.white.withValues(alpha: 0.78),
               borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: accent.withValues(alpha: 0.18)),
+              border: Border.all(color: accent.withValues(alpha: 0.28)),
             ),
             clipBehavior: Clip.antiAlias,
             child: iconOrPath is IconData
@@ -14220,7 +14282,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     ),
                     errorWidget: (context, url, error) => const Icon(
                       Icons.gamepad,
-                      color: Colors.white70,
+                      color: ink,
                       size: 15,
                     ),
                   )
@@ -14243,11 +14305,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.82),
+              style: const TextStyle(
+                color: ink,
                 fontSize: 8,
                 height: 1.1,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
@@ -14373,6 +14435,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      enableDrag: true,
+      showDragHandle: false,
       builder: (sheetContext) {
         // DraggableScrollableSheet, not a plain sized child: it owns the list's
         // scroll controller, so a downward drag moves the sheet with the finger
@@ -14468,15 +14532,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+            const SizedBox(height: 8),
             Expanded(
               child: InAppWebView(
                 initialUrlRequest: URLRequest(url: WebUri(url)),

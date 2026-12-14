@@ -122,17 +122,9 @@ class _RoomYoutubePickerSheetState extends State<RoomYoutubePickerSheet> {
       ),
       child: Column(
         children: [
-          const SizedBox(height: 12),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const SizedBox(height: 16),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
             child: Row(
               children: [
                 const Icon(Icons.play_circle_fill, color: Colors.red, size: 28),
