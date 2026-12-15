@@ -181,10 +181,12 @@ function wearText(value) {
   return value == null ? "" : String(value);
 }
 function isSeatFrameCategory(category) {
-  return (
-    category === "profile photo frame" ||
-    (category.includes("frame") && !category.includes("card"))
-  );
+  // Strict: only Profile photo frame rings seats. "Cover Frame" (Hot listing)
+  // must never appear over seat avatars inside the room.
+  const c = (category || "").toLowerCase().trim();
+  if (!c) return false;
+  if (c.includes("cover")) return false;
+  return c === "profile photo frame";
 }
 function isSeatTitle(category, name) {
   if (

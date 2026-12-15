@@ -5,6 +5,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/providers/room_mic_emoji_provider.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_mic_emoji_sender.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 class RoomMicEmojiSheet extends ConsumerStatefulWidget {
   const RoomMicEmojiSheet({
@@ -29,6 +30,13 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
     if (_sendingEmojiId != null) return;
     setState(() => _sendingEmojiId = emoji.id);
 
+    // Local event id so seat FX + peer fan-out start immediately; RPC
+    // persistence runs in parallel and must not block the animation.
+    final localEventId = const Uuid().v4();
+    widget.onSent?.call(emoji, localEventId);
+
+    if (mounted) Navigator.of(context).pop();
+
     final result = await sendRoomMicEmoji(
       supabase: Supabase.instance.client,
       roomId: widget.roomId,
@@ -36,159 +44,153 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
       seatIndex: widget.seatIndex,
     );
 
-    if (!mounted) return;
-
-    if (result.success) {
-      widget.onSent?.call(emoji, result.messageId);
-      Navigator.of(context).pop();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.error ?? 'Could not send emoji')),
-      );
-      setState(() => _sendingEmojiId = null);
+    if (!result.success) {
+      debugPrint('[MicEmoji] persist failed: ${result.error}');
     }
   }
 
   static const _ink = Color(0xFF0F3D38);
+  static const double _sheetBodyHeight = 280;
 
   @override
   Widget build(BuildContext context) {
     final emojisAsync = ref.watch(roomMicEmojisForUserProvider);
+    final width = MediaQuery.sizeOf(context).width;
 
-    return Container(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF0FAE9A),
-            Color(0xFF5FCBBA),
-            Color(0xFFC9EEE4),
-            Color(0xFFEEF9F5),
-            Color(0xFFFFFFFF),
-          ],
-          stops: [0.0, 0.12, 0.32, 0.58, 1.0],
-        ),
-      ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.paddingOf(context).bottom + 8,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 14),
-          Text(
-            'Mic emoji',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.95),
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
+    return SizedBox(
+      width: width,
+      child: Container(
+        width: width,
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF0FAE9A),
+              Color(0xFF5FCBBA),
+              Color(0xFFC9EEE4),
+              Color(0xFFEEF9F5),
+              Color(0xFFFFFFFF),
+            ],
+            stops: [0.0, 0.12, 0.32, 0.58, 1.0],
           ),
-          const SizedBox(height: 8),
-          emojisAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(
-                color: _ink,
-                strokeWidth: 2,
+        ),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 8,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Text(
+              'Mic emoji',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.95),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            error: (_, __) => const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Could not load emojis',
-                style: TextStyle(color: _ink),
-              ),
-            ),
-            data: (emojis) {
-              if (emojis.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: _sheetBodyHeight,
+              width: width,
+              child: emojisAsync.when(
+                loading: () => const Center(
+                  child: CircularProgressIndicator(
+                    color: _ink,
+                    strokeWidth: 2,
+                  ),
+                ),
+                error: (_, __) => const Center(
                   child: Text(
-                    'No emojis available',
+                    'Could not load emojis',
                     style: TextStyle(color: _ink),
                   ),
-                );
-              }
-
-              return SizedBox(
-                height: 240,
-                child: GridView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 5,
-                    mainAxisSpacing: 4,
-                    crossAxisSpacing: 4,
-                    childAspectRatio: 1,
-                  ),
-                  itemCount: emojis.length,
-                  itemBuilder: (context, index) {
-                    final emoji = emojis[index];
-                    final sending = _sendingEmojiId == emoji.id;
-                    return GestureDetector(
-                      onTap: sending ? null : () => _send(emoji),
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: const Color(0xFF0FAE9A).withValues(
-                              alpha: 0.22,
-                            ),
-                          ),
-                        ),
-                        padding: const EdgeInsets.all(6),
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            CachedNetworkImage(
-                              imageUrl: emoji.imageUrl,
-                              fit: BoxFit.contain,
-                              width: double.infinity,
-                              height: double.infinity,
-                              errorWidget: (_, __, ___) => const Icon(
-                                Iconsax.emoji_happy,
-                                color: _ink,
-                                size: 28,
-                              ),
-                            ),
-                            if (emoji.isPremium)
-                              const Positioned(
-                                top: 0,
-                                right: 0,
-                                child: Icon(
-                                  Icons.workspace_premium,
-                                  color: Colors.amber,
-                                  size: 12,
-                                ),
-                              ),
-                            if (sending)
-                              const Center(
-                                child: SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    color: _ink,
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                ),
+                data: (emojis) {
+                  if (emojis.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'No emojis available',
+                        style: TextStyle(color: _ink),
                       ),
                     );
-                  },
-                ),
-              );
-            },
-          ),
-        ],
+                  }
+
+                  return GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 5,
+                      mainAxisSpacing: 6,
+                      crossAxisSpacing: 6,
+                      childAspectRatio: 1,
+                    ),
+                    itemCount: emojis.length,
+                    itemBuilder: (context, index) {
+                      final emoji = emojis[index];
+                      final sending = _sendingEmojiId == emoji.id;
+                      return GestureDetector(
+                        onTap: sending ? null : () => _send(emoji),
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFF0FAE9A).withValues(
+                                alpha: 0.22,
+                              ),
+                            ),
+                          ),
+                          padding: const EdgeInsets.all(6),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              CachedNetworkImage(
+                                imageUrl: emoji.imageUrl,
+                                fit: BoxFit.contain,
+                                width: double.infinity,
+                                height: double.infinity,
+                                errorWidget: (_, __, ___) => const Icon(
+                                  Iconsax.emoji_happy,
+                                  color: _ink,
+                                  size: 28,
+                                ),
+                              ),
+                              if (emoji.isPremium)
+                                const Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: Icon(
+                                    Icons.workspace_premium,
+                                    color: Colors.amber,
+                                    size: 12,
+                                  ),
+                                ),
+                              if (sending)
+                                const Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      color: _ink,
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

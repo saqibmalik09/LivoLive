@@ -127,8 +127,8 @@ class _RoomCoverFrameSheetState extends ConsumerState<RoomCoverFrameSheet> {
             inventoryId: owned?['id']?.toString(),
             name:
                 (item['display_label'] ?? item['name'])?.toString() ?? 'Frame',
-            imageUrl:
-                (item['image_url'] ?? item['svga_url'])?.toString() ?? '',
+            imageUrl: item['image_url']?.toString() ?? '',
+            svgaUrl: item['svga_url']?.toString() ?? '',
             tag: item['badge_tag']?.toString(),
             priceCoins: (item['price_coins'] as num?)?.toInt() ?? 0,
             durationDays: (item['duration_days'] as num?)?.toInt() ?? 0,
@@ -152,8 +152,8 @@ class _RoomCoverFrameSheetState extends ConsumerState<RoomCoverFrameSheet> {
             inventoryId: owned['id']?.toString(),
             name:
                 (shop['display_label'] ?? shop['name'])?.toString() ?? 'Frame',
-            imageUrl:
-                (shop['image_url'] ?? shop['svga_url'])?.toString() ?? '',
+            imageUrl: shop['image_url']?.toString() ?? '',
+            svgaUrl: shop['svga_url']?.toString() ?? '',
             tag: shop['badge_tag']?.toString(),
             priceCoins: (shop['price_coins'] as num?)?.toInt() ?? 0,
             durationDays: (shop['duration_days'] as num?)?.toInt() ?? 0,
@@ -420,6 +420,7 @@ class _CoverFrameRow {
     required this.itemId,
     required this.name,
     required this.imageUrl,
+    required this.svgaUrl,
     required this.priceCoins,
     required this.durationDays,
     required this.owned,
@@ -434,6 +435,7 @@ class _CoverFrameRow {
   final String? inventoryId;
   final String name;
   final String imageUrl;
+  final String svgaUrl;
   final String? tag;
   final int priceCoins;
   final int durationDays;
@@ -497,11 +499,15 @@ class _CoverFrameTile extends StatelessWidget {
                             imageUrl: roomCoverUrl!,
                             fit: BoxFit.cover,
                           ),
-                        if (row.imageUrl.isNotEmpty)
+                        if (row.imageUrl.isNotEmpty || row.svgaUrl.isNotEmpty)
                           RoomListingCoverFrame(
-                            frameUrl: row.imageUrl,
+                            frameUrl: row.imageUrl.isNotEmpty
+                                ? row.imageUrl
+                                : null,
+                            svgaUrl: row.svgaUrl.isNotEmpty
+                                ? row.svgaUrl
+                                : null,
                             tag: row.tag,
-                            scale: 1.08,
                           ),
                         if (row.equipped)
                           Positioned(

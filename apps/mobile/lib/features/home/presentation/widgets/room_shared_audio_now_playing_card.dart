@@ -42,30 +42,23 @@ class _RoomSharedAudioNowPlayingCardState
       builder: (context, session, _) {
         if (session == null) return const SizedBox.shrink();
 
+        const ink = Color(0xFF0F3D38);
+        const inkMuted = Color(0xFF4A7A72);
+        const teal = Color(0xFF0F6B5C);
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.cyanAccent.withValues(alpha: 0.15),
-                  Colors.purpleAccent.withValues(alpha: 0.1),
-                ],
-              ),
+              color: Colors.white.withValues(alpha: 0.78),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.cyanAccent.withValues(alpha: 0.3),
-              ),
+              border: Border.all(color: teal.withValues(alpha: 0.28)),
             ),
             child: Column(
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.music_note_rounded,
-                      color: Colors.cyanAccent,
-                    ),
+                    const Icon(Icons.music_note_rounded, color: teal),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -76,7 +69,7 @@ class _RoomSharedAudioNowPlayingCardState
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: ink,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -84,8 +77,8 @@ class _RoomSharedAudioNowPlayingCardState
                             session.isPlaying
                                 ? 'Playing for room • ${session.startedByName ?? 'User'}'
                                 : 'Paused • ${session.startedByName ?? 'User'}',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.5),
+                            style: const TextStyle(
+                              color: inkMuted,
                               fontSize: 11,
                             ),
                           ),
@@ -99,7 +92,7 @@ class _RoomSharedAudioNowPlayingCardState
                           session.isPlaying
                               ? Icons.pause_rounded
                               : Icons.play_arrow_rounded,
-                          color: Colors.white,
+                          color: ink,
                         ),
                       ),
                       IconButton(
@@ -153,18 +146,20 @@ class _RoomSharedAudioNowPlayingCardState
                     overlayShape: const RoundSliderOverlayShape(
                       overlayRadius: 12,
                     ),
-                    activeTrackColor: Colors.cyanAccent,
-                    inactiveTrackColor: Colors.white.withValues(alpha: 0.15),
-                    thumbColor: Colors.cyanAccent,
-                    disabledActiveTrackColor: Colors.cyanAccent.withValues(
-                      alpha: 0.6,
+                    activeTrackColor: const Color(0xFF0F6B5C),
+                    inactiveTrackColor: const Color(0xFF0F3D38).withValues(
+                      alpha: 0.12,
                     ),
-                    disabledInactiveTrackColor: Colors.white.withValues(
-                      alpha: 0.15,
-                    ),
-                    disabledThumbColor: Colors.cyanAccent.withValues(
-                      alpha: 0.6,
-                    ),
+                    thumbColor: const Color(0xFF0F6B5C),
+                    disabledActiveTrackColor: const Color(
+                      0xFF0F6B5C,
+                    ).withValues(alpha: 0.55),
+                    disabledInactiveTrackColor: const Color(
+                      0xFF0F3D38,
+                    ).withValues(alpha: 0.1),
+                    disabledThumbColor: const Color(
+                      0xFF0F6B5C,
+                    ).withValues(alpha: 0.55),
                   ),
                   child: Slider(
                     value: value,
@@ -188,14 +183,14 @@ class _RoomSharedAudioNowPlayingCardState
                       Text(
                         _formatTime(ready ? value : position),
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: const Color(0xFF4A7A72).withValues(alpha: 0.9),
                           fontSize: 10,
                         ),
                       ),
                       Text(
                         ready ? _formatTime(max) : '--:--',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: const Color(0xFF4A7A72).withValues(alpha: 0.9),
                           fontSize: 10,
                         ),
                       ),
@@ -231,7 +226,7 @@ class _RoomSharedAudioNowPlayingCardState
                   : (volume < 0.5
                         ? Icons.volume_down_rounded
                         : Icons.volume_up_rounded),
-              color: Colors.white70,
+              color: const Color(0xFF4A7A72),
               size: 20,
             ),
             Expanded(
@@ -244,18 +239,20 @@ class _RoomSharedAudioNowPlayingCardState
                   overlayShape: const RoundSliderOverlayShape(
                     overlayRadius: 12,
                   ),
-                  activeTrackColor: Colors.purpleAccent,
-                  inactiveTrackColor: Colors.white.withValues(alpha: 0.15),
-                  thumbColor: Colors.purpleAccent,
-                  disabledActiveTrackColor: Colors.purpleAccent.withValues(
-                    alpha: 0.6,
+                  activeTrackColor: const Color(0xFF0F6B5C),
+                  inactiveTrackColor: const Color(0xFF0F3D38).withValues(
+                    alpha: 0.12,
                   ),
-                  disabledInactiveTrackColor: Colors.white.withValues(
-                    alpha: 0.15,
-                  ),
-                  disabledThumbColor: Colors.purpleAccent.withValues(
-                    alpha: 0.6,
-                  ),
+                  thumbColor: const Color(0xFF0F6B5C),
+                  disabledActiveTrackColor: const Color(
+                    0xFF0F6B5C,
+                  ).withValues(alpha: 0.55),
+                  disabledInactiveTrackColor: const Color(
+                    0xFF0F3D38,
+                  ).withValues(alpha: 0.1),
+                  disabledThumbColor: const Color(
+                    0xFF0F6B5C,
+                  ).withValues(alpha: 0.55),
                 ),
                 child: Slider(
                   value: volume,
@@ -292,8 +289,8 @@ class _RoomSharedAudioNowPlayingCardState
               child: Text(
                 '${(volume * 100).round()}%',
                 textAlign: TextAlign.end,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                style: const TextStyle(
+                  color: Color(0xFF4A7A72),
                   fontSize: 11,
                 ),
               ),

@@ -44,10 +44,41 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   RoomSharedAudioSyncController get _sync => widget.controller;
   RoomSharedAudioQueueController get _queue => widget.queue;
 
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  /// Same teal → white wash as mic emoji / Interactive play / messaging tools.
+  static const _ink = Color(0xFF0F3D38);
+  static const _inkMuted = Color(0xFF4A7A72);
+  static const _teal = Color(0xFF0F6B5C);
+  static const _sheetGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color(0xFF0FAE9A),
+      Color(0xFF5FCBBA),
+      Color(0xFFC9EEE4),
+      Color(0xFFEEF9F5),
+      Color(0xFFFFFFFF),
+    ],
+    stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+  );
+
   @override
   void initState() {
     super.initState();
     _queue.ensureReady();
+    _searchCtrl.addListener(() {
+      final next = _searchCtrl.text.trim().toLowerCase();
+      if (next == _query) return;
+      setState(() => _query = next);
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _browseMoreAudio() async {
@@ -150,26 +181,33 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
       maxChildSize: 0.92,
       builder: (context, scrollController) {
         return Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF1A1A2E).withValues(alpha: 0.98),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(color: Colors.white10),
+          decoration: const BoxDecoration(
+            gradient: _sheetGradient,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
             children: [
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 16, 8),
+                padding: const EdgeInsets.fromLTRB(24, 14, 8, 8),
                 child: Row(
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Room Audio',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: Colors.white.withValues(alpha: 0.95),
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
                             ),
@@ -181,16 +219,18 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                               _queue.libraryLoading,
                             ]),
                             builder: (context, _) {
-                              if (_queue.libraryLoading.value) {
-                                return const SizedBox.shrink();
-                              }
                               final queued = _queue.queue.value.length;
+                              final subtitle = _queue.libraryLoading.value
+                                  ? (queued > 0
+                                        ? '$queued in your queue · scanning device…'
+                                        : 'Scanning device…')
+                                  : (queued > 0
+                                        ? '$queued in your queue'
+                                        : '${_queue.library.value.length} files on device');
                               return Text(
-                                queued > 0
-                                    ? '$queued in your queue'
-                                    : '${_queue.library.value.length} files on device',
+                                subtitle,
                                 style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.4),
+                                  color: Colors.white.withValues(alpha: 0.75),
                                   fontSize: 11,
                                 ),
                               );
@@ -204,16 +244,21 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                       builder: (context, loading, _) {
                         return IconButton(
                           onPressed: loading ? null : _queue.loadLibrary,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.refresh,
-                            color: Colors.white54,
+                            color: Colors.white.withValues(
+                              alpha: loading ? 0.35 : 0.85,
+                            ),
                           ),
                         );
                       },
                     ),
                     IconButton(
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close, color: Colors.white54),
+                      icon: Icon(
+                        Icons.close,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
                     ),
                   ],
                 ),
@@ -228,6 +273,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                     _queue.libraryError,
                     _queue.uploading,
                     _queue.uploadingName,
+                    _queue.uploadingPath,
                     _queue.previewingPath,
                     _queue.previewPlaying,
                     _queue.activityLabel,
@@ -237,12 +283,12 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                     return CustomScrollView(
                       controller: scrollController,
                       slivers: [
+                        const SliverToBoxAdapter(child: SizedBox(height: 4)),
                         SliverToBoxAdapter(child: _buildNowPlayingCard()),
                         SliverToBoxAdapter(child: _buildLockHint()),
                         SliverToBoxAdapter(child: _buildActivityLabel()),
                         SliverToBoxAdapter(child: _buildSelectButton()),
                         ..._buildQueueSlivers(),
-                        SliverToBoxAdapter(child: _buildLibraryHeader()),
                         ..._buildLibrarySlivers(),
                         SliverToBoxAdapter(
                           child: SizedBox(
@@ -270,10 +316,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
             label,
-            style: TextStyle(
-              color: Colors.cyanAccent.withValues(alpha: 0.85),
-              fontSize: 11,
-            ),
+            style: const TextStyle(color: _teal, fontSize: 11),
           ),
         );
       },
@@ -288,16 +331,18 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
         child: ValueListenableBuilder<bool>(
           valueListenable: _queue.uploading,
           builder: (context, uploading, _) {
-            return OutlinedButton.icon(
+            return FilledButton.icon(
               onPressed: uploading ? null : _browseMoreAudio,
               icon: const Icon(Iconsax.folder_add, size: 18),
               label: const Text('Select from device'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.cyanAccent,
-                side: BorderSide(
-                  color: Colors.cyanAccent.withValues(alpha: 0.4),
-                ),
+              style: FilledButton.styleFrom(
+                backgroundColor: _teal,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: _teal.withValues(alpha: 0.4),
                 padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             );
           },
@@ -319,7 +364,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                 ? 'Stop the current track to play a different one, or let the queue continue.'
                 : 'Audio is playing. Only the person who started it can control or stop it.',
             style: TextStyle(
-              color: Colors.orangeAccent.withValues(alpha: 0.9),
+              color: Colors.orange.shade800.withValues(alpha: 0.9),
               fontSize: 11,
             ),
           ),
@@ -337,7 +382,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
           child: Text(
             'Your queue',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
+              color: _ink.withValues(alpha: 0.75),
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
@@ -345,12 +390,15 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
         ),
       ),
       if (items.isEmpty)
-        const SliverToBoxAdapter(
+        SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(24, 4, 24, 12),
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
             child: Text(
               'Select files once — they stay here, play in order, and you can drag to reorder.',
-              style: TextStyle(color: Colors.white38, fontSize: 12),
+              style: TextStyle(
+                color: _inkMuted.withValues(alpha: 0.85),
+                fontSize: 12,
+              ),
             ),
           ),
         )
@@ -370,8 +418,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     final session = _sync.session.value;
     final isRoomTrack =
         current && session != null && session.title == file.name;
-    final isLoading =
-        _queue.uploading.value && _queue.uploadingName.value == file.name;
+    final isLoading = _queue.isUploading(file);
     final isPreviewing =
         _queue.previewingPath.value == file.path && _queue.previewPlaying.value;
     final nextIdx = RoomSharedAudioQueueLogic.nextIndex(
@@ -387,19 +434,19 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     ].where((s) => s.isNotEmpty).join(' • ');
 
     return Material(
-      key: ValueKey(file.path),
+      key: ValueKey('q:${file.path}'),
       color: Colors.transparent,
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
         decoration: BoxDecoration(
           color: isRoomTrack
-              ? Colors.cyanAccent.withValues(alpha: 0.12)
-              : Colors.white.withValues(alpha: 0.06),
+              ? _teal.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isRoomTrack
-                ? Colors.cyanAccent.withValues(alpha: 0.35)
-                : Colors.white10,
+                ? _teal.withValues(alpha: 0.4)
+                : _ink.withValues(alpha: 0.08),
           ),
         ),
         child: ListTile(
@@ -409,14 +456,14 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
           contentPadding: const EdgeInsets.only(left: 8, right: 4),
           leading: ReorderableDragStartListener(
             index: index,
-            child: const Icon(Icons.drag_handle_rounded, color: Colors.white38),
+            child: Icon(Icons.drag_handle_rounded, color: _inkMuted),
           ),
           title: Text(
             file.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: Colors.white,
+              color: _ink,
               fontWeight: FontWeight.w600,
               fontSize: 14,
             ),
@@ -426,7 +473,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
               : Text(
                   subtitle,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.4),
+                    color: _inkMuted.withValues(alpha: 0.9),
                     fontSize: 11,
                   ),
                 ),
@@ -440,7 +487,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                   isPreviewing
                       ? Icons.stop_circle_outlined
                       : Icons.headphones_rounded,
-                  color: isPreviewing ? Colors.orangeAccent : Colors.white70,
+                  color: isPreviewing ? Colors.orange.shade800 : _inkMuted,
                 ),
               ),
               IconButton(
@@ -452,21 +499,21 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                         height: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.cyanAccent,
+                          color: _teal,
                         ),
                       )
-                    : Icon(
+                    : const Icon(
                         Icons.play_circle_fill,
-                        color: Colors.cyanAccent,
+                        color: _teal,
                         size: 28,
                       ),
               ),
               IconButton(
-                tooltip: 'Remove',
+                tooltip: 'Remove from queue',
                 onPressed: () => _queue.removeFromQueue(index),
-                icon: const Icon(
+                icon: Icon(
                   Icons.close_rounded,
-                  color: Colors.white38,
+                  color: _inkMuted.withValues(alpha: 0.7),
                   size: 20,
                 ),
               ),
@@ -477,85 +524,91 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     );
   }
 
-  Widget _buildLibraryHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 16, 4),
-      child: Text(
-        'On this device',
-        style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.7),
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
+  List<Widget> _buildLibrarySlivers() {
+    return [
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(24, 8, 16, 4),
+          child: Text(
+            'On this device',
+            style: TextStyle(
+              color: _ink,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       ),
-    );
-  }
-
-  List<Widget> _buildLibrarySlivers() {
-    if (_queue.libraryLoading.value) {
-      return const [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+      if (_queue.libraryLoading.value)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(24, 12, 24, 16),
+            child: Row(
               children: [
-                CircularProgressIndicator(color: Colors.cyanAccent),
-                SizedBox(height: 12),
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: _teal,
+                  ),
+                ),
+                SizedBox(width: 10),
                 Text(
-                  'Loading your audio files...',
-                  style: TextStyle(color: Colors.white54),
+                  'Loading device audio…',
+                  style: TextStyle(color: _inkMuted, fontSize: 12),
                 ),
               ],
             ),
           ),
-        ),
-      ];
-    }
-
-    if (_queue.library.value.isEmpty) {
-      return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(
+        )
+      else if (_queue.library.value.isEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Iconsax.music,
-                  size: 56,
-                  color: Colors.white.withValues(alpha: 0.2),
-                ),
-                const SizedBox(height: 12),
                 Text(
-                  _queue.libraryError.value ?? 'No audio files found',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+                  _queue.libraryError.value ??
+                      'No scanned audio — use Select from device.',
+                  style: const TextStyle(color: _inkMuted, fontSize: 12),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 TextButton(
                   onPressed: _queue.loadLibrary,
-                  child: const Text('Retry'),
+                  style: TextButton.styleFrom(foregroundColor: _teal),
+                  child: const Text('Retry scan'),
                 ),
               ],
             ),
           ),
-        ),
-      ];
-    }
+        )
+      else ..._buildDeviceFileSlivers(),
+    ];
+  }
 
+  List<Widget> _buildDeviceFileSlivers() {
     final queuedPaths = _queue.queue.value.map((e) => e.path).toSet();
-    final files = _queue.library.value
+    var files = _queue.library.value
         .where((f) => !queuedPaths.contains(f.path))
         .toList(growable: false);
+    if (_query.isNotEmpty) {
+      files = files
+          .where((f) => f.name.toLowerCase().contains(_query))
+          .toList(growable: false);
+    }
     if (files.isEmpty) {
       return [
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
             child: Text(
-              'All selected files are in your queue above.',
+              queuedPaths.isEmpty
+                  ? 'No matching files on this device.'
+                  : 'Queued tracks stay under Your queue only — remove there to play later via Select.',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.45),
+                color: _inkMuted.withValues(alpha: 0.9),
                 fontSize: 12,
               ),
             ),
@@ -578,8 +631,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   }
 
   Widget _buildLibraryTile(DeviceAudioEntry file) {
-    final isLoading =
-        _queue.uploading.value && _queue.uploadingName.value == file.name;
+    final isLoading = _queue.isUploading(file);
     final inQueue = _queue.queue.value.contains(file);
     final isPreviewing =
         _queue.previewingPath.value == file.path && _queue.previewPlaying.value;
@@ -592,9 +644,9 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: Colors.white.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: _ink.withValues(alpha: 0.08)),
       ),
       child: ListTile(
         tileColor: Colors.transparent,
@@ -603,7 +655,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: Colors.cyanAccent.withValues(alpha: 0.12),
+            color: _teal.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(12),
           ),
           child: isLoading
@@ -611,17 +663,17 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                   padding: EdgeInsets.all(10),
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.cyanAccent,
+                    color: _teal,
                   ),
                 )
-              : const Icon(Icons.audiotrack_rounded, color: Colors.cyanAccent),
+              : const Icon(Icons.audiotrack_rounded, color: _teal),
         ),
         title: Text(
           file.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            color: Colors.white,
+            color: _ink,
             fontWeight: FontWeight.w600,
             fontSize: 14,
           ),
@@ -631,7 +683,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
             : Text(
                 subtitle,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: _inkMuted.withValues(alpha: 0.9),
                   fontSize: 11,
                 ),
               ),
@@ -645,7 +697,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                 isPreviewing
                     ? Icons.stop_circle_outlined
                     : Icons.headphones_rounded,
-                color: isPreviewing ? Colors.orangeAccent : Colors.white70,
+                color: isPreviewing ? Colors.orange.shade800 : _inkMuted,
               ),
             ),
             IconButton(
@@ -655,7 +707,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                 inQueue
                     ? Icons.playlist_add_check_rounded
                     : Icons.playlist_add_rounded,
-                color: inQueue ? Colors.cyanAccent : Colors.white70,
+                color: inQueue ? _teal : _inkMuted,
               ),
             ),
             IconButton(
@@ -665,7 +717,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                   : null,
               icon: Icon(
                 Icons.play_circle_fill,
-                color: canStart ? Colors.cyanAccent : Colors.white24,
+                color: canStart ? _teal : _ink.withValues(alpha: 0.25),
                 size: 28,
               ),
             ),

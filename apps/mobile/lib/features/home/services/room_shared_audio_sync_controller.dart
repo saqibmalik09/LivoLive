@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:audio_session/audio_session.dart';
@@ -59,17 +60,19 @@ class RoomSharedAudioSyncController {
     );
   }
 
-  static const double _catchUpBehindThreshold = 2.5;
-  static const double _syncSeekThreshold = 0.4;
+  /// Larger threshold while listeners stream big files — avoids seek thrash.
+  static const double _catchUpBehindThreshold = 4.0;
+  static const double _syncSeekThreshold = 0.75;
   static const double _staleTolerance = 1.5;
   static const Duration _dbDebounceDuration = Duration(seconds: 8);
   static const Duration _viewerPollInterval = Duration(seconds: 20);
-  static const double _lateJoinExtrapolateCapSeconds = 20;
+  static const double _lateJoinExtrapolateCapSeconds = 45;
   static const Duration _liveVolumeBroadcastMinInterval = Duration(
     milliseconds: 120,
   );
   static const double _liveVolumeBroadcastMinDelta = 0.03;
-  static const Duration _playerOpTimeout = Duration(seconds: 8);
+  static const Duration _playerOpTimeout = Duration(seconds: 12);
+  static const Duration _remoteLoadTimeout = Duration(seconds: 45);
   static const double _nearEndToleranceSeconds = 0.45;
 
   final String roomId;
@@ -226,15 +229,129 @@ class RoomSharedAudioSyncController {
     });
   }
 
-  Future<Duration?> _loadUrl(String url) async {
+  bool get _playerReadyForSeek {
+    final state = _player.processingState;
+    return state == ProcessingState.ready || state == ProcessingState.completed;
+  }
+
+  Future<Duration?> _loadLocalFile(String path) async {
+    final file = File(path);
+    if (!await file.exists()) {
+      throw StateError('Local audio missing: $path');
+    }
     final dur = await _player
-        .setAudioSource(AudioSource.uri(Uri.parse(url)), preload: true)
+        .setAudioSource(AudioSource.file(path), preload: true)
         .timeout(const Duration(seconds: 12));
+    _hostLocalPath = path;
+    _loadedUrl = 'local:$path';
+    if (dur != null && dur.inMilliseconds > 1000) {
+      playbackDuration.value = dur.inMilliseconds / 1000.0;
+    }
+    return dur;
+  }
+
+  Future<Duration?> _loadUrl(String url) async {
+    // Progressive disk cache — large tracks start playing before full download.
+    final source = LockCachingAudioSource(Uri.parse(url));
+    final dur = await _player
+        .setAudioSource(source, preload: true)
+        .timeout(_remoteLoadTimeout);
+    _hostLocalPath = null;
     _loadedUrl = url;
     if (dur != null && dur.inMilliseconds > 1000) {
       playbackDuration.value = dur.inMilliseconds / 1000.0;
     }
     return dur;
+  }
+
+  /// Host: start from device file immediately (no upload wait).
+  Future<void> playLocalFile({
+    required String localPath,
+    required String title,
+    double duration = 0,
+  }) async {
+    final me = currentUserId();
+    if (me == null || !canManageRoom()) return;
+    final replacing = session.value?.isActive == true && isUploader;
+    if (!canAdd && !replacing) return;
+
+    await runWithoutNaturalComplete(() async {
+      try {
+        await _playerOp(() => _player.stop(), label: 'local_stop');
+      } catch (_) {}
+      await _playerOp(
+        () async {
+          await _loadLocalFile(localPath);
+        },
+        label: 'local_load',
+        timeout: const Duration(seconds: 15),
+      );
+      if (duration > 1) playbackDuration.value = duration;
+      playbackPosition.value = 0;
+      await _applyVolume(playbackVolume.value);
+      await _playerOp(() => _player.play(), label: 'local_play');
+      unawaited(reassertPlaybackOutput());
+    });
+
+    // Local-only UI until CDN URL is published. Never heartbeat/persist yet.
+    _stopHeartbeatTimer();
+    session.value = RoomSharedAudioSession(
+      isActive: true,
+      audioUrl: 'local:$localPath',
+      title: title,
+      status: 'playing',
+      timestamp: 0,
+      duration: duration > 1 ? duration : playbackDuration.value,
+      volume: playbackVolume.value.clamp(0.0, 1.0),
+      startedBy: me,
+      startedByName: currentUsername(),
+    );
+  }
+
+  /// After upload finishes: publish CDN URL + current position for listeners.
+  /// Host keeps the local file source (no reload hitch).
+  Future<void> publishRemoteUrl({
+    required String audioUrl,
+    required String title,
+    double duration = 0,
+  }) async {
+    final me = currentUserId();
+    if (me == null || !canManageRoom()) return;
+
+    final pos = await _currentSeconds();
+    final dur = duration > 1
+        ? duration
+        : (playbackDuration.value > 1
+              ? playbackDuration.value
+              : (session.value?.duration ?? 0));
+    final playing = _player.playing || session.value?.isPlaying == true;
+
+    final newState = _withSyncKind({
+      'is_active': true,
+      'audio_url': audioUrl,
+      'title': title,
+      'status': playing ? 'playing' : 'paused',
+      'timestamp': pos,
+      'duration': dur,
+      'volume': playbackVolume.value.clamp(0.0, 1.0),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+      'started_by': me,
+      'started_by_name': currentUsername(),
+    }, 'control');
+
+    _lastLocalUpdatedAt = newState['updated_at'] as String?;
+    session.value = RoomSharedAudioSession.fromRoomState(newState);
+    // Keep host on local file; only stamp loaded URL for remote identity.
+    if (_hostLocalPath != null) {
+      _loadedUrl = audioUrl;
+    }
+    await _persistState(
+      newState,
+      updateSession: false,
+      broadcast: true,
+      immediateDb: true,
+    );
+    if (playing) _startHeartbeatTimer();
   }
 
   void _requestSeek(double seconds, {required bool wantPlaying}) {
@@ -328,6 +445,11 @@ class RoomSharedAudioSyncController {
   String? _lastAppliedControlUpdatedAt;
   double _lastSyncedRemoteTimestamp = 0;
   String? _loadedUrl;
+  /// Host keeps playing the device file while the CDN URL is published for
+  /// listeners — avoids reloading a huge network download on the host.
+  String? _hostLocalPath;
+  Timer? _bufferedSeekRetry;
+  DateTime? _lastBufferedSeekAttempt;
   bool _applying = false;
   bool _volumeDragActive = false;
   bool _volumeWriteInFlight = false;
@@ -853,6 +975,26 @@ class RoomSharedAudioSyncController {
     bool debouncedDb = false,
   }) async {
     final enriched = _enrichTimestamp(newState);
+    final url = enriched['audio_url']?.toString() ?? '';
+    // Never fan out a host device path — listeners cannot fetch it.
+    if (url.startsWith('local:')) {
+      if (updateSession) {
+        session.value = RoomSharedAudioSession(
+          isActive: enriched['is_active'] == true,
+          audioUrl: url,
+          title: enriched['title']?.toString() ?? 'Audio',
+          status: enriched['status']?.toString() ?? 'paused',
+          timestamp: (enriched['timestamp'] as num?)?.toDouble() ?? 0,
+          duration: (enriched['duration'] as num?)?.toDouble() ?? 0,
+          volume: RoomSharedAudioSession.normalizeVolume(enriched['volume']),
+          startedBy: enriched['started_by']?.toString(),
+          startedByName: enriched['started_by_name']?.toString(),
+          updatedAt: enriched['updated_at']?.toString(),
+        );
+      }
+      return;
+    }
+
     _lastLocalUpdatedAt = enriched['updated_at'] as String?;
     onLocalStateUpdate(enriched);
     if (updateSession) {
@@ -910,10 +1052,19 @@ class RoomSharedAudioSyncController {
   }) async {
     if (urlChanged) {
       _lastSyncedRemoteTimestamp = remoteTs;
+      // Large files need a moment to buffer before the first catch-up seek.
+      if (isPlaying && remoteTs > 0.5) {
+        _scheduleSeekWhenReady(remoteTs);
+      }
       return;
     }
 
     if (isHeartbeat) return;
+
+    if (!_playerReadyForSeek) {
+      _scheduleSeekWhenReady(remoteTs);
+      return;
+    }
 
     final local = await _currentSeconds();
 
@@ -938,6 +1089,31 @@ class RoomSharedAudioSyncController {
     if (local < remoteTs - _catchUpBehindThreshold) {
       _seekAndMark(remoteTs);
     }
+  }
+
+  void _scheduleSeekWhenReady(double remoteTs) {
+    final now = DateTime.now();
+    final last = _lastBufferedSeekAttempt;
+    if (last != null && now.difference(last) < const Duration(milliseconds: 700)) {
+      return;
+    }
+    _lastBufferedSeekAttempt = now;
+    _bufferedSeekRetry?.cancel();
+    _bufferedSeekRetry = Timer(const Duration(milliseconds: 900), () {
+      if (_halted || session.value?.isPlaying != true) return;
+      if (!_playerReadyForSeek) {
+        _scheduleSeekWhenReady(remoteTs);
+        return;
+      }
+      unawaited(() async {
+        final local = await _currentSeconds();
+        if (local < remoteTs - _syncSeekThreshold) {
+          _seekAndMark(remoteTs);
+        } else {
+          _lastSyncedRemoteTimestamp = remoteTs;
+        }
+      }());
+    });
   }
 
   void _markRemoteApplied(Map<String, dynamic>? stateMap, bool isControl) {
@@ -971,6 +1147,8 @@ class RoomSharedAudioSyncController {
           await _playerOp(() => _player.stop(), label: 'stop_inactive');
         } catch (_) {}
         _loadedUrl = null;
+        _hostLocalPath = null;
+        _bufferedSeekRetry?.cancel();
         _resetNaturalCompleteGuards();
         _markRemoteApplied(stateMap, isControl);
         _lastSyncedRemoteTimestamp = 0;
@@ -986,6 +1164,10 @@ class RoomSharedAudioSyncController {
       final urlChanged = _loadedUrl != next.audioUrl;
       final isVolume = syncKind == 'volume';
       final isTrackSwap = syncKind == 'track_swap';
+      // Host already playing the device file — keep it; only stamp the CDN URL.
+      final hostKeepsLocal = isUploader &&
+          _hostLocalPath != null &&
+          next.audioUrl.startsWith('http');
 
       _markRemoteApplied(stateMap, isControl || isTrackSwap);
 
@@ -1010,7 +1192,9 @@ class RoomSharedAudioSyncController {
       }
       if (next.duration > 1) playbackDuration.value = next.duration;
 
-      if (urlChanged || isTrackSwap) {
+      if (hostKeepsLocal && (urlChanged || isTrackSwap)) {
+        _loadedUrl = next.audioUrl;
+      } else if (urlChanged || isTrackSwap) {
         _resetNaturalCompleteGuards();
         try {
           await runWithoutNaturalComplete(() async {
@@ -1022,7 +1206,7 @@ class RoomSharedAudioSyncController {
                 await _loadUrl(next.audioUrl);
               },
               label: 'setUrl',
-              timeout: const Duration(seconds: 15),
+              timeout: _remoteLoadTimeout,
             );
             playbackPosition.value = 0;
             await _applyVolume(next.volume);
@@ -1142,6 +1326,8 @@ class RoomSharedAudioSyncController {
     stopRemotePoll();
     _dbDebounceTimer?.cancel();
     _liveVolumeBroadcastTimer?.cancel();
+    _bufferedSeekRetry?.cancel();
+    _hostLocalPath = null;
     await _positionSub?.cancel();
     await _durationSub?.cancel();
     await _completeSub?.cancel();

@@ -2092,13 +2092,9 @@ class _PartyScreenState extends ConsumerState<PartyScreen>
                             ),
                           ),
                         ),
-                  if (RoomListingCoverFrame.activeUrl(room) != null)
+                  if (RoomListingCoverFrame.isActive(room))
                     Positioned.fill(
-                      child: RoomListingCoverFrame(
-                        frameUrl: RoomListingCoverFrame.activeUrl(room)!,
-                        tag: RoomListingCoverFrame.activeTag(room),
-                        scale: HomeRefRoomCard.listingFrameScale,
-                      ),
+                      child: RoomListingCoverFrame.forRoom(room),
                     ),
                   Positioned(
                     top: 8,

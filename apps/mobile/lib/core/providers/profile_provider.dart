@@ -933,11 +933,10 @@ Future<Map<String, String?>?> fetchUserEquippedFrame(String userId) async {
       final si = item['shop_items'] as Map<String, dynamic>?;
       if (si == null) continue;
       final cat =
-          si['shop_categories']?['name']?.toString().toLowerCase() ?? '';
-      final isPhotoFrame =
-          cat == 'profile photo frame' ||
-          (cat.contains('frame') && !cat.contains('card'));
-      if (!isPhotoFrame) continue;
+          (si['shop_categories']?['name']?.toString().toLowerCase() ?? '')
+              .trim();
+      // Cover Frame = Hot listing only. Seat/profile rings are Profile photo frame.
+      if (cat != 'profile photo frame') continue;
       return {
         'image_url': si['image_url'] as String?,
         'svga_url': si['svga_url'] as String?,

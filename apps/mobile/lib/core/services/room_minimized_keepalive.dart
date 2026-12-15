@@ -19,6 +19,13 @@ class RoomMinimizedKeepAlive {
   static bool? _voiceOrbitCanPublish;
   static bool? _voiceLocalPublishing;
 
+  /// Chat + dedupe ids kept across minimize → reopen so the room does not
+  /// look freshly joined (welcome-only chat).
+  static String? _chatRoomId;
+  static List<Map<String, dynamic>>? _chatMessages;
+  static Set<String>? _chatMessageKeys;
+  static Set<String>? _chatSeenBroadcastIds;
+
   static int _orbitHealOwnerToken = 0;
   static int? _myOrbitHealToken;
   static Timer? _orbitHealDebounce;
@@ -52,6 +59,59 @@ class RoomMinimizedKeepAlive {
     _voiceMuted = null;
     _voiceOrbitCanPublish = null;
     _voiceLocalPublishing = null;
+  }
+
+  static void saveChatSession({
+    required String roomId,
+    required List<Map<String, dynamic>> messages,
+    required Set<String> messageKeys,
+    required Set<String> seenBroadcastIds,
+  }) {
+    final id = roomId.trim();
+    if (id.isEmpty) return;
+    _chatRoomId = id;
+    _chatMessages = [
+      for (final m in messages) Map<String, dynamic>.from(m),
+    ];
+    _chatMessageKeys = Set<String>.from(messageKeys);
+    _chatSeenBroadcastIds = Set<String>.from(seenBroadcastIds);
+    debugPrint(
+      '[KeepAlive] chat saved room=$id msgs=${_chatMessages!.length}',
+    );
+  }
+
+  /// One-shot restore for minimize resume. Returns null when nothing was
+  /// saved for [roomId].
+  static ({
+    List<Map<String, dynamic>> messages,
+    Set<String> messageKeys,
+    Set<String> seenBroadcastIds,
+  })?
+  takeChatSession(String roomId) {
+    final id = roomId.trim();
+    if (id.isEmpty || _chatRoomId != id || _chatMessages == null) {
+      return null;
+    }
+    final messages = _chatMessages!;
+    final keys = _chatMessageKeys ?? <String>{};
+    final seen = _chatSeenBroadcastIds ?? <String>{};
+    _chatRoomId = null;
+    _chatMessages = null;
+    _chatMessageKeys = null;
+    _chatSeenBroadcastIds = null;
+    debugPrint('[KeepAlive] chat restored room=$id msgs=${messages.length}');
+    return (
+      messages: messages,
+      messageKeys: keys,
+      seenBroadcastIds: seen,
+    );
+  }
+
+  static void clearChatSession() {
+    _chatRoomId = null;
+    _chatMessages = null;
+    _chatMessageKeys = null;
+    _chatSeenBroadcastIds = null;
   }
 
   static void claimOrbitTransportHeal() {
@@ -187,7 +247,8 @@ class RoomMinimizedKeepAlive {
     if (_timer == null &&
         _roomId == null &&
         _voiceSeatIndex == null &&
-        _myOrbitHealToken == null) {
+        _myOrbitHealToken == null &&
+        _chatRoomId == null) {
       return;
     }
     _timer?.cancel();
@@ -195,6 +256,8 @@ class RoomMinimizedKeepAlive {
     _roomId = null;
     _user = null;
     clearVoiceState();
+    // Chat is claimed on resume; do not clear here — stop() runs when the
+    // room screen reopens and still needs the snapshot.
     _generation += 1;
     releaseOrbitTransportHeal();
     debugPrint('[KeepAlive] stopped');

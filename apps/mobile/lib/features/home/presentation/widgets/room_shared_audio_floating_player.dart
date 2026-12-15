@@ -32,8 +32,8 @@ class RoomSharedAudioFloatingPlayer extends StatefulWidget {
 class RoomSharedAudioFloatingPlayerState
     extends State<RoomSharedAudioFloatingPlayer>
     with TickerProviderStateMixin {
-  static const double _panelWidth = 292;
-  static const double _panelHeight = 88;
+  static const double _panelWidth = 300;
+  static const double _panelHeight = 118;
   static const double _bubbleSize = 64;
 
   bool _minimized = false;
@@ -384,9 +384,9 @@ class RoomSharedAudioFloatingPlayerState
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: _panelWidth,
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.92),
+            color: Colors.black.withValues(alpha: 0.94),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
             boxShadow: [
@@ -402,17 +402,6 @@ class RoomSharedAudioFloatingPlayerState
             children: [
               Row(
                 children: [
-                  _iconBtn(
-                    icon: Icons.power_settings_new_rounded,
-                    color: Colors.white70,
-                    onTap: canControl
-                        ? () {
-                            _queue.cancelAutoAdvance();
-                            unawaited(_sync.stopAudio());
-                          }
-                        : null,
-                  ),
-                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       session.title,
@@ -432,54 +421,140 @@ class RoomSharedAudioFloatingPlayerState
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              ValueListenableBuilder<List<DeviceAudioEntry>>(
-                valueListenable: _queue.queue,
-                builder: (context, items, _) {
-                  final hasQueue = items.isNotEmpty;
+              const SizedBox(height: 2),
+              AnimatedBuilder(
+                animation: Listenable.merge([
+                  _sync.playbackVolume,
+                  _sync.effectiveVolume,
+                ]),
+                builder: (context, _) {
+                  final volume =
+                      (_volumeDragging
+                              ? (_dragVolume ?? _sync.playbackVolume.value)
+                              : _sync.effectiveVolume.value)
+                          .clamp(0.0, 1.0);
                   return Row(
                     children: [
                       Icon(
-                        (_volumeDragging
-                                    ? (_dragVolume ??
-                                          _sync.effectiveVolume.value)
-                                    : _sync.effectiveVolume.value) <=
-                                0.01
+                        volume <= 0.01
                             ? Icons.volume_off_rounded
                             : Icons.volume_up_rounded,
                         color: Colors.white70,
                         size: 18,
                       ),
                       Expanded(child: _buildVolumeSlider(canControl)),
-                      const SizedBox(width: 4),
-                      _roundBtn(
-                        icon: session.isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        enabled: canControl,
-                        onTap: canControl
-                            ? () => unawaited(_sync.togglePlayPause())
-                            : null,
-                      ),
-                      const SizedBox(width: 6),
-                      _roundBtn(
-                        icon: Icons.skip_next_rounded,
-                        enabled: canControl && hasQueue,
-                        onTap: canControl && hasQueue
-                            ? () => unawaited(_queue.skipToNext())
-                            : null,
-                      ),
-                      const SizedBox(width: 6),
-                      _roundBtn(
-                        icon: Icons.queue_music_rounded,
-                        enabled: widget.onOpenLibrary != null,
-                        onTap: widget.onOpenLibrary,
+                      SizedBox(
+                        width: 36,
+                        child: Text(
+                          '${(volume * 100).round()}%',
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   );
                 },
               ),
+              const SizedBox(height: 4),
+              ValueListenableBuilder<List<DeviceAudioEntry>>(
+                valueListenable: _queue.queue,
+                builder: (context, items, _) {
+                  final hasQueue = items.isNotEmpty;
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: _queue.loopOne,
+                    builder: (context, loopOne, _) {
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _transportBtn(
+                            icon: Icons.repeat_one_rounded,
+                            enabled: canControl,
+                            active: loopOne,
+                            onTap: canControl ? _queue.toggleLoopOne : null,
+                          ),
+                          _transportBtn(
+                            icon: Icons.skip_previous_rounded,
+                            enabled: canControl && hasQueue,
+                            onTap: canControl && hasQueue
+                                ? () => unawaited(_queue.skipToPrevious())
+                                : null,
+                          ),
+                          _playBtn(
+                            playing: session.isPlaying,
+                            enabled: canControl,
+                            onTap: canControl
+                                ? () => unawaited(_sync.togglePlayPause())
+                                : null,
+                          ),
+                          _transportBtn(
+                            icon: Icons.skip_next_rounded,
+                            enabled: canControl && hasQueue,
+                            onTap: canControl && hasQueue
+                                ? () => unawaited(_queue.skipToNext())
+                                : null,
+                          ),
+                          _transportBtn(
+                            icon: Icons.queue_music_rounded,
+                            enabled: widget.onOpenLibrary != null,
+                            onTap: widget.onOpenLibrary,
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _transportBtn({
+    required IconData icon,
+    required bool enabled,
+    VoidCallback? onTap,
+    bool active = false,
+  }) {
+    final color = !enabled
+        ? Colors.white38
+        : (active ? const Color(0xFF4FC3F7) : Colors.white);
+    return SizedBox(
+      width: 40,
+      height: 40,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        onPressed: enabled ? onTap : null,
+        icon: Icon(icon, color: color, size: 24),
+      ),
+    );
+  }
+
+  Widget _playBtn({
+    required bool playing,
+    required bool enabled,
+    VoidCallback? onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(
+            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            color: enabled
+                ? const Color(0xFF7E57C2)
+                : Colors.grey.withValues(alpha: 0.5),
+            size: 28,
           ),
         ),
       ),

@@ -46,11 +46,14 @@ class RoomSharedAudioQueueController {
   final ValueNotifier<int> currentIndex = ValueNotifier(-1);
   final ValueNotifier<String?> previewingPath = ValueNotifier(null);
   final ValueNotifier<bool> previewPlaying = ValueNotifier(false);
-  final ValueNotifier<bool> libraryLoading = ValueNotifier(true);
+  final ValueNotifier<bool> libraryLoading = ValueNotifier(false);
   final ValueNotifier<String?> libraryError = ValueNotifier(null);
   final ValueNotifier<bool> uploading = ValueNotifier(false);
   final ValueNotifier<String?> uploadingName = ValueNotifier(null);
+  final ValueNotifier<String?> uploadingPath = ValueNotifier(null);
   final ValueNotifier<String?> activityLabel = ValueNotifier(null);
+  /// When true, finishing a track replays the same index instead of advancing.
+  final ValueNotifier<bool> loopOne = ValueNotifier(false);
 
   final AudioPlayer _previewPlayer = AudioPlayer();
   StreamSubscription<void>? _previewCompleteSub;
@@ -79,23 +82,36 @@ class RoomSharedAudioQueueController {
   }
 
   Future<void> _loadInitial() async {
-    await Future.wait([loadPersistedQueue(), _loadUrlCache(), loadLibrary()]);
+    // Queue first so "Your queue" paints immediately; device scan can lag.
+    await Future.wait([loadPersistedQueue(), _loadUrlCache()]);
+    unawaited(loadLibrary());
   }
 
   Future<void> loadLibrary() async {
+    if (libraryLoading.value) return;
     libraryLoading.value = true;
     libraryError.value = null;
-    final files = await DeviceAudioLibrary.loadAudioFiles();
-    final merged = <DeviceAudioEntry>[];
-    final seen = <String>{};
-    for (final file in [...queue.value, ...files]) {
-      if (file.path.isEmpty || !seen.add(file.path)) continue;
-      merged.add(file);
-    }
-    library.value = merged;
-    libraryLoading.value = false;
-    if (merged.isEmpty) {
-      libraryError.value = 'No audio found or permission denied';
+    try {
+      // Device scan + permission dialog must not leave the sheet spinning.
+      final files = await DeviceAudioLibrary.loadAudioFiles().timeout(
+        const Duration(seconds: 12),
+        onTimeout: () {
+          debugPrint('[RoomAudioQueue] device scan timed out');
+          return const <DeviceAudioEntry>[];
+        },
+      );
+      // Device-only list. Do NOT merge the queue in — that made remove-from-
+      // queue reappear as a new "On this device" row for picker imports.
+      library.value = files;
+      if (files.isEmpty) {
+        libraryError.value = 'No audio found or permission denied';
+      }
+    } catch (e) {
+      debugPrint('[RoomAudioQueue] loadLibrary failed: $e');
+      libraryError.value = 'Could not load audio files';
+      library.value = const [];
+    } finally {
+      libraryLoading.value = false;
     }
   }
 
@@ -136,35 +152,27 @@ class RoomSharedAudioQueueController {
     }
   }
 
-  void _upsertLibrary(Iterable<DeviceAudioEntry> files) {
-    final next = <DeviceAudioEntry>[];
-    final seen = <String>{};
-    for (final file in [...files, ...library.value]) {
-      if (file.path.isEmpty || !seen.add(file.path)) continue;
-      next.add(file);
-    }
-    library.value = next;
-    if (next.isNotEmpty) libraryError.value = null;
-  }
-
   Future<void> importFiles(List<DeviceAudioEntry> files) async {
     if (files.isEmpty) return;
     final existing = await DeviceAudioLibrary.existingOnly(files);
     if (existing.isEmpty) return;
-    _upsertLibrary(existing);
     final nextQueue = List<DeviceAudioEntry>.from(queue.value);
     for (final file in existing) {
       if (!nextQueue.contains(file)) nextQueue.add(file);
     }
     queue.value = nextQueue;
     await _persistQueue();
+    // Warm CDN cache in the background so play starts faster for others.
+    for (final file in existing) {
+      unawaited(_ensureUploaded(file));
+    }
   }
 
   Future<void> addToQueue(DeviceAudioEntry file) async {
     if (queue.value.contains(file)) return;
     queue.value = [...queue.value, file];
-    _upsertLibrary([file]);
     await _persistQueue();
+    unawaited(_ensureUploaded(file));
   }
 
   Future<void> removeFromQueue(int index) async {
@@ -176,6 +184,13 @@ class RoomSharedAudioQueueController {
     );
     queue.value = next;
     await _persistQueue();
+  }
+
+  bool isUploading(DeviceAudioEntry file) {
+    if (!uploading.value) return false;
+    final path = uploadingPath.value;
+    if (path != null && path.isNotEmpty) return path == file.path;
+    return uploadingName.value == file.name;
   }
 
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
@@ -238,8 +253,6 @@ class RoomSharedAudioQueueController {
     DeviceAudioEntry file, {
     required bool allowReplaceOwnTrack,
   }) async {
-    if (uploading.value) return 'Already uploading a track';
-
     final sessionActive = _sync.session.value?.isActive == true;
     if (sessionActive && !_sync.canAdd) {
       final canReplace = allowReplaceOwnTrack && _sync.isUploader;
@@ -250,37 +263,43 @@ class RoomSharedAudioQueueController {
 
     await stopPreview();
 
+    final durationSec = (file.durationMs ?? 0) / 1000.0;
     final cachedUrl = await _lookupCachedUrl(file);
-    final needsUpload = cachedUrl == null;
-    if (needsUpload) {
-      uploading.value = true;
-      uploadingName.value = file.name;
-      activityLabel.value = 'Uploading ${file.name}…';
-    } else {
-      activityLabel.value = 'Playing ${file.name}…';
-    }
 
     try {
-      final url = cachedUrl ?? await _ensureUploaded(file);
-      if (url == null) return 'Could not upload ${file.name}';
+      // Host hears immediately from disk — no wait on multi‑MB upload.
+      activityLabel.value = 'Playing ${file.name}…';
+      await _sync.playLocalFile(
+        localPath: file.path,
+        title: file.name,
+        duration: durationSec,
+      );
 
-      final durationSec = (file.durationMs ?? 0) / 1000.0;
-      if (sessionActive && allowReplaceOwnTrack && _sync.isUploader) {
-        await _sync.swapActiveTrack(
-          audioUrl: url,
+      if (cachedUrl != null) {
+        await _sync.publishRemoteUrl(
+          audioUrl: cachedUrl,
           title: file.name,
           duration: durationSec,
         );
-      } else {
-        if (!_sync.canAdd) {
-          return 'Room audio is already playing. Ask the person who started it to stop first.';
-        }
-        await _sync.playAudio(
-          audioUrl: url,
-          title: file.name,
-          duration: durationSec,
-        );
+        activityLabel.value = null;
+        return null;
       }
+
+      uploading.value = true;
+      uploadingName.value = file.name;
+      uploadingPath.value = file.path;
+      activityLabel.value = 'Sharing ${file.name} with the room…';
+
+      final url = await _ensureUploaded(file);
+      if (url == null) {
+        return 'Could not upload ${file.name} — others cannot hear it yet';
+      }
+
+      await _sync.publishRemoteUrl(
+        audioUrl: url,
+        title: file.name,
+        duration: durationSec,
+      );
       activityLabel.value = null;
       return null;
     } catch (e) {
@@ -288,6 +307,7 @@ class RoomSharedAudioQueueController {
     } finally {
       uploading.value = false;
       uploadingName.value = null;
+      uploadingPath.value = null;
     }
   }
 
@@ -402,6 +422,14 @@ class RoomSharedAudioQueueController {
         ? fileName.split('.').last.toLowerCase()
         : 'mp3';
     final objectPath = '$userId/room_audio/by_file/$cacheKey.$ext';
+    final contentType = switch (ext) {
+      'mp3' || 'mpeg' => 'audio/mpeg',
+      'm4a' || 'aac' => 'audio/mp4',
+      'wav' => 'audio/wav',
+      'ogg' => 'audio/ogg',
+      'flac' => 'audio/flac',
+      _ => 'audio/mpeg',
+    };
 
     final storage = Supabase.instance.client.storage.from('chat_assets');
     final publicUrl = storage.getPublicUrl(objectPath);
@@ -410,11 +438,18 @@ class RoomSharedAudioQueueController {
       await storage.upload(
         objectPath,
         file,
-        fileOptions: const FileOptions(upsert: true),
+        fileOptions: FileOptions(
+          upsert: true,
+          contentType: contentType,
+          cacheControl: 'public, max-age=31536000, immutable',
+        ),
       );
     } catch (e) {
       debugPrint('[RoomAudioQueue] upload note: $e');
-      if (publicUrl.isNotEmpty) return publicUrl;
+      if (publicUrl.isNotEmpty) {
+        // Object may already exist from a prior success — reuse CDN URL.
+        return publicUrl;
+      }
       rethrow;
     }
 
@@ -465,6 +500,16 @@ class RoomSharedAudioQueueController {
           currentIndex.value = resolved;
         } else if (resolved < 0) {
           currentIndex.value = 0;
+        }
+
+        if (loopOne.value && currentIndex.value >= 0) {
+          final name = queue.value[currentIndex.value].name;
+          activityLabel.value = 'Repeating: $name';
+          final error = await _playFile(
+            queue.value[currentIndex.value],
+            allowReplaceOwnTrack: true,
+          );
+          if (error == null) return;
         }
 
         var next = RoomSharedAudioQueueLogic.nextIndex(
@@ -524,6 +569,28 @@ class RoomSharedAudioQueueController {
     await playQueueAt(next);
   }
 
+  Future<void> skipToPrevious() async {
+    if (!_sync.canControl) return;
+    final length = queue.value.length;
+    if (length <= 0) return;
+    // Restart current track if already past the first few seconds.
+    final pos = _sync.playbackPosition.value;
+    if (pos > 3 && currentIndex.value >= 0) {
+      await _sync.seekTo(0);
+      return;
+    }
+    final prev = RoomSharedAudioQueueLogic.previousIndex(
+      currentIndex: currentIndex.value,
+      length: length,
+    );
+    if (prev < 0) return;
+    await playQueueAt(prev);
+  }
+
+  void toggleLoopOne() {
+    loopOne.value = !loopOne.value;
+  }
+
   Future<void> dispose() async {
     _sync.onNaturalComplete = null;
     _sync.isQueueAdvancing = null;
@@ -547,5 +614,6 @@ class RoomSharedAudioQueueController {
     uploading.dispose();
     uploadingName.dispose();
     activityLabel.dispose();
+    loopOne.dispose();
   }
 }

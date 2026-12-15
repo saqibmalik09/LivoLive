@@ -68,7 +68,9 @@ function showDurationMs(gift) {
 }
 async function loadGiftFromDb(giftId) {
   const { rows: rows } = await db.giftQuery(
-    `SELECT si.id, si.name, si.price_coins,\n            coalesce(si.image_url, '') AS icon_url,\n            si.svga_url, si.is_full_screen,\n            (to_jsonb(si)->>'show_duration_ms')::int AS show_duration_ms,\n            lower(coalesce(sc.name, '')) AS category_name\n     FROM public.shop_items si\n     LEFT JOIN public.shop_categories sc ON sc.id = si.category_id\n     WHERE si.id = $1 AND si.is_active = TRUE\n     LIMIT 1`,
+    // Match the mobile gift catalog: icon falls back to svga_url when
+    // image_url is blank. Peers used to get an empty gift_icon and drop FX.
+    `SELECT si.id, si.name, si.price_coins,\n            coalesce(nullif(trim(si.image_url), ''), nullif(trim(si.svga_url), ''), '') AS icon_url,\n            si.svga_url, si.is_full_screen,\n            (to_jsonb(si)->>'show_duration_ms')::int AS show_duration_ms,\n            lower(coalesce(sc.name, '')) AS category_name\n     FROM public.shop_items si\n     LEFT JOIN public.shop_categories sc ON sc.id = si.category_id\n     WHERE si.id = $1 AND si.is_active = TRUE\n     LIMIT 1`,
     [giftId],
   );
   return rows[0] || null;

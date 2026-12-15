@@ -34,6 +34,12 @@ class RoomSharedAudioQueueLogic {
     return (currentIndex + 1) % length;
   }
 
+  static int previousIndex({required int currentIndex, required int length}) {
+    if (length <= 0) return -1;
+    if (currentIndex < 0) return 0;
+    return (currentIndex - 1 + length) % length;
+  }
+
   static int remapIndexAfterRemove({
     required int removedIndex,
     required int currentIndex,

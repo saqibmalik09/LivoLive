@@ -48,6 +48,13 @@ class RoomRealtimeSocket {
   final List<MapEntry<String, Map<String, dynamic>>> _prejoinBuffer = [];
   static const int _prejoinBufferMax = 120;
   static const String prejoinSnapshotKey = '__snapshot__';
+  // While the room UI is minimized the State is disposed and its onEvent
+  // returns early on !mounted — gifts/chat would be lost. Buffer them here
+  // until the screen reclaims the socket.
+  String? _minimizeBufferRoomId;
+  final List<MapEntry<String, Map<String, dynamic>>> _minimizeBuffer = [];
+  Map<String, dynamic>? _minimizeSnapshot;
+  static const int _minimizeBufferMax = 200;
   // LiveKit session handed to us by a join or sit ack, waiting to be consumed
   // by the voice engine. See takeVoiceSession.
   Map<String, dynamic>? _prefetchedVoice;
@@ -435,6 +442,63 @@ class RoomRealtimeSocket {
     _prejoinBuffer.clear();
   }
 
+  /// Install buffer handlers so room events are kept while the UI is gone.
+  void beginMinimizeBuffer(String roomId) {
+    final id = roomId.trim();
+    if (id.isEmpty) return;
+    _minimizeBufferRoomId = id;
+    _minimizeBuffer.clear();
+    _minimizeSnapshot = null;
+    onEvent = (event, data) {
+      _bufferMinimize(event, data);
+    };
+    onSnapshot = (snap) {
+      if (_minimizeBufferRoomId == null) return;
+      _minimizeSnapshot = Map<String, dynamic>.from(snap);
+    };
+    debugPrint('[Gateway] minimize buffer on room=$id');
+  }
+
+  void _bufferMinimize(String key, Map<String, dynamic> data) {
+    if (_minimizeBufferRoomId == null) return;
+    if (_minimizeBuffer.length >= _minimizeBufferMax) {
+      _minimizeBuffer.removeAt(0);
+    }
+    _minimizeBuffer.add(MapEntry(key, Map<String, dynamic>.from(data)));
+  }
+
+  bool get isMinimizeBuffering => _minimizeBufferRoomId != null;
+
+  /// Events (and optional latest snapshot) held while minimized. Clears the
+  /// buffer; callers must have already installed live handlers.
+  ({
+    List<MapEntry<String, Map<String, dynamic>>> events,
+    Map<String, dynamic>? snapshot,
+  })
+  claimMinimizeBuffer(String roomId) {
+    if (_minimizeBufferRoomId != roomId) {
+      return (events: const [], snapshot: null);
+    }
+    final events = List<MapEntry<String, Map<String, dynamic>>>.of(
+      _minimizeBuffer,
+    );
+    final snap = _minimizeSnapshot;
+    _minimizeBufferRoomId = null;
+    _minimizeBuffer.clear();
+    _minimizeSnapshot = null;
+    debugPrint(
+      '[Gateway] minimize buffer claimed room=$roomId '
+      'events=${events.length} snap=${snap != null}',
+    );
+    return (events: events, snapshot: snap);
+  }
+
+  void clearMinimizeBuffer() {
+    _minimizeBufferRoomId = null;
+    _minimizeBuffer.clear();
+    _minimizeSnapshot = null;
+  }
+
   Future<Map<String, dynamic>?> joinRoom({
     required String roomId,
     required Map<String, dynamic> user,
@@ -482,6 +546,13 @@ class RoomRealtimeSocket {
     _pendingUser = Map<String, dynamic>.from(user);
     _joinedUser = Map<String, dynamic>.from(user);
     await ensureConnected();
+
+    // Minimize → reopen keeps the socket in the room. Re-emitting room:join
+    // made presence flash "entered" again and felt like a cold start.
+    if (_joinedRoomId == roomId && isConnected) {
+      debugPrint('[Gateway] already joined room=$roomId — skip rejoin');
+      return {'ok': true, 'already_joined': true};
+    }
 
     final previousRoomId = _joinedRoomId;
     if (previousRoomId != null &&
@@ -553,6 +624,7 @@ class RoomRealtimeSocket {
     required Map<String, dynamic> user,
   }) async {
     if (_prejoinRoomId == roomId) _clearPrejoin();
+    if (_minimizeBufferRoomId == roomId) clearMinimizeBuffer();
     if (_pendingRoomId == roomId) {
       _pendingRoomId = null;
       _pendingUser = null;

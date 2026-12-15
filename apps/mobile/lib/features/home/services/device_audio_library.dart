@@ -58,10 +58,13 @@ class DeviceAudioLibrary {
   static Future<List<DeviceAudioEntry>> loadAudioFiles() async {
     if (kIsWeb) return [];
 
-    final granted = await _requestPermission();
-    if (!granted) return [];
-
     try {
+      final granted = await _requestPermission().timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => false,
+      );
+      if (!granted) return [];
+
       if (Platform.isAndroid) {
         return _scanAndroid();
       }
@@ -90,15 +93,17 @@ class DeviceAudioLibrary {
       if (dirs != null) roots.addAll(dirs);
     }
 
+    // Music + Download only. DCIM is huge photo trees and made the sheet
+    // spin for a long time with almost no audio payoff.
     roots.addAll([
       Directory('/storage/emulated/0/Music'),
       Directory('/storage/emulated/0/Download'),
-      Directory('/storage/emulated/0/DCIM'),
+      Directory('/storage/emulated/0/Podcasts'),
     ]);
 
     for (final dir in roots) {
       if (!await dir.exists()) continue;
-      await _scanDirectory(dir, entries, seen, maxDepth: 4);
+      await _scanDirectory(dir, entries, seen, maxDepth: 3);
     }
 
     entries.sort(

@@ -112,9 +112,13 @@ class SeatWearCache {
           'image_url': user['frame_image_url'],
           'svga_url': user['frame_svga_url'],
         });
-        _frames[userId] = _Slot(frame, DateTime.now());
-        _persistFrame(userId, frame);
-        frameKnown = true;
+        // Drop empty / cover-only payloads so a bad gateway wear attach
+        // cannot pin a listing cover onto the seat forever via Hive.
+        if (frame != null) {
+          _frames[userId] = _Slot(frame, DateTime.now());
+          _persistFrame(userId, frame);
+          frameKnown = true;
+        }
       }
       if (!badgesKnown && user['badges'] is List) {
         final badges = _badgeMaps(user['badges']);
@@ -253,11 +257,9 @@ class SeatWearCache {
         if (shop == null) continue;
         final category = _shopCategoryName(
           shop['shop_categories'],
-        ).toLowerCase();
-        final isFrame =
-            category == 'profile photo frame' ||
-            (category.contains('frame') && !category.contains('card'));
-        if (!isFrame) continue;
+        ).toLowerCase().trim();
+        // Strict: Cover Frame is Hot-listing only. Never seat rings.
+        if (category != 'profile photo frame') continue;
         frame = _cleanFrame({
           'image_url': shop['image_url'],
           'svga_url': shop['svga_url'],

@@ -544,6 +544,7 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
         batchId: batchId,
         svgaUrl: animationFields.svgaUrl,
         isFullScreen: animationFields.isFullScreen,
+        fallbackIconUrl: animationFields.giftIcon,
       );
     }
 
@@ -561,7 +562,9 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
         quantity: animationFields.quantity,
         isFullScreen: animationFields.isFullScreen,
         svgaUrl: animationFields.svgaUrl,
-        playFullScreenSvga: false,
+        // Peers need the SVGA when icon was blank on the wire; sender already
+        // played optimistic FX via onGiftSent.
+        playFullScreenSvga: true,
         isLuckyGift: animationFields.isLuckyGift,
         isLuckyProGift: animationFields.isLuckyProGift,
       );
@@ -705,13 +708,28 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
     String? emojiId,
     String? eventId,
   }) async {
-    await _sendRoomBroadcast(RoomLiveBroadcast.micEmoji, {
+    final payload = <String, dynamic>{
       if (eventId != null) 'event_id': eventId,
       'seat_index': seatIndex,
       'image_url': imageUrl,
       if (svgaUrl != null && svgaUrl.isNotEmpty) 'svga_url': svgaUrl,
       if (emojiId != null) 'emoji_id': emojiId,
-    });
+    };
+    // Gateway path so every peer in the socket room sees the seat FX even
+    // when Zego / Supabase broadcast is down.
+    if (AppConstants.useRealtimeGateway) {
+      try {
+        await RoomRealtimeSocket.instance.publish(
+          roomId: widget.room['id'].toString(),
+          event: RoomLiveBroadcast.micEmoji,
+          data: payload,
+        );
+        return;
+      } catch (e) {
+        debugPrint('[Gateway] micEmoji publish failed: $e');
+      }
+    }
+    await _sendRoomBroadcast(RoomLiveBroadcast.micEmoji, payload);
   }
 
   void _handleRoomEntranceBroadcast(Map<String, dynamic> payload) {

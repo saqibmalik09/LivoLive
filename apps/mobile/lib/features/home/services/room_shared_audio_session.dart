@@ -62,7 +62,8 @@ class RoomSharedAudioSession {
     if (state == null) return null;
     if (state['is_active'] != true) return null;
     final url = state['audio_url']?.toString() ?? '';
-    if (url.isEmpty) return null;
+    // Device paths must never sync to other clients.
+    if (url.isEmpty || url.startsWith('local:')) return null;
 
     return RoomSharedAudioSession(
       isActive: true,

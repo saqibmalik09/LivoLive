@@ -37,6 +37,7 @@ import 'package:sk_live/core/providers/inventory_provider.dart';
 import 'package:sk_live/core/providers/active_room_provider.dart';
 import 'package:sk_live/core/providers/wallet_coins_provider.dart';
 import 'package:sk_live/core/providers/home_provider.dart';
+import 'package:sk_live/core/providers/home_rooms_pagination_provider.dart';
 import 'package:sk_live/core/providers/staff_provider.dart';
 import 'package:sk_live/features/home/services/room_chat_image_service.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
@@ -798,6 +799,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       if (selfId != null) {
         _entranceHandledUserIds.add(selfId);
         _knownPresenceUserIds.add(selfId);
+      }
+      // Restore chat before gateway handlers claim the minimize buffer so
+      // gifts/chat that arrived while bubbled are appended, not wiped.
+      final saved = RoomMinimizedKeepAlive.takeChatSession(roomId);
+      if (saved != null) {
+        _messages.addAll(saved.messages);
+        _messageKeys.addAll(saved.messageKeys);
+        _seenBroadcastEventIds.addAll(saved.seenBroadcastIds);
       }
     }
 
@@ -1601,6 +1610,17 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       }
     }
 
+    // Gifts/chat that arrived while the floating bubble was up.
+    final minimized = socket.claimMinimizeBuffer(roomId);
+    if (minimized.snapshot != null) {
+      _applyGatewaySnapshot(minimized.snapshot!);
+    }
+    if (minimized.events.isNotEmpty) {
+      for (final entry in minimized.events) {
+        _dispatchGatewayRoomEvent(entry.key, entry.value);
+      }
+    }
+
     try {
       await socket.ensureConnected();
       final userPayload = {
@@ -1615,7 +1635,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         _presenceSnapshotBootstrap = false;
       });
 
-      devLog('[SEAT] gateway joinRoom start room=$roomId');
+      final alreadyJoined =
+          _resumingMinimizedSession && socket.isJoinedTo(roomId);
+      devLog(
+        '[SEAT] gateway joinRoom start room=$roomId '
+        'resume=$alreadyJoined',
+      );
       final joinSw = Stopwatch()..start();
       final joinRes = await socket.joinRoom(roomId: roomId, user: userPayload);
       if (joinRes?['ok'] != true) {
@@ -1630,9 +1655,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         return;
       }
       _gatewayJoinReady = true;
+      if (alreadyJoined || joinRes?['already_joined'] == true) {
+        // Soft seat refresh without a second presence join fan-out.
+        unawaited(socket.requestSnapshot(roomId));
+      }
       devLog(
         '[SEAT] gateway joinRoom OK ms=${joinSw.elapsedMilliseconds} '
-        'joined=${socket.joinedRoomId}',
+        'joined=${socket.joinedRoomId} '
+        'already=${joinRes?['already_joined'] == true}',
       );
 
       final selfId = _normalizePresenceUserId(myUser['id']);
@@ -2314,6 +2344,21 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         content.contains('entered the room');
   }
 
+  /// True when [url] is this room's listing Cover Frame (Hot card overlay).
+  bool _isRoomCoverFrameAsset(String? url) {
+    final needle = url?.trim() ?? '';
+    if (needle.isEmpty) return false;
+    final room = _roomData ?? widget.room;
+    for (final key in const [
+      'cover_frame_url',
+      'cover_frame_svga_url',
+    ]) {
+      final v = room[key]?.toString().trim() ?? '';
+      if (v.isNotEmpty && v == needle) return true;
+    }
+    return false;
+  }
+
   List<Map<String, dynamic>> _buildAllTabMessages() {
     final roomMessages = _messages.where((m) {
       if (m['type'] == 'lucky_win' || m['type']?.toString() == 'mic_emoji') {
@@ -2518,7 +2563,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       _currentUserRole == 'admin' ||
       _isSuperAdmin;
 
-  bool get _canUseRoomAudio => _canManageRoom && _mySeatIndex != null;
+  /// Host / room managers can open playlist without sitting a mic.
+  bool get _canUseRoomAudio => _canManageRoom;
 
   bool get _showRoomSpending {
     final v = _roomData?['show_spending'] ?? widget.room['show_spending'];
@@ -4954,21 +5000,96 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   Future<void> _loadChatAndWelcome() async {
     await _fetchRoomDetails();
-    if (mounted) {
-      _clearChatMessages();
-      _addLocalSystemMessage(_kRoomEntryWarning);
-      _addLocalSystemMessage('Welcome to ${_roomData!['title']}!');
+    if (!mounted) return;
 
-      final selfName =
-          ref.read(userProfileProvider).value?['username'] ?? 'User';
-      _addLocalSystemMessage(
-        '$selfName entered the room',
-        aboutUserId: Supabase.instance.client.auth.currentUser?.id,
-      );
+    // Minimize resume: chat was restored in initState; skip welcome wipe so
+    // the room does not look brand new. Buffer + history fill any gap.
+    if (_resumingMinimizedSession) {
+      if (_messages.isNotEmpty) {
+        _notifyChatListChanged();
+        _scrollToBottom();
+      }
+      await _fetchRecentChatHistory();
+      return;
     }
+
+    _clearChatMessages();
+    _addLocalSystemMessage(_kRoomEntryWarning);
+    _addLocalSystemMessage('Welcome to ${_roomData!['title']}!');
+
+    final selfName =
+        ref.read(userProfileProvider).value?['username'] ?? 'User';
+    _addLocalSystemMessage(
+      '$selfName entered the room',
+      aboutUserId: Supabase.instance.client.auth.currentUser?.id,
+    );
+    unawaited(_fetchRecentChatHistory());
   }
 
-  Future<void> _fetchMessages() async {}
+  Future<void> _fetchMessages() async {
+    await _fetchRecentChatHistory();
+  }
+
+  /// Recent room chat from Postgres (bounded). Deduped via [_messageKeys].
+  Future<void> _fetchRecentChatHistory() async {
+    final roomId = widget.room['id']?.toString();
+    if (roomId == null || roomId.isEmpty) return;
+    final clearedAt = _roomData?['chat_cleared_at']?.toString();
+    try {
+      // Filters must come before order/limit (PostgrestTransformBuilder).
+      var filtered = Supabase.instance.client
+          .from('room_messages')
+          .select(
+            'id, user_id, content, type, created_at, metadata, '
+            'user:users!room_messages_user_id_fkey(id, username, avatar_url)',
+          )
+          .eq('room_id', roomId);
+      if (clearedAt != null && clearedAt.isNotEmpty) {
+        filtered = filtered.gte('created_at', clearedAt);
+      }
+      final rows = await filtered
+          .order('created_at', ascending: false)
+          .limit(80);
+      if (!mounted || rows is! List) return;
+
+      var added = false;
+      for (final row in rows.reversed) {
+        if (row is! Map) continue;
+        final msg = Map<String, dynamic>.from(row);
+        final type = msg['type']?.toString() ?? 'chat';
+        // History is for the transcript only — never replay gift flights.
+        if (type == 'mic_emoji') continue;
+        if (_tryAppendChatMessage(msg, scroll: false)) added = true;
+      }
+      if (added) _scrollToBottom();
+    } catch (e) {
+      // FK name can differ across envs — retry without the user embed.
+      debugPrint('[RoomLive] chat history (embed) failed: $e');
+      try {
+        var filtered = Supabase.instance.client
+            .from('room_messages')
+            .select('id, user_id, content, type, created_at, metadata')
+            .eq('room_id', roomId);
+        if (clearedAt != null && clearedAt.isNotEmpty) {
+          filtered = filtered.gte('created_at', clearedAt);
+        }
+        final rows = await filtered
+            .order('created_at', ascending: false)
+            .limit(80);
+        if (!mounted || rows is! List) return;
+        var added = false;
+        for (final row in rows.reversed) {
+          if (row is! Map) continue;
+          final msg = Map<String, dynamic>.from(row);
+          if (msg['type']?.toString() == 'mic_emoji') continue;
+          if (_tryAppendChatMessage(msg, scroll: false)) added = true;
+        }
+        if (added) _scrollToBottom();
+      } catch (e2) {
+        debugPrint('[RoomLive] chat history failed: $e2');
+      }
+    }
+  }
 
   void _clearMentionPicker() {
     _mentionQuery = null;
@@ -5888,6 +6009,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         orbitCanPublish: _orbitCanPublish,
         localPublishing: _isLocalPublishing,
       );
+      RoomMinimizedKeepAlive.saveChatSession(
+        roomId: widget.room['id'].toString(),
+        messages: _messages,
+        messageKeys: _messageKeys,
+        seenBroadcastIds: _seenBroadcastEventIds,
+      );
       RoomMinimizedKeepAlive.start(
         roomId: widget.room['id'].toString(),
         user: RoomMinimizedKeepAlive.userPayload(profile: profile),
@@ -6060,6 +6187,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
 
     if (keepZegoAlive) {
+      // Dead State's onEvent drops everything on !mounted — buffer instead.
+      if (AppConstants.useRealtimeGateway) {
+        RoomRealtimeSocket.instance.beginMinimizeBuffer(roomId);
+      }
       RoomMediaKeepAlive.retain(
         forRoomId: roomId,
         youtubeSync: _youtubeSync,
@@ -6093,7 +6224,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
 
     BackgroundService.stop();
+    RoomMinimizedKeepAlive.clearChatSession();
     RoomMinimizedKeepAlive.stop();
+    if (AppConstants.useRealtimeGateway) {
+      RoomRealtimeSocket.instance.clearMinimizeBuffer();
+    }
 
     _releaseEntrancePattiGate();
     _entranceController?.dispose();
@@ -9111,10 +9246,17 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                 if (frame == null) {
                                   return const SizedBox.shrink();
                                 }
-                                final imageUrl = frame['image_url'];
-                                final svgaUrl = frame['svga_url'];
+                                final imageUrl = frame['image_url']?.toString();
+                                final svgaUrl = frame['svga_url']?.toString();
 
-                                if (imageUrl == null && svgaUrl == null) {
+                                if ((imageUrl == null || imageUrl.isEmpty) &&
+                                    (svgaUrl == null || svgaUrl.isEmpty)) {
+                                  return const SizedBox.shrink();
+                                }
+                                // Cover Frame belongs on Hot listing cards only.
+                                // Never paint it as a seat profile ring.
+                                if (_isRoomCoverFrameAsset(imageUrl) ||
+                                    _isRoomCoverFrameAsset(svgaUrl)) {
                                   return const SizedBox.shrink();
                                 }
 
@@ -9130,8 +9272,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                       width: frameSize,
                                       height: frameSize,
                                       child: DeferredSeatFrame(
-                                        imageUrl: imageUrl?.toString(),
-                                        svgaUrl: svgaUrl?.toString(),
+                                        imageUrl: imageUrl,
+                                        svgaUrl: svgaUrl,
                                         memCacheWidth:
                                             (frameSize * 2.5).round().clamp(
                                               160,
@@ -10312,6 +10454,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      showDragHandle: false,
+      enableDrag: true,
+      useSafeArea: true,
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width,
+        minWidth: MediaQuery.sizeOf(context).width,
+      ),
       builder: (context) => RoomMicEmojiSheet(
         roomId: widget.room['id'].toString(),
         seatIndex: _mySeatIndex!,
@@ -10444,6 +10593,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       if (targetId.isNotEmpty && !targetIds.contains(targetId)) {
         targetIds.add(targetId);
       }
+    }
+    // Catalog uses image_url ?? svga_url as icon. Gateway used to send a blank
+    // gift_icon when image_url was empty — peers then skipped the flight.
+    if (giftIcon.isEmpty && svgaUrl.isNotEmpty) {
+      giftIcon = svgaUrl;
+      if (!isFullScreen) isFullScreen = true;
     }
     GiftShowDuration.remember(
       svgaUrl: svgaUrl,
@@ -10931,7 +11086,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     bool isLuckyProGift = false,
   }) {
     if (targetIds.isEmpty) return;
-    if (giftIcon.isEmpty && !(isFullScreen && svgaUrl.isNotEmpty)) return;
+    // Peers must see the same FX as the sender even when the shop row has
+    // svga_url but no image_url (sender already had a local icon fallback).
+    var resolvedIcon = giftIcon;
+    var resolvedFullScreen = isFullScreen;
+    if (resolvedIcon.isEmpty && svgaUrl.isNotEmpty) {
+      resolvedIcon = svgaUrl;
+      resolvedFullScreen = true;
+    }
+    if (resolvedIcon.isEmpty &&
+        !(resolvedFullScreen && svgaUrl.isNotEmpty)) {
+      return;
+    }
 
     // The sender's optimistic copy and the settled echo of the same gift
     // share a batch id; count it once.
@@ -10946,7 +11112,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           senderId: senderId,
           qty: quantity,
           isLuckyPro: isLuckyProGift,
-          giftIcon: giftIcon,
+          giftIcon: resolvedIcon,
         );
         _maybeEnqueueLuckyCountReached(
           senderId: senderId,
@@ -10965,7 +11131,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     // Lucky: quick off-centre → seat flight — no hold, no full-screen SVGA.
     if (luckySeatOnly) {
-      if (giftIcon.isEmpty) return;
+      if (resolvedIcon.isEmpty) return;
       // Prefer seated receivers, but never drop the flight if seat sync is
       // lagging — fall back to every target so the icon still flies.
       final seatedTargets = <String>[];
@@ -10979,7 +11145,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           dedupeKey: dedupeKey,
           senderId: '__gift_spawn__',
           targetIds: flyTargets,
-          imageUrl: giftIcon,
+          imageUrl: resolvedIcon,
           quantity: quantity,
           isFullScreen: false,
           svgaUrl: '',
@@ -10997,14 +11163,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // Full screen goes through the batch guard, never straight from the flight
     // manager: the sender's own send and the echo of it are one gift, and the
     // unguarded path played the SVGA for them a second time.
-    if (playFullScreenSvga && isFullScreen && svgaUrl.isNotEmpty) {
+    if (playFullScreenSvga && resolvedFullScreen && svgaUrl.isNotEmpty) {
       _maybeShowFullScreenGiftAnimation(
         batchId: dedupeKey ?? '',
         svgaUrl: svgaUrl,
         isFullScreen: true,
-        fallbackIconUrl: giftIcon,
+        fallbackIconUrl: resolvedIcon,
       );
-      if (giftIcon.isEmpty && dedupeKey != null && dedupeKey.isNotEmpty) {
+      if (resolvedIcon.isEmpty && dedupeKey != null && dedupeKey.isNotEmpty) {
         _giftFlightController.markPlayed(dedupeKey);
       }
     }
@@ -11014,11 +11180,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         dedupeKey: dedupeKey,
         senderId: '__gift_spawn__',
         targetIds: targetIds,
-        imageUrl: giftIcon,
+        imageUrl: resolvedIcon,
         quantity: quantity,
         isFullScreen: false,
         svgaUrl: svgaUrl,
-        holdAtCenter: !(isFullScreen && svgaUrl.isNotEmpty),
+        holdAtCenter: !(resolvedFullScreen && svgaUrl.isNotEmpty),
         comboKey: senderId,
         resolveOffset: (userId) {
           if (userId == '__gift_spawn__') {
@@ -12196,10 +12362,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // postgres insert arrived before the socket event.
     final dedupeKey = batchId.isNotEmpty ? batchId : messageId;
 
-    final giftIcon = metadata['gift_icon']?.toString() ?? '';
+    var giftIcon = metadata['gift_icon']?.toString() ?? '';
     final quantity = (metadata['quantity'] as num?)?.toInt() ?? 1;
-    final isFullScreen = _truthyBool(metadata['is_full_screen']);
+    var isFullScreen = _truthyBool(metadata['is_full_screen']);
     final svgaUrl = metadata['svga_url']?.toString() ?? '';
+    if (giftIcon.isEmpty && svgaUrl.isNotEmpty) {
+      giftIcon = svgaUrl;
+      isFullScreen = true;
+    }
     GiftShowDuration.remember(
       svgaUrl: svgaUrl,
       iconUrl: giftIcon,
@@ -12235,7 +12405,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       quantity: quantity,
       isFullScreen: isFullScreen,
       svgaUrl: svgaUrl,
-      playFullScreenSvga: false,
+      playFullScreenSvga: true,
       isLuckyGift: isLuckyGift,
       isLuckyProGift: isLuckyProGift,
     );
@@ -12397,43 +12567,52 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             // should open that person — previously the name was inert and
             // there was no way to reach their profile from the notice.
             final entryUserId = msg['user_id']?.toString() ?? '';
+            final maxBubbleW = MediaQuery.sizeOf(context).width *
+                ((isSkLiveWelcome || isEntryNotice) ? 0.62 : 0.78);
             return Align(
               alignment: Alignment.centerLeft,
               child: GestureDetector(
                 onTap: isEntryNotice && entryUserId.isNotEmpty
                     ? () => _showUserMiniProfile(entryUserId)
                     : null,
-                child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  content,
-                  style: TextStyle(
-                    color: (isSkLiveWelcome || isEntryNotice)
-                        ? const Color(0xFF22C55E)
-                        : Colors.orangeAccent,
-                    fontSize: (isSkLiveWelcome || isEntryNotice)
-                        ? 10.5
-                        : 12,
-                    fontWeight: (isSkLiveWelcome || isEntryNotice)
-                        ? FontWeight.w500
-                        : FontWeight.bold,
-                    fontStyle: (isSkLiveWelcome || isEntryNotice)
-                        ? FontStyle.italic
-                        : FontStyle.normal,
-                    letterSpacing:
-                        (isSkLiveWelcome || isEntryNotice) ? 0.2 : 0,
-                    height:
-                        (isSkLiveWelcome || isEntryNotice) ? 1.35 : 1.25,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxBubbleW),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(
+                        alpha: (isSkLiveWelcome || isEntryNotice)
+                            ? 0.42
+                            : 0.28,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      content,
+                      style: TextStyle(
+                        color: (isSkLiveWelcome || isEntryNotice)
+                            ? const Color(0xFF22C55E)
+                            : Colors.orangeAccent,
+                        fontSize: (isSkLiveWelcome || isEntryNotice)
+                            ? 10.5
+                            : 12,
+                        fontWeight: (isSkLiveWelcome || isEntryNotice)
+                            ? FontWeight.w500
+                            : FontWeight.bold,
+                        fontStyle: (isSkLiveWelcome || isEntryNotice)
+                            ? FontStyle.italic
+                            : FontStyle.normal,
+                        letterSpacing:
+                            (isSkLiveWelcome || isEntryNotice) ? 0.2 : 0,
+                        height:
+                            (isSkLiveWelcome || isEntryNotice) ? 1.35 : 1.25,
+                      ),
+                    ),
                   ),
-                ),
                 ),
               ),
             );
@@ -13133,10 +13312,26 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                               );
                             },
                           ),
+                          if (_canUseRoomAudio) ...[
+                            const SizedBox(width: 8),
+                            _buildInteractivePlayItem(
+                              Icons.music_note_rounded,
+                              'Music',
+                              onTap: () {
+                                Navigator.pop(context);
+                                RoomSharedAudioSheet.show(
+                                  context,
+                                  controller: _sharedAudioSync,
+                                  queue: _sharedAudioQueue,
+                                  roomId: widget.room['id'].toString(),
+                                );
+                              },
+                            ),
+                          ],
                           if (_isRoomHost || _isSuperAdmin) ...[
                             const SizedBox(width: 8),
                             _buildInteractivePlayItem(
-                              'assets/room/cover_frame_tool.png',
+                              Icons.filter_frames_rounded,
                               'Cover frame',
                               onTap: () {
                                 Navigator.pop(context);
@@ -13307,7 +13502,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                               },
                             ),
                             _buildToolItem(
-                              'assets/room/cover_frame_tool.png',
+                              Icons.filter_frames_rounded,
                               'Cover frame',
                               color: const Color(0xFF0E8A9A),
                               onTap: () {
@@ -13409,7 +13604,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       context,
       roomId: widget.room['id'].toString(),
       roomCoverUrl: cover,
-      onChanged: _fetchRoomDetails,
+      onChanged: () {
+        _fetchRoomDetails();
+        // Push frame onto Hot list for this device on next paint.
+        unawaited(
+          ref.read(discoveryRoomsPaginationProvider.notifier).refresh(),
+        );
+      },
     );
     if (mounted) _fetchRoomDetails();
   }
@@ -14256,7 +14457,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   Widget _buildInteractivePlayItem(
-    String assetPath,
+    dynamic iconOrPath,
     String label, {
     VoidCallback? onTap,
   }) {
@@ -14278,15 +14479,24 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 color: const Color(0xFF0FAE9A).withValues(alpha: 0.28),
               ),
             ),
-            child: Image.asset(
-              assetPath,
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) => const Icon(
-                Icons.sports_esports,
-                color: ink,
-                size: 20,
-              ),
-            ),
+            child: iconOrPath is IconData
+                ? Center(
+                    child: Icon(
+                      iconOrPath,
+                      color: ink,
+                      size: 22,
+                    ),
+                  )
+                : Image.asset(
+                    iconOrPath as String,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (context, error, stackTrace) => const Icon(
+                      Icons.sports_esports,
+                      color: ink,
+                      size: 20,
+                    ),
+                  ),
           ),
           const SizedBox(height: 3),
           Text(

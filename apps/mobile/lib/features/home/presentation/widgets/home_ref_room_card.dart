@@ -30,10 +30,6 @@ class HomeRefRoomCard extends StatelessWidget {
   static const double coverHeight = 340;
   static const double cardHeight = 402;
 
-  /// Slight overscale so CDN frames with padding still hug the cover.
-  static const double listingFrameScale = 1.14;
-  static const double listingFrameScaleHot = listingFrameScale * 1.30;
-
   static double scaleOf(BuildContext context) =>
       MediaQuery.sizeOf(context).width / designWidth;
 
@@ -116,13 +112,9 @@ class HomeRefRoomCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (RoomListingCoverFrame.activeUrl(room) != null)
+                  if (RoomListingCoverFrame.isActive(room))
                     Positioned.fill(
-                      child: RoomListingCoverFrame(
-                        frameUrl: RoomListingCoverFrame.activeUrl(room)!,
-                        tag: RoomListingCoverFrame.activeTag(room),
-                        scale: listingFrameScaleHot,
-                      ),
+                      child: RoomListingCoverFrame.forRoom(room),
                     ),
                   Positioned(
                     left: 14 * s,
