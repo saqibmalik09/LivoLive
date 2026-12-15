@@ -205,6 +205,15 @@ export default function SettingsPage() {
         />
 
         <SettingsCard
+          title="Cover Frames"
+          description="Hot / Room listing frames: image or SVGA, free or paid, tag/label, daily–permanent. Lists in Store too."
+          icon={Palette}
+          href="/settings/cover-frames"
+          color="text-teal-300"
+          bg="from-teal-500/20"
+        />
+
+        <SettingsCard
           title="System Configuration"
           description="Global constants like Family creation cost and Game modes."
           icon={Settings}

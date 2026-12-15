@@ -423,6 +423,41 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
             .from('user_inventory')
             .update({'is_equipped': true})
             .eq('id', inventoryId);
+
+        // Cover Frame equips onto the host's room listing for everyone.
+        if (cat.contains('cover frame')) {
+          final room = await supabase
+              .from('rooms')
+              .select('id')
+              .eq('host_id', widget.userId)
+              .maybeSingle();
+          final roomId = room?['id']?.toString();
+          if (roomId != null && roomId.isNotEmpty) {
+            await supabase.rpc(
+              'apply_room_cover_frame',
+              params: {
+                'p_room_id': roomId,
+                'p_inventory_id': inventoryId,
+              },
+            );
+          }
+        }
+      }
+
+      if (currentlyEquipped &&
+          realCategoryName.toLowerCase().contains('cover frame')) {
+        final room = await supabase
+            .from('rooms')
+            .select('id')
+            .eq('host_id', widget.userId)
+            .maybeSingle();
+        final roomId = room?['id']?.toString();
+        if (roomId != null && roomId.isNotEmpty) {
+          await supabase.rpc(
+            'clear_room_cover_frame',
+            params: {'p_room_id': roomId},
+          );
+        }
       }
 
       if (mounted) {

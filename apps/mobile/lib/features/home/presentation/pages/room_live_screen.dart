@@ -25,6 +25,7 @@ import 'package:sk_live/features/home/presentation/widgets/room_gift_combo_butto
 import 'package:sk_live/features/home/presentation/widgets/gift_flight_manager.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_details_sheet.dart';
 import 'package:sk_live/features/home/presentation/pages/room_decoration_screen.dart';
+import 'package:sk_live/features/home/presentation/widgets/room_cover_frame_sheet.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -1501,6 +1502,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         newRecord['party_mode'] != _roomData?['party_mode'] ||
         newRecord['decoration_id'] != _roomData?['decoration_id'] ||
         newRecord['background_url'] != _roomData?['background_url'] ||
+        newRecord['cover_frame_url'] != _roomData?['cover_frame_url'] ||
+        newRecord['cover_frame_item_id'] !=
+            _roomData?['cover_frame_item_id'] ||
         newRecord['admin_only_chat'] != _roomData?['admin_only_chat'] ||
         newRecord['show_spending'] != _roomData?['show_spending'] ||
         newRecord['is_locked'] != _roomData?['is_locked'] ||
@@ -1515,6 +1519,22 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       _roomData!['party_mode'] = newRecord['party_mode'];
       _roomData!['decoration_id'] = newRecord['decoration_id'];
       _roomData!['background_url'] = newRecord['background_url'];
+      if (newRecord.containsKey('cover_frame_url')) {
+        _roomData!['cover_frame_url'] = newRecord['cover_frame_url'];
+      }
+      if (newRecord.containsKey('cover_frame_tag')) {
+        _roomData!['cover_frame_tag'] = newRecord['cover_frame_tag'];
+      }
+      if (newRecord.containsKey('cover_frame_label')) {
+        _roomData!['cover_frame_label'] = newRecord['cover_frame_label'];
+      }
+      if (newRecord.containsKey('cover_frame_item_id')) {
+        _roomData!['cover_frame_item_id'] = newRecord['cover_frame_item_id'];
+      }
+      if (newRecord.containsKey('cover_frame_expires_at')) {
+        _roomData!['cover_frame_expires_at'] =
+            newRecord['cover_frame_expires_at'];
+      }
       if (newYt != null) {
         _roomData!['youtube_state'] = newYt;
       }
@@ -8046,7 +8066,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: GestureDetector(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  // Slightly narrower than the full header slot; height unchanged.
+                  child: FractionallySizedBox(
+                    widthFactor: 0.88,
+                    alignment: Alignment.centerLeft,
+                    child: GestureDetector(
                   onTap: () {
                     showModalBottomSheet(
                       context: context,
@@ -8157,6 +8183,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                             ),
                           ),
                       ],
+                    ),
+                  ),
                     ),
                   ),
                 ),
@@ -13090,40 +13118,54 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        _buildInteractivePlayItem(
-                          'assets/room/lucky_bag.webp',
-                          context.l10n.room_luckyBag,
-                          onTap: () {
-                            Navigator.pop(context);
-                            LuckyBagSheet.show(
-                              context,
-                              roomId: widget.room['id'].toString(),
-                            );
-                          },
-                        ),
-                        if (_canManageRoom) ...[
-                          const SizedBox(width: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
                           _buildInteractivePlayItem(
-                            'assets/room/pk_team.webp',
-                            context.l10n.room_teamPk,
+                            'assets/room/lucky_bag.webp',
+                            context.l10n.room_luckyBag,
                             onTap: () {
                               Navigator.pop(context);
-                              _showTeamPkSettingSheet();
+                              LuckyBagSheet.show(
+                                context,
+                                roomId: widget.room['id'].toString(),
+                              );
                             },
                           ),
-                          const SizedBox(width: 8),
-                          _buildInteractivePlayItem(
-                            'assets/room/pk.webp',
-                            context.l10n.room_pk,
-                            onTap: () {
-                              Navigator.pop(context);
-                              _showPkSettingSheet();
-                            },
-                          ),
+                          if (_isRoomHost || _isSuperAdmin) ...[
+                            const SizedBox(width: 8),
+                            _buildInteractivePlayItem(
+                              'assets/room/cover_frame_tool.png',
+                              'Cover frame',
+                              onTap: () {
+                                Navigator.pop(context);
+                                _showCoverFrameSheet();
+                              },
+                            ),
+                          ],
+                          if (_canManageRoom) ...[
+                            const SizedBox(width: 8),
+                            _buildInteractivePlayItem(
+                              'assets/room/pk_team.webp',
+                              context.l10n.room_teamPk,
+                              onTap: () {
+                                Navigator.pop(context);
+                                _showTeamPkSettingSheet();
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                            _buildInteractivePlayItem(
+                              'assets/room/pk.webp',
+                              context.l10n.room_pk,
+                              onTap: () {
+                                Navigator.pop(context);
+                                _showPkSettingSheet();
+                              },
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                     const SizedBox(height: 10),
                     const Text(
@@ -13265,6 +13307,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                               },
                             ),
                             _buildToolItem(
+                              'assets/room/cover_frame_tool.png',
+                              'Cover frame',
+                              color: const Color(0xFF0E8A9A),
+                              onTap: () {
+                                Navigator.pop(context);
+                                _showCoverFrameSheet();
+                              },
+                            ),
+                            _buildToolItem(
                               Icons.auto_fix_high,
                               'Effect',
                               color: Colors.purpleAccent,
@@ -13349,6 +13400,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         );
       },
     );
+  }
+
+  Future<void> _showCoverFrameSheet() async {
+    final cover =
+        (_roomData?['image_url'] ?? widget.room['image_url'])?.toString();
+    await RoomCoverFrameSheet.show(
+      context,
+      roomId: widget.room['id'].toString(),
+      roomCoverUrl: cover,
+      onChanged: _fetchRoomDetails,
+    );
+    if (mounted) _fetchRoomDetails();
   }
 
   Future<void> _confirmClearChat() async {
@@ -14286,15 +14349,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       size: 15,
                     ),
                   )
-                : Image.asset(
-                    iconOrPath,
-                    fit: BoxFit.cover,
-                    width: 32,
-                    height: 32,
-                    errorBuilder: (context, error, stackTrace) => const Icon(
-                      Icons.directions_car,
-                      color: Colors.orangeAccent,
-                      size: 15,
+                : Padding(
+                    padding: const EdgeInsets.all(5),
+                    child: Image.asset(
+                      iconOrPath,
+                      fit: BoxFit.contain,
+                      width: 22,
+                      height: 22,
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.directions_car,
+                        color: Colors.orangeAccent,
+                        size: 15,
+                      ),
                     ),
                   ),
           ),

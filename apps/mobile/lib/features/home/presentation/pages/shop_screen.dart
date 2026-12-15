@@ -414,7 +414,15 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  '${item.durationDays} day',
+                  item.durationDays <= 0
+                      ? 'Permanent'
+                      : item.durationDays == 1
+                      ? '1 day'
+                      : item.durationDays == 7
+                      ? '7 days'
+                      : item.durationDays == 30
+                      ? '30 days'
+                      : '${item.durationDays} days',
                   style: const TextStyle(color: Colors.white70, fontSize: 10),
                 ),
               ),
@@ -539,10 +547,16 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.stars, color: AppColors.gold, size: 14),
-                      const SizedBox(width: 4),
+                      if (item.priceCoins > 0) ...[
+                        const Icon(
+                          Icons.stars,
+                          color: AppColors.gold,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                       Text(
-                        '${item.priceCoins}',
+                        item.priceCoins <= 0 ? 'Free' : '${item.priceCoins}',
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,

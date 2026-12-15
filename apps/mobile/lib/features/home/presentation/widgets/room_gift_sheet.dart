@@ -91,10 +91,11 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
         ref,
         ref.read(userProfileProvider).value,
       );
+      // Drop any standing / audience ids carried from a previous open.
+      _syncTargetWithSeatedMembers();
       if (widget.initialIsAllSelected) {
         _selectAllMembers();
       } else {
-        _syncTargetWithSeatedMembers();
         _ensureDefaultTargetSelected();
       }
     });
@@ -168,7 +169,7 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
     }
   }
 
-  /// Send stays grey when nobody is selected — pick the first seat/audience
+  /// Send stays grey when nobody is selected — pick the first seated
   /// member so a normal open is always one tap away from sending.
   void _ensureDefaultTargetSelected() {
     if (_selectedUserIds.isNotEmpty) return;
@@ -180,24 +181,32 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
     _notifyTargetSelection();
   }
 
+  /// Gift targets are seat holders only — audience / standing viewers
+  /// are never listed for multi-select or All.
   List<Map<String, dynamic>> _getAllMembers() {
     final Map<String, Map<String, dynamic>> uniqueMembers = {};
 
-    void addUser(dynamic raw) {
-      if (raw is! Map) return;
-      final user = Map<String, dynamic>.from(raw);
-      final id = user['id']?.toString().trim() ?? '';
-      if (id.isEmpty) return;
+    void addUser(dynamic raw, {String? fallbackId}) {
+      Map<String, dynamic>? user;
+      if (raw is Map) {
+        user = Map<String, dynamic>.from(raw);
+      }
+      final id =
+          (user?['id']?.toString().trim().isNotEmpty == true
+              ? user!['id'].toString().trim()
+              : null) ??
+          (fallbackId != null && fallbackId.trim().isNotEmpty
+              ? fallbackId.trim()
+              : null);
+      if (id == null || id.isEmpty) return;
+      user ??= <String, dynamic>{};
       user['id'] = id;
       uniqueMembers[id] = user;
     }
 
     for (final seat in widget.seats) {
-      addUser(seat['user']);
-    }
-    for (final person in widget.audience) {
-      addUser(person);
-      addUser(person['user']);
+      final seatUid = seat['user_id']?.toString();
+      addUser(seat['user'], fallbackId: seatUid);
     }
 
     return uniqueMembers.values.toList();
@@ -526,7 +535,15 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
       ),
       child: Row(
         children: [
-          const Icon(Iconsax.coin, color: Colors.amber, size: 18),
+          Image.asset(
+            'assets/wallet/gift_sheet_coin.webp',
+            width: 18,
+            height: 18,
+            filterQuality: FilterQuality.high,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Iconsax.coin, color: Colors.amber, size: 18),
+          ),
           const SizedBox(width: 6),
           Text(
             NumberFormatter.format(coins),

@@ -49,14 +49,27 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
     }
   }
 
+  static const _ink = Color(0xFF0F3D38);
+
   @override
   Widget build(BuildContext context) {
     final emojisAsync = ref.watch(roomMicEmojisForUserProvider);
 
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF121212),
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF0FAE9A),
+            Color(0xFF5FCBBA),
+            Color(0xFFC9EEE4),
+            Color(0xFFEEF9F5),
+            Color(0xFFFFFFFF),
+          ],
+          stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+        ),
       ),
       padding: EdgeInsets.only(
         bottom: MediaQuery.paddingOf(context).bottom + 8,
@@ -64,17 +77,29 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          Text(
+            'Mic emoji',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.95),
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
           emojisAsync.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: CircularProgressIndicator(
+                color: _ink,
+                strokeWidth: 2,
+              ),
             ),
             error: (_, __) => const Padding(
               padding: EdgeInsets.all(24),
               child: Text(
                 'Could not load emojis',
-                style: TextStyle(color: Colors.white54),
+                style: TextStyle(color: _ink),
               ),
             ),
             data: (emojis) {
@@ -83,7 +108,7 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
                   padding: EdgeInsets.all(24),
                   child: Text(
                     'No emojis available',
-                    style: TextStyle(color: Colors.white54),
+                    style: TextStyle(color: _ink),
                   ),
                 );
               }
@@ -108,41 +133,54 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
                     return GestureDetector(
                       onTap: sending ? null : () => _send(emoji),
                       behavior: HitTestBehavior.opaque,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          CachedNetworkImage(
-                            imageUrl: emoji.imageUrl,
-                            fit: BoxFit.contain,
-                            width: double.infinity,
-                            height: double.infinity,
-                            errorWidget: (_, __, ___) => const Icon(
-                              Iconsax.emoji_happy,
-                              color: Colors.white38,
-                              size: 28,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFF0FAE9A).withValues(
+                              alpha: 0.22,
                             ),
                           ),
-                          if (emoji.isPremium)
-                            const Positioned(
-                              top: 0,
-                              right: 0,
-                              child: Icon(
-                                Icons.workspace_premium,
-                                color: Colors.amber,
-                                size: 12,
+                        ),
+                        padding: const EdgeInsets.all(6),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            CachedNetworkImage(
+                              imageUrl: emoji.imageUrl,
+                              fit: BoxFit.contain,
+                              width: double.infinity,
+                              height: double.infinity,
+                              errorWidget: (_, __, ___) => const Icon(
+                                Iconsax.emoji_happy,
+                                color: _ink,
+                                size: 28,
                               ),
                             ),
-                          if (sending)
-                            const Center(
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                            if (emoji.isPremium)
+                              const Positioned(
+                                top: 0,
+                                right: 0,
+                                child: Icon(
+                                  Icons.workspace_premium,
+                                  color: Colors.amber,
+                                  size: 12,
                                 ),
                               ),
-                            ),
-                        ],
+                            if (sending)
+                              const Center(
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    color: _ink,
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     );
                   },

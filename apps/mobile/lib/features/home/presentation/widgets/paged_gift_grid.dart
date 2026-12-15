@@ -1,79 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/providers/party_events_provider.dart';
 import 'package:sk_live/core/providers/shop_provider.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
 
-class SmoothPageScrollPhysics extends PageScrollPhysics {
-  const SmoothPageScrollPhysics({super.parent});
-
-  static const double _snapThreshold = 0.25;
-
-  @override
-  SmoothPageScrollPhysics applyTo(ScrollPhysics? ancestor) {
-    return SmoothPageScrollPhysics(parent: buildParent(ancestor));
-  }
-
-  @override
-  double get minFlingVelocity => 12;
-
-  @override
-  double get dragStartDistanceMotionThreshold => 1.0;
-
-  @override
-  SpringDescription get spring =>
-      const SpringDescription(mass: 0.22, stiffness: 140, damping: 18);
-
-  int _targetPage(PageMetrics metrics, double velocity) {
-    final page = metrics.page!;
-    final delta = page - page.roundToDouble();
-
-    if (velocity.abs() >= minFlingVelocity) {
-      return velocity > 0 ? page.floor() + 1 : page.ceil() - 1;
-    }
-
-    if (delta > _snapThreshold) return page.ceil();
-    if (delta < -_snapThreshold) return page.floor();
-    return page.round();
-  }
-
-  @override
-  Simulation? createBallisticSimulation(
-    ScrollMetrics position,
-    double velocity,
-  ) {
-    final metrics = position as PageMetrics;
-    final maxPage = metrics.maxScrollExtent ~/ metrics.viewportDimension;
-    final targetPage = _targetPage(metrics, velocity).clamp(0, maxPage);
-    final targetPixels = (targetPage * metrics.viewportDimension).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-
-    return ScrollSpringSimulation(
-      spring,
-      position.pixels,
-      targetPixels,
-      velocity,
-      tolerance: toleranceFor(position),
-    );
-  }
-}
-
-class _GiftPage {
-  final String categoryId;
-  final int localPageIndex;
-  final List<ShopItem> gifts;
-
-  const _GiftPage({
-    required this.categoryId,
-    required this.localPageIndex,
-    required this.gifts,
-  });
-}
-
+/// Gift grid for room / chat sheets.
+///
+/// One vertical [GridView] for the active category (TikTok / Xani style) —
+/// no left/right pages or page dots.
 class PagedGiftGrid extends StatefulWidget {
   final List<String> categoryIds;
   final Map<String, List<ShopItem>> giftsByCategory;
@@ -103,8 +38,7 @@ class PagedGiftGrid extends StatefulWidget {
   });
 
   static const int crossAxisCount = 4;
-  static const int rowsPerPage = 2;
-  static const int giftsPerPage = crossAxisCount * rowsPerPage;
+  static const int visibleRows = 2;
   static const double gridSpacing = 12.0;
   static const double hPad = 16.0;
   static const double cellAspectRatio = 0.82;
@@ -114,13 +48,12 @@ class PagedGiftGrid extends StatefulWidget {
     final cellWidth =
         (gridWidth - gridSpacing * (crossAxisCount - 1)) / crossAxisCount;
     final cellHeight = cellWidth / cellAspectRatio;
-    return cellHeight * rowsPerPage + gridSpacing * (rowsPerPage - 1);
+    return cellHeight * visibleRows + gridSpacing * (visibleRows - 1);
   }
 
-  static const double dotsRowHeight = 10.0;
-
+  /// Fixed viewport height for the sheet gift area (scrolls vertically inside).
   static double sheetGiftAreaHeight(double width) {
-    return gridHeightForWidth(width) + dotsRowHeight;
+    return gridHeightForWidth(width);
   }
 
   @override
@@ -128,201 +61,77 @@ class PagedGiftGrid extends StatefulWidget {
 }
 
 class _PagedGiftGridState extends State<PagedGiftGrid> {
-  late final PageController _pageController;
-  int _currentGlobalPage = 0;
-  String? _swipeNotifiedCategoryId;
+  late final ScrollController _scrollController;
 
-  List<_GiftPage> get _pages {
-    final pages = <_GiftPage>[];
-    for (final catId in widget.categoryIds) {
-      final gifts = widget.giftsByCategory[catId] ?? [];
-      if (gifts.isEmpty) continue;
-      final pageCount = (gifts.length / PagedGiftGrid.giftsPerPage).ceil();
-      for (var i = 0; i < pageCount; i++) {
-        final start = i * PagedGiftGrid.giftsPerPage;
-        final end = (start + PagedGiftGrid.giftsPerPage).clamp(0, gifts.length);
-        pages.add(
-          _GiftPage(
-            categoryId: catId,
-            localPageIndex: i,
-            gifts: gifts.sublist(start, end),
-          ),
-        );
-      }
+  List<ShopItem> get _activeGifts {
+    final catId = widget.selectedCategoryId;
+    if (catId == null || catId.isEmpty) {
+      if (widget.categoryIds.isEmpty) return const [];
+      return widget.giftsByCategory[widget.categoryIds.first] ?? const [];
     }
-    return pages;
-  }
-
-  String? get _activeCategoryId {
-    final pages = _pages;
-    if (pages.isEmpty) return widget.selectedCategoryId;
-    final idx = _currentGlobalPage.clamp(0, pages.length - 1);
-    return pages[idx].categoryId;
-  }
-
-  int get _localPageInCategory {
-    final pages = _pages;
-    if (pages.isEmpty) return 0;
-    final idx = _currentGlobalPage.clamp(0, pages.length - 1);
-    return pages[idx].localPageIndex;
-  }
-
-  int _pageCountForCategory(String categoryId) {
-    final gifts = widget.giftsByCategory[categoryId] ?? [];
-    if (gifts.isEmpty) return 0;
-    return (gifts.length / PagedGiftGrid.giftsPerPage).ceil();
+    return widget.giftsByCategory[catId] ?? const [];
   }
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.selectedCategoryId != null) {
-        _jumpToCategory(widget.selectedCategoryId!, animate: false);
-      }
-    });
+    _scrollController = ScrollController();
   }
 
   @override
   void didUpdateWidget(PagedGiftGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selectedCategoryId != null &&
-        widget.selectedCategoryId != oldWidget.selectedCategoryId &&
-        widget.selectedCategoryId != _swipeNotifiedCategoryId) {
-      _jumpToCategory(widget.selectedCategoryId!);
-    }
-    _swipeNotifiedCategoryId = null;
-
-    final pages = _pages;
-    if (pages.isNotEmpty && _currentGlobalPage >= pages.length) {
-      _currentGlobalPage = pages.length - 1;
-      _pageController.jumpToPage(_currentGlobalPage);
+    if (widget.selectedCategoryId != oldWidget.selectedCategoryId) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
     }
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _scrollController.dispose();
     super.dispose();
-  }
-
-  void _jumpToCategory(String categoryId, {bool animate = true}) {
-    final index = _pages.indexWhere(
-      (p) => p.categoryId == categoryId && p.localPageIndex == 0,
-    );
-    if (index < 0) return;
-    if (animate) {
-      _pageController.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 340),
-        curve: Curves.easeOutCubic,
-      );
-    } else {
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(index);
-      }
-      setState(() => _currentGlobalPage = index);
-    }
-  }
-
-  void _onGlobalPageChanged(int index) {
-    final pages = _pages;
-    if (index < 0 || index >= pages.length) return;
-    final page = pages[index];
-    setState(() => _currentGlobalPage = index);
-
-    if (page.categoryId != widget.selectedCategoryId) {
-      _swipeNotifiedCategoryId = page.categoryId;
-      widget.onCategoryChanged(page.categoryId);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pages = _pages;
-    if (pages.isEmpty) {
-      return const Center(
-        child: Text(
-          'No gifts available',
-          style: TextStyle(color: Colors.white38),
+    final gifts = _activeGifts;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final gridHeight = PagedGiftGrid.gridHeightForWidth(screenWidth);
+
+    if (gifts.isEmpty) {
+      return SizedBox(
+        height: gridHeight,
+        child: const Center(
+          child: Text(
+            'No gifts available',
+            style: TextStyle(color: Colors.white38),
+          ),
         ),
       );
     }
 
-    final activeCat = _activeCategoryId;
-    final categoryPageCount = activeCat != null
-        ? _pageCountForCategory(activeCat)
-        : 0;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final gridHeight = PagedGiftGrid.gridHeightForWidth(screenWidth);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: gridHeight,
-          child: PageView.builder(
-            controller: _pageController,
-            physics: const SmoothPageScrollPhysics(
-              parent: ClampingScrollPhysics(),
-            ),
-            onPageChanged: _onGlobalPageChanged,
-            itemCount: pages.length,
-            itemBuilder: (context, globalIndex) {
-              return _buildGridPage(pages[globalIndex].gifts, screenWidth);
-            },
-          ),
-        ),
-        if (categoryPageCount > 1) _buildPageDots(categoryPageCount),
-      ],
-    );
-  }
-
-  Widget _buildGridPage(List<ShopItem> pageGifts, double width) {
-    const spacing = PagedGiftGrid.gridSpacing;
-    final gridHeight = PagedGiftGrid.gridHeightForWidth(width);
-
     return SizedBox(
       height: gridHeight,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: PagedGiftGrid.hPad),
-        child: GridView.builder(
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: PagedGiftGrid.crossAxisCount,
-            childAspectRatio: PagedGiftGrid.cellAspectRatio,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-          ),
-          itemCount: pageGifts.length,
-          itemBuilder: (context, index) {
-            return _buildGiftTile(pageGifts[index]);
-          },
+      width: double.infinity,
+      child: GridView.builder(
+        controller: _scrollController,
+        padding: const EdgeInsets.symmetric(
+          horizontal: PagedGiftGrid.hPad,
+          vertical: 2,
         ),
-      ),
-    );
-  }
-
-  Widget _buildPageDots(int count) {
-    final activeDot = _localPageInCategory;
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(count, (index) {
-          final isActive = index == activeDot;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            width: isActive ? 16 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: isActive ? Colors.amber : Colors.white24,
-              borderRadius: BorderRadius.circular(3),
-            ),
-          );
-        }),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: PagedGiftGrid.crossAxisCount,
+          childAspectRatio: PagedGiftGrid.cellAspectRatio,
+          crossAxisSpacing: PagedGiftGrid.gridSpacing,
+          mainAxisSpacing: PagedGiftGrid.gridSpacing,
+        ),
+        itemCount: gifts.length,
+        itemBuilder: (context, index) => _buildGiftTile(gifts[index]),
       ),
     );
   }
@@ -338,23 +147,12 @@ class _PagedGiftGridState extends State<PagedGiftGrid> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         margin: const EdgeInsets.all(1),
+        // Transparent cells — gift art already has its own alpha; no box fill/border.
         decoration: BoxDecoration(
-          color: isSelected
-              ? Colors.amber.withValues(alpha: 0.12)
-              : Colors.white.withValues(alpha: 0.04),
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? const Color(0xFFFFD54F) : Colors.white12,
-            width: isSelected ? 2 : 1,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: const Color(0xFFFFC107).withValues(alpha: 0.55),
-                    blurRadius: 10,
-                    spreadRadius: 0.5,
-                  ),
-                ]
+          border: isSelected
+              ? Border.all(color: const Color(0xFFFFD54F), width: 1.5)
               : null,
         ),
         child: Column(
@@ -372,8 +170,6 @@ class _PagedGiftGridState extends State<PagedGiftGrid> {
                             alignment: Alignment.center,
                             width: double.infinity,
                             height: double.infinity,
-                            // Tiles are ~80 logical px; 256 was 4x too large and
-                            // the fade made every icon pop in late after decode.
                             transformWidth: 128,
                             transformHeight: 128,
                             transformResize: 'contain',
@@ -405,10 +201,17 @@ class _PagedGiftGridState extends State<PagedGiftGrid> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
-                                Iconsax.coin,
-                                color: Colors.amber,
-                                size: 9,
+                              Image.asset(
+                                'assets/wallet/gift_sheet_coin.webp',
+                                width: 9,
+                                height: 9,
+                                filterQuality: FilterQuality.high,
+                                gaplessPlayback: true,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Iconsax.coin,
+                                  color: Colors.amber,
+                                  size: 9,
+                                ),
                               ),
                               const SizedBox(width: 2),
                               Flexible(
@@ -505,7 +308,18 @@ class _PagedGiftGridState extends State<PagedGiftGrid> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Iconsax.coin, color: Colors.amber, size: 7),
+                        Image.asset(
+                          'assets/wallet/gift_sheet_coin.webp',
+                          width: 9,
+                          height: 9,
+                          filterQuality: FilterQuality.high,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Iconsax.coin,
+                            color: Colors.amber,
+                            size: 7,
+                          ),
+                        ),
                         const SizedBox(width: 1),
                         Text(
                           NumberFormatter.format(gift.priceCoins),

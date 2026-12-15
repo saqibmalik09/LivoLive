@@ -106,6 +106,8 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
       category_id: formData.get("category_id"),
       price_coins: parseInt(formData.get("price_coins") as string),
       duration_days: parseInt(formData.get("duration_days") as string),
+      badge_tag: (formData.get("badge_tag") as string)?.trim() || null,
+      display_label: (formData.get("display_label") as string)?.trim() || null,
       image_url: imageUrl,
       svga_url: svgaUrl,
       sound_url: formData.get("sound_url"),
@@ -406,7 +408,7 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-4">
             <div className="space-y-2">
               <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1 flex items-center gap-2">
-                <Coins size={10} /> Price (Coins)
+                <Coins size={10} /> Price (Coins, 0 = free)
               </label>
               <input
                 required
@@ -419,14 +421,43 @@ export function ShopItemForm({ item, categories }: ShopItemFormProps) {
 
             <div className="space-y-2">
               <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1 flex items-center gap-2">
-                <Clock size={10} /> Duration (Days)
+                <Clock size={10} /> Duration
+              </label>
+              <select
+                name="duration_days"
+                defaultValue={String(item?.duration_days ?? 7)}
+                className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all font-bold appearance-none"
+              >
+                <option value="0">All time (permanent)</option>
+                <option value="1">Daily (1 day)</option>
+                <option value="7">Weekly (7 days)</option>
+                <option value="30">Monthly (30 days)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1">
+                Tag overlay (Cover Frame)
               </label>
               <input
-                required
-                type="number"
-                name="duration_days"
-                defaultValue={item?.duration_days || 7}
-                className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all font-mono text-2xl font-black"
+                name="badge_tag"
+                defaultValue={item?.badge_tag || ""}
+                placeholder="HOT / NEW"
+                maxLength={16}
+                className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 font-black uppercase tracking-wider"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1">
+                Display label (Cover Frame)
+              </label>
+              <input
+                name="display_label"
+                defaultValue={item?.display_label || ""}
+                placeholder="Optional store label"
+                className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4"
               />
             </div>
           </div>

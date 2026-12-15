@@ -22,6 +22,7 @@ import 'package:sk_live/features/home/presentation/widgets/home_ref_background.d
 import 'package:sk_live/features/home/presentation/widgets/home_ref_chips_row.dart';
 import 'package:sk_live/features/home/presentation/widgets/home_ref_country_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/home_ref_room_card.dart';
+import 'package:sk_live/features/home/presentation/widgets/room_listing_cover_frame.dart';
 import 'package:sk_live/features/home/presentation/widgets/home_ref_tab_bar.dart';
 import 'package:sk_live/features/home/presentation/widgets/home_discovery_tab.dart';
 import 'package:sk_live/features/home/presentation/widgets/home_party_banner_slider.dart';
@@ -2091,6 +2092,14 @@ class _PartyScreenState extends ConsumerState<PartyScreen>
                             ),
                           ),
                         ),
+                  if (RoomListingCoverFrame.activeUrl(room) != null)
+                    Positioned.fill(
+                      child: RoomListingCoverFrame(
+                        frameUrl: RoomListingCoverFrame.activeUrl(room)!,
+                        tag: RoomListingCoverFrame.activeTag(room),
+                        scale: HomeRefRoomCard.listingFrameScale,
+                      ),
+                    ),
                   Positioned(
                     top: 8,
                     left: 8,

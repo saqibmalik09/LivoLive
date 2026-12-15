@@ -3,6 +3,7 @@ import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/util/room_cover_cache.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/room_background_media.dart';
+import 'package:sk_live/features/home/presentation/widgets/room_listing_cover_frame.dart';
 
 class HomeRefRoomCard extends StatelessWidget {
   const HomeRefRoomCard({
@@ -28,6 +29,10 @@ class HomeRefRoomCard extends StatelessWidget {
   static const double gap = 13;
   static const double coverHeight = 340;
   static const double cardHeight = 402;
+
+  /// Slight overscale so CDN frames with padding still hug the cover.
+  static const double listingFrameScale = 1.14;
+  static const double listingFrameScaleHot = listingFrameScale * 1.30;
 
   static double scaleOf(BuildContext context) =>
       MediaQuery.sizeOf(context).width / designWidth;
@@ -111,6 +116,14 @@ class HomeRefRoomCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (RoomListingCoverFrame.activeUrl(room) != null)
+                    Positioned.fill(
+                      child: RoomListingCoverFrame(
+                        frameUrl: RoomListingCoverFrame.activeUrl(room)!,
+                        tag: RoomListingCoverFrame.activeTag(room),
+                        scale: listingFrameScaleHot,
+                      ),
+                    ),
                   Positioned(
                     left: 14 * s,
                     top: 12 * s,

@@ -50,6 +50,8 @@ class ShopItem {
   final String? categoryName;
   final bool isGift;
   final bool isFullScreen;
+  final String? badgeTag;
+  final String? displayLabel;
 
   /// Centre hold on send; null when the row predates the column.
   final int? showDurationMs;
@@ -71,6 +73,8 @@ class ShopItem {
     this.categoryName,
     this.isGift = false,
     this.isFullScreen = false,
+    this.badgeTag,
+    this.displayLabel,
     this.showDurationMs,
   }) {
     if (isGift && showDurationMs != null) {
@@ -119,6 +123,8 @@ class ShopItem {
       categoryName: map['shop_categories']?['name'] ?? map['category_name'],
       isGift: map['is_gift'] ?? false,
       isFullScreen: map['is_full_screen'] ?? false,
+      badgeTag: (map['badge_tag'] as String?)?.trim(),
+      displayLabel: (map['display_label'] as String?)?.trim(),
       showDurationMs: showMs,
     );
   }

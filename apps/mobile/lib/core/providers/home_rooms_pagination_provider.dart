@@ -68,7 +68,8 @@ const roomListColumns =
     'mic_count, party_mode, background_url, youtube_state, '
     'online_users_count, seated_users_count, chat_cleared_at, '
     'admin_only_chat, is_pinned, pin_order, host_name, host_avatar, '
-    'host_country_code, ranking_score, top_avatars';
+    'host_country_code, ranking_score, top_avatars, '
+    'cover_frame_url, cover_frame_tag, cover_frame_label, cover_frame_expires_at';
 
 Future<List<Map<String, dynamic>>> _fetchRoomsPage({
   required int offset,
