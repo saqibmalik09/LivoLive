@@ -693,12 +693,52 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
     final seatIndex = (payload['seat_index'] as num?)?.toInt();
     if (seatIndex == null) return;
 
+    final imageUrl = payload['image_url']?.toString() ?? '';
+    final eventId = payload['event_id']?.toString();
+
     _rb._playMicEmojiOverlay(
       seatIndex: seatIndex,
-      imageUrl: payload['image_url']?.toString() ?? '',
+      imageUrl: imageUrl,
       svgaUrl: payload['svga_url']?.toString(),
-      dedupeKey: payload['event_id']?.toString(),
+      dedupeKey: eventId,
     );
+
+    final userId =
+        payload['user_id']?.toString() ??
+        payload['actor_user_id']?.toString() ??
+        '';
+    final username =
+        payload['sender_username']?.toString() ??
+        payload['username']?.toString() ??
+        'User';
+    final id = (eventId != null && eventId.isNotEmpty)
+        ? eventId
+        : RoomLiveBroadcast.newEventId();
+    _rb._tryAppendMicEmojiChat({
+      'id': id,
+      'user_id': userId,
+      'type': 'mic_emoji',
+      'content': '',
+      'created_at':
+          payload['sent_at']?.toString() ??
+          DateTime.now().toUtc().toIso8601String(),
+      'user': {
+        'id': userId,
+        'username': username,
+        if (payload['sender_avatar'] != null)
+          'avatar_url': payload['sender_avatar'],
+      },
+      'metadata': {
+        'event_id': id,
+        'image_url': imageUrl,
+        if (payload['svga_url'] != null) 'svga_url': payload['svga_url'],
+        if (payload['emoji_id'] != null) 'emoji_id': payload['emoji_id'],
+        'seat_index': seatIndex,
+        'sender_username': username,
+        if (payload['sender_avatar'] != null)
+          'sender_avatar': payload['sender_avatar'],
+      },
+    });
   }
 
   Future<void> _broadcastMicEmoji({
@@ -708,12 +748,22 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
     String? emojiId,
     String? eventId,
   }) async {
+    final profile = ref.read(userProfileProvider).value;
+    // Mark before publish so our own gateway/socket echo does not double-play
+    // the seat FX or append a second comment line.
+    if (eventId != null && eventId.isNotEmpty) {
+      _rb._seenBroadcastEventIds.add(eventId);
+    }
     final payload = <String, dynamic>{
       if (eventId != null) 'event_id': eventId,
       'seat_index': seatIndex,
       'image_url': imageUrl,
       if (svgaUrl != null && svgaUrl.isNotEmpty) 'svga_url': svgaUrl,
       if (emojiId != null) 'emoji_id': emojiId,
+      if (profile?['id'] != null) 'user_id': profile!['id'].toString(),
+      'sender_username': profile?['username']?.toString() ?? 'User',
+      if (profile?['avatar_url'] != null)
+        'sender_avatar': profile!['avatar_url'].toString(),
     };
     // Gateway path so every peer in the socket room sees the seat FX even
     // when Zego / Supabase broadcast is down.
@@ -998,6 +1048,8 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
     final type = newMessage['type']?.toString();
     if (type == 'mic_emoji') {
       _rb._playMicEmojiFromMessage(newMessage);
+      // Also land in the comment list ("X sent emoji" + image).
+      _rb._tryAppendMicEmojiChat(newMessage);
       return;
     }
 

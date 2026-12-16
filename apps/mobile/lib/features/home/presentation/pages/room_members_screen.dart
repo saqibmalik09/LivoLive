@@ -477,9 +477,30 @@ class _RoomMembersScreenState extends ConsumerState<RoomMembersScreen> {
   }
 
   Widget _buildRoleBadge(String role) {
+    final asset = switch (role) {
+      'host' => 'assets/room/room_owner_tag.webp',
+      'admin' => 'assets/room/room_admin_tag.webp',
+      _ => null,
+    };
+    if (asset != null) {
+      return Tooltip(
+        message: role == 'host' ? 'Room owner' : 'Room admin',
+        child: Image.asset(
+          asset,
+          width: 22,
+          height: 22,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, __, ___) => _roleChipFallback(role),
+        ),
+      );
+    }
+    return _roleChipFallback(role);
+  }
+
+  Widget _roleChipFallback(String role) {
     Color color;
     String label;
-
     switch (role) {
       case 'host':
         color = Colors.orange;
@@ -493,7 +514,6 @@ class _RoomMembersScreenState extends ConsumerState<RoomMembersScreen> {
         color = Colors.grey;
         label = 'Member';
     }
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

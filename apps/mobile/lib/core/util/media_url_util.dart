@@ -37,7 +37,9 @@ class SupabaseImageTransform {
 
     if (trimmed.startsWith('data:') ||
         trimmed.toLowerCase().endsWith('.svga') ||
-        MediaUrlUtil.isSvgUrl(trimmed)) {
+        MediaUrlUtil.isSvgUrl(trimmed) ||
+        MediaUrlUtil.isGifUrl(trimmed)) {
+      // GIFs must stay raw — image transform freezes them to a still WebP.
       return trimmed;
     }
 
@@ -141,6 +143,20 @@ class MediaUrlUtil {
     } catch (_) {
       return url.trim().toLowerCase().contains('.svg');
     }
+  }
+
+  /// Profile / room listing GIFs — path or query must stay animated.
+  static bool isGifUrl(String? url) {
+    if (url == null || url.trim().isEmpty) return false;
+    final trimmed = url.trim().toLowerCase();
+    try {
+      final uri = Uri.parse(trimmed);
+      final path = uri.path;
+      if (path.endsWith('.gif')) return true;
+      final fmt = uri.queryParameters['format']?.toLowerCase();
+      if (fmt == 'gif') return true;
+    } catch (_) {}
+    return trimmed.contains('.gif');
   }
 
   /// Gift animations may be MP4 instead of SVGA; both live in `svga_url`.

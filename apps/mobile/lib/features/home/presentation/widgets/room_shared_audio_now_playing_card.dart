@@ -312,6 +312,14 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
   final RoomSharedAudioSyncController sync;
   final RoomSharedAudioQueueController queue;
 
+  /// Same teal → mint → white as messaging / Room Audio library sheet.
+  static const _gradTop = Color(0xFF0FAE9A);
+  static const _gradMidTeal = Color(0xFF5FCBBA);
+  static const _gradMint = Color(0xFFC9EEE4);
+  static const _gradPale = Color(0xFFEEF9F5);
+  static const _gradBottom = Color(0xFFFFFFFF);
+  static const _inkMuted = Color(0xFF4A7A72);
+
   static Future<void> show(
     BuildContext context, {
     required RoomSharedAudioSyncController sync,
@@ -320,6 +328,8 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      enableDrag: true,
+      showDragHandle: false,
       builder: (context) =>
           RoomSharedAudioMiniPlayerSheet(sync: sync, queue: queue),
     );
@@ -328,11 +338,22 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1A2E).withValues(alpha: 0.98),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: Colors.white10),
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            _gradTop,
+            _gradMidTeal,
+            _gradMint,
+            _gradPale,
+            _gradBottom,
+          ],
+          stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+        ),
       ),
+      clipBehavior: Clip.antiAlias,
       padding: EdgeInsets.only(
         bottom: MediaQuery.paddingOf(context).bottom + 16,
       ),
@@ -344,11 +365,11 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 6, 12, 6),
             child: Row(
               children: [
-                Expanded(
+                const Expanded(
                   child: Text(
                     'Now playing',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
+                      color: Colors.white,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -356,7 +377,10 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close, color: Colors.white54),
+                  icon: Icon(
+                    Icons.close,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
                 ),
               ],
             ),
@@ -365,12 +389,12 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
             valueListenable: sync.session,
             builder: (context, session, _) {
               if (session == null) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                return const Padding(
+                  padding: EdgeInsets.fromLTRB(24, 4, 24, 20),
                   child: Text(
                     'No audio is playing in this room right now.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: _inkMuted,
                       fontSize: 12,
                     ),
                   ),

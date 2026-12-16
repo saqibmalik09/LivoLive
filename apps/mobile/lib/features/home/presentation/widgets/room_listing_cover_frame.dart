@@ -5,27 +5,33 @@ import 'package:sk_live/core/widgets/svga_player_muted.dart';
 
 /// Cover frame overlay for Hot / Party listing cards only (never seat avatars).
 /// Prefers a static image for scroll smoothness; plays SVGA when that is the
-/// only asset. Always fills the cover bounds (no scale).
+/// only asset. [scale] overscales so CDN frames with inner padding hug the cover.
 class RoomListingCoverFrame extends StatelessWidget {
   const RoomListingCoverFrame({
     super.key,
     this.frameUrl,
     this.svgaUrl,
     this.tag,
+    this.scale = 1.0,
   });
 
   /// Convenience for list cards that already have the room map.
-  factory RoomListingCoverFrame.forRoom(Map<String, dynamic> room) {
+  factory RoomListingCoverFrame.forRoom(
+    Map<String, dynamic> room, {
+    double scale = 1.0,
+  }) {
     return RoomListingCoverFrame(
       frameUrl: activeImageUrl(room),
       svgaUrl: activeSvgaUrl(room),
       tag: activeTag(room),
+      scale: scale,
     );
   }
 
   final String? frameUrl;
   final String? svgaUrl;
   final String? tag;
+  final double scale;
 
   static bool _notExpired(Map<String, dynamic>? room) {
     if (room == null) return false;
@@ -102,6 +108,10 @@ class RoomListingCoverFrame extends StatelessWidget {
         memCacheWidth: 512,
         memCacheHeight: 512,
       );
+    }
+
+    if (scale != 1.0) {
+      frame = Transform.scale(scale: scale, child: frame);
     }
 
     final chip = tag?.trim();

@@ -263,25 +263,53 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
 
                     Positioned(
                       left: barW * 0.215,
-                      top: barH * 0.42,
+                      top: barH * 0.28,
                       right: barW * 0.52,
-                      child: Text(
-                        widget.data.username,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          height: 1.05,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black87,
-                              blurRadius: 1,
-                              offset: Offset(0, 1),
+                      bottom: barH * 0.22,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            widget.data.username,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              height: 1.05,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black87,
+                                  blurRadius: 1,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (widget.data.subtitle.trim().isNotEmpty) ...[
+                            const SizedBox(height: 1),
+                            Text(
+                              widget.data.subtitle.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.92),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
+                                height: 1.1,
+                                shadows: const [
+                                  Shadow(
+                                    color: Colors.black87,
+                                    blurRadius: 1,
+                                    offset: Offset(0, 1),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
-                        ),
+                        ],
                       ),
                     ),
 

@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sk_live/core/providers/room_info_provider.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/services/upload_service.dart';
+import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/features/home/presentation/pages/gift_center_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/room_decoration_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/room_members_screen.dart';
@@ -146,32 +146,36 @@ class _RoomInfoScreenState extends ConsumerState<RoomInfoScreen> {
                 _buildSection([
                   _buildInfoItem(
                     context.l10n.room_cover,
-                    trailing: Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF005696),
-                        borderRadius: BorderRadius.circular(8),
-                        image: roomCover != null
-                            ? DecorationImage(
-                                image: CachedNetworkImageProvider(roomCover),
+                    trailing: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 50,
+                        height: 50,
+                        child: roomCover != null && roomCover.isNotEmpty
+                            ? AppNetworkImage(
+                                imageUrl: roomCover,
+                                width: 50,
+                                height: 50,
                                 fit: BoxFit.cover,
+                                transformWidth: 100,
+                                transformHeight: 100,
                               )
-                            : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: roomCover == null
-                          ? Text(
-                              roomTitle.isNotEmpty
-                                  ? roomTitle[0].toUpperCase()
-                                  : 'S',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
+                            : ColoredBox(
+                                color: const Color(0xFF005696),
+                                child: Center(
+                                  child: Text(
+                                    roomTitle.isNotEmpty
+                                        ? roomTitle[0].toUpperCase()
+                                        : 'S',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
                               ),
-                            )
-                          : null,
+                      ),
                     ),
                     onTap: () async {
                       final url = await UploadService.instance.pickRoomCover(

@@ -107,6 +107,7 @@ import 'package:sk_live/features/home/presentation/pages/gift_center_screen.dart
 import 'package:sk_live/core/providers/shop_provider.dart';
 import 'package:sk_live/features/home/presentation/widgets/team_pk/team_pk_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/team_pk/team_pk_setting_sheet.dart';
+import 'package:sk_live/core/providers/room_mic_emoji_provider.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_mic_emoji_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_mic_emoji_overlay.dart';
 import 'package:sk_live/core/util/app_constants.dart';
@@ -481,8 +482,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       final eventId = meta['event_id']?.toString();
       // Only gifts carry one event_id on two rows; a lucky_win copy repeats its
       // gift's event_id on purpose, so it keeps keying on its own id.
+      final type = message['type']?.toString();
       final aliasEventId =
-          keys.isEmpty || message['type']?.toString() == 'gift';
+          keys.isEmpty || type == 'gift' || type == 'mic_emoji';
       if (eventId != null && eventId.isNotEmpty && aliasEventId) {
         keys.add('evt:$eventId');
       }
@@ -558,8 +560,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   /// strip opens on the combo so far instead of x1 for the winning gift.
   final Map<String, ({int total, int atMs})> _giftComboBySender = {};
 
-  /// Lucky / Lucky Pro combo only — drives dashboard count-reached media.
-  final Map<String, ({int total, int atMs})> _luckyGiftComboBySender = {};
+  /// Per-room sender lucky-win tally — drives dashboard count-reached media
+  /// (Nth backup win: 5th → count 5 SVGA, 10th → count 10, …).
+  final Map<String, int> _luckyWinCountBySender = {};
 
   final LinkedHashSet<String> _seenLuckyFloatKeys = LinkedHashSet();
   int _luckyFloatStackSeq = 0;
@@ -576,6 +579,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   StreamSubscription<List<Map<String, dynamic>>>? _seatsStreamSubscription;
   int _fetchSeatsGeneration = 0;
   String _currentUserRole = 'member';
+  /// Room admins for seat tags (host uses [_roomHostId] separately).
+  Set<String> _roomAdminIds = {};
   List<Map<String, dynamic>> _activeGames = [];
   bool _showExitSidebar = false;
   OverlayEntry? _exitSidebarOverlay;
@@ -1041,6 +1046,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         if (mounted) warmGiftCatalog(ref);
       });
       _fetchCurrentUserRole();
+      unawaited(_refreshRoomAdminIds());
       _startActivityTimer();
       unawaited(_fetchRoomLevelStats());
       ref.read(recentRoomsProvider.notifier).addRoom(widget.room);
@@ -2361,7 +2367,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   List<Map<String, dynamic>> _buildAllTabMessages() {
     final roomMessages = _messages.where((m) {
-      if (m['type'] == 'lucky_win' || m['type']?.toString() == 'mic_emoji') {
+      if (m['type'] == 'lucky_win') {
         return false;
       }
       final content = m['content']?.toString() ?? '';
@@ -2470,6 +2476,59 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
   }
 
+  Future<void> _refreshRoomAdminIds() async {
+    final roomId =
+        (_roomData ?? widget.room)['id']?.toString() ??
+        widget.room['id']?.toString() ??
+        '';
+    if (roomId.isEmpty) return;
+    try {
+      final rows = await Supabase.instance.client
+          .from('room_members')
+          .select('user_id')
+          .eq('room_id', roomId)
+          .eq('role', 'admin');
+      final ids = <String>{};
+      for (final row in rows as List) {
+        final id = row['user_id']?.toString();
+        if (id != null && id.isNotEmpty) ids.add(id);
+      }
+      if (!mounted) return;
+      if (ids.length == _roomAdminIds.length &&
+          ids.every(_roomAdminIds.contains)) {
+        return;
+      }
+      setState(() => _roomAdminIds = ids);
+    } catch (e) {
+      debugPrint('Error fetching room admins: $e');
+    }
+  }
+
+  /// Seat name tag: owner house / admin silhouette (assets from design).
+  Widget? _seatRoleTag(String? userId, double seatScale) {
+    if (userId == null || userId.isEmpty) return null;
+    final String? asset;
+    if (_roomHostId != null && userId == _roomHostId) {
+      asset = 'assets/room/room_owner_tag.webp';
+    } else if (_roomAdminIds.contains(userId)) {
+      asset = 'assets/room/room_admin_tag.webp';
+    } else {
+      return null;
+    }
+    final size = (12 * seatScale).clamp(10.0, 14.0);
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      ),
+    );
+  }
+
   Future<void> _inviteUserAsAdmin(String userId, String username) async {
     if (!_canInviteRoomAdmin) return;
     if (userId == _roomHostId) return;
@@ -2544,6 +2603,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         throw Exception(map['message']?.toString() ?? 'Remove failed');
       }
       if (!mounted) return;
+      setState(() => _roomAdminIds.remove(userId));
+      unawaited(_refreshRoomAdminIds());
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.room_removedAsAdmin(username))),
       );
@@ -5056,9 +5117,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       for (final row in rows.reversed) {
         if (row is! Map) continue;
         final msg = Map<String, dynamic>.from(row);
-        final type = msg['type']?.toString() ?? 'chat';
-        // History is for the transcript only — never replay gift flights.
-        if (type == 'mic_emoji') continue;
+        // History is for the transcript only — never replay gift / emoji
+        // seat flights (those are live-only). Mic emoji text lines stay.
         if (_tryAppendChatMessage(msg, scroll: false)) added = true;
       }
       if (added) _scrollToBottom();
@@ -5081,7 +5141,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         for (final row in rows.reversed) {
           if (row is! Map) continue;
           final msg = Map<String, dynamic>.from(row);
-          if (msg['type']?.toString() == 'mic_emoji') continue;
           if (_tryAppendChatMessage(msg, scroll: false)) added = true;
         }
         if (added) _scrollToBottom();
@@ -9296,7 +9355,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                           child: ValueListenableBuilder<int>(
                             valueListenable: _soundLevelsVersion,
                             builder: (context, _, __) => _buildSeatMicIndicator(
-                              user['id'],
                               seat['is_muted'] == true,
                             ),
                           ),
@@ -9318,6 +9376,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   children: [
                     seatIndexBadge,
                     const SizedBox(width: 3),
+                    if (_seatRoleTag(user['id']?.toString(), seatScale)
+                        case final tag?)
+                      tag,
                     Flexible(
                       child: Text(
                         underLabel,
@@ -10448,7 +10509,20 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   void _showMicEmojiSheet() {
-    if (_mySeatIndex == null) return;
+    // Capture once — the modal builder / onSent run later and must not
+    // bang `_mySeatIndex` after a leave-seat sync clears it (Flutter null
+    // check crash when nobody is on the seat anymore).
+    final seatIndex = _mySeatIndex;
+    if (seatIndex == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sit on a seat to send emoji'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
 
     showModalBottomSheet(
       context: context,
@@ -10463,17 +10537,23 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       ),
       builder: (context) => RoomMicEmojiSheet(
         roomId: widget.room['id'].toString(),
-        seatIndex: _mySeatIndex!,
+        seatIndex: seatIndex,
         onSent: (emoji, messageId) {
+          final playSeat = _mySeatIndex ?? seatIndex;
           _playMicEmojiOverlay(
-            seatIndex: _mySeatIndex!,
+            seatIndex: playSeat,
             imageUrl: emoji.imageUrl,
             svgaUrl: emoji.svgaUrl,
             dedupeKey: messageId,
           );
+          _appendLocalMicEmojiChat(
+            emoji: emoji,
+            seatIndex: playSeat,
+            eventId: messageId,
+          );
           unawaited(
             _broadcastMicEmoji(
-              seatIndex: _mySeatIndex!,
+              seatIndex: playSeat,
               imageUrl: emoji.imageUrl,
               svgaUrl: emoji.svgaUrl,
               emojiId: emoji.id,
@@ -10481,8 +10561,108 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             ),
           );
         },
+        onPersisted: (localEventId, serverMessageId) {
+          if (serverMessageId.isNotEmpty) {
+            _messageKeys.add('id:$serverMessageId');
+          }
+          if (localEventId.isNotEmpty) {
+            _messageKeys.add('evt:$localEventId');
+          }
+        },
       ),
     );
+  }
+
+  void _appendLocalMicEmojiChat({
+    required RoomMicEmoji emoji,
+    required int seatIndex,
+    String? eventId,
+  }) {
+    final profile = ref.read(userProfileProvider).value;
+    final userId =
+        profile?['id']?.toString() ??
+        Supabase.instance.client.auth.currentUser?.id ??
+        '';
+    final username = profile?['username']?.toString() ?? 'User';
+    final avatar = profile?['avatar_url']?.toString();
+    final id = (eventId != null && eventId.isNotEmpty)
+        ? eventId
+        : RoomLiveBroadcast.newEventId();
+    _tryAppendMicEmojiChat({
+      'id': id,
+      'user_id': userId,
+      'type': 'mic_emoji',
+      'content': '',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'user': {
+        'id': userId,
+        'username': username,
+        if (avatar != null && avatar.isNotEmpty) 'avatar_url': avatar,
+      },
+      'metadata': {
+        'event_id': id,
+        'emoji_id': emoji.id,
+        'image_url': emoji.imageUrl,
+        if (emoji.svgaUrl != null && emoji.svgaUrl!.isNotEmpty)
+          'svga_url': emoji.svgaUrl,
+        'seat_index': seatIndex,
+        'sender_username': username,
+        if (avatar != null && avatar.isNotEmpty) 'sender_avatar': avatar,
+      },
+    });
+  }
+
+  /// Appends a mic-emoji comment line, deduping optimistic + postgres + broadcast.
+  bool _tryAppendMicEmojiChat(Map<String, dynamic> message) {
+    final meta = message['metadata'] is Map
+        ? Map<String, dynamic>.from(message['metadata'] as Map)
+        : <String, dynamic>{};
+    final eventId =
+        meta['event_id']?.toString() ?? message['id']?.toString() ?? '';
+    if (eventId.isNotEmpty && meta['event_id'] == null) {
+      meta['event_id'] = eventId;
+      message = Map<String, dynamic>.from(message)..['metadata'] = meta;
+    }
+
+    final userId = message['user_id']?.toString() ?? '';
+    final imageUrl = meta['image_url']?.toString() ?? '';
+    if (userId.isNotEmpty && imageUrl.isNotEmpty) {
+      final incomingAt =
+          DateTime.tryParse(message['created_at']?.toString() ?? '') ??
+          DateTime.now().toUtc();
+      for (final existing in _messages.reversed.take(40)) {
+        if (existing['type']?.toString() != 'mic_emoji') continue;
+        if (existing['user_id']?.toString() != userId) continue;
+        final em = existing['metadata'] is Map
+            ? Map<String, dynamic>.from(existing['metadata'] as Map)
+            : const <String, dynamic>{};
+        if (em['image_url']?.toString() != imageUrl) continue;
+        final existingEvt =
+            em['event_id']?.toString() ?? existing['id']?.toString() ?? '';
+        if (eventId.isNotEmpty &&
+            (existingEvt == eventId || existing['id']?.toString() == eventId)) {
+          final serverId = message['id']?.toString();
+          if (serverId != null && serverId.isNotEmpty) {
+            _messageKeys.add('id:$serverId');
+          }
+          return false;
+        }
+        final existingAt = DateTime.tryParse(
+          existing['created_at']?.toString() ?? '',
+        );
+        if (existingAt != null &&
+            incomingAt.difference(existingAt).abs() <
+                const Duration(seconds: 8)) {
+          final serverId = message['id']?.toString();
+          if (serverId != null && serverId.isNotEmpty) {
+            _messageKeys.add('id:$serverId');
+          }
+          return false;
+        }
+      }
+    }
+
+    return _tryAppendChatMessage(message);
   }
 
   void _stopGiftAnimations() {
@@ -10499,6 +10679,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _activeLuckyFanbis.clear();
     _activeLuckyMultipliers.clear();
     _activeLuckyCountReached.clear();
+    _luckyWinCountBySender.clear();
     _repeatGiftQueue.clear();
     _repeatGiftDraining = false;
   }
@@ -11107,21 +11288,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         _giftFlightController.hasPlayed(dedupeKey);
     if (!alreadyCounted) {
       _noteGiftCombo(senderId, quantity);
-      if (isLuckyGift || isLuckyProGift) {
-        _ensureBonusPattiFromLuckySend(
-          senderId: senderId,
-          qty: quantity,
-          isLuckyPro: isLuckyProGift,
-          giftIcon: resolvedIcon,
-        );
-        _maybeEnqueueLuckyCountReached(
-          senderId: senderId,
-          qty: quantity,
-          variant: isLuckyProGift ? 'lucky_pro' : 'lucky',
-        );
-      } else {
-        _bumpBonusPattiCombo(senderId: senderId, qty: quantity);
-      }
+      // Combo patti for every gift (lucky + normal) — receiver name / All seat under sender.
+      _ensureBonusPattiFromLuckySend(
+        senderId: senderId,
+        qty: quantity,
+        isLuckyPro: isLuckyProGift,
+        giftIcon: resolvedIcon,
+        targetIds: targetIds,
+      );
+      // Count-reached media fires on lucky *wins* (Nth backup), not on send combo.
     }
 
     // A game sheet covers the room: no new gift flights behind it (S6).
@@ -11706,6 +11881,81 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     setState(() => _bonusPattis.removeAt(i));
   }
 
+  String? _roomMemberUsername(String userId) {
+    if (userId.isEmpty) return null;
+    for (final list in [_onlineUsers, _audience, _seats]) {
+      for (final m in list) {
+        final id = m['id']?.toString() ?? m['user_id']?.toString();
+        final nested = m['user'];
+        final nestedId = nested is Map ? nested['id']?.toString() : null;
+        if (id != userId && nestedId != userId) continue;
+        final name =
+            m['username']?.toString().trim() ??
+            (nested is Map ? nested['username']?.toString().trim() : null);
+        if (name != null && name.isNotEmpty) return name;
+      }
+    }
+    return null;
+  }
+
+  bool _bonusPattiIsAllSeats({
+    required bool sendToAll,
+    String? receiverUsername,
+    List<String>? targetIds,
+  }) {
+    if (sendToAll) return true;
+    final name = receiverUsername?.trim().toLowerCase() ?? '';
+    if (name.startsWith('all')) return true;
+    final ids =
+        (targetIds ?? const <String>[])
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toSet();
+    if (ids.length <= 1) return false;
+    final seated = <String>{};
+    for (final seat in _seats) {
+      final uid = seat['user_id']?.toString().trim() ?? '';
+      if (uid.isNotEmpty) seated.add(uid);
+    }
+    return seated.isNotEmpty && seated.every(ids.contains) && ids.length >= seated.length;
+  }
+
+  /// Under the sender name: receiver name, or "All seat" when gifting every seat.
+  String _bonusPattiSendToLabel({
+    String? receiverUsername,
+    List<String>? targetIds,
+    bool sendToAll = false,
+  }) {
+    final ids =
+        (targetIds ?? const <String>[])
+            .where((e) => e.trim().isNotEmpty)
+            .toList();
+    if (_bonusPattiIsAllSeats(
+      sendToAll: sendToAll,
+      receiverUsername: receiverUsername,
+      targetIds: ids,
+    )) {
+      return 'All seat';
+    }
+    if (ids.length == 1) {
+      final fromId = _roomMemberUsername(ids.first);
+      if (fromId != null && fromId.isNotEmpty) return fromId;
+    }
+    final name = receiverUsername?.trim() ?? '';
+    if (name.isNotEmpty && !name.toLowerCase().startsWith('all')) {
+      // Sheet may pass "3 users" for multi-select — prefer a real name.
+      if (!RegExp(r'^\d+\s+users?$', caseSensitive: false).hasMatch(name)) {
+        return name;
+      }
+    }
+    if (ids.length == 1) return 'User';
+    if (ids.length > 1) {
+      final first = _roomMemberUsername(ids.first);
+      if (first != null && first.isNotEmpty) return '$first +${ids.length - 1}';
+    }
+    return '';
+  }
+
   String _bonusPattiSubtitle(Map<String, dynamic> meta) {
     final session = _repeatGiftSession;
     final me = ref.read(userProfileProvider).value?['id']?.toString();
@@ -11715,20 +11965,43 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         me != null &&
         (senderId.isEmpty || senderId == me) &&
         session.targetIds.isNotEmpty) {
-      final n = session.targetIds.length;
-      return '$n people';
+      return _bonusPattiSendToLabel(
+        receiverUsername: session.targetUsername,
+        targetIds: session.targetIds,
+        sendToAll: session.sendToAll,
+      );
     }
 
-    final ids = meta['target_ids'];
-    var count = 0;
-    if (ids is List) {
-      count = ids.where((e) => e != null && e.toString().isNotEmpty).length;
+    final receiver = meta['receiver_username']?.toString();
+    final ids = <String>[];
+    final rawIds = meta['target_ids'];
+    if (rawIds is List) {
+      for (final e in rawIds) {
+        final id = e?.toString().trim() ?? '';
+        if (id.isNotEmpty) ids.add(id);
+      }
     }
-    if (count <= 0) {
-      final one = meta['target_id']?.toString();
-      count = (one != null && one.isNotEmpty) ? 1 : 1;
-    }
-    return '$count people';
+    final one = meta['target_id']?.toString().trim() ?? '';
+    if (ids.isEmpty && one.isNotEmpty) ids.add(one);
+    final sendToAll =
+        meta['send_to_all'] == true || meta['sendToAll'] == true;
+
+    final label = _bonusPattiSendToLabel(
+      receiverUsername: receiver,
+      targetIds: ids,
+      sendToAll: sendToAll,
+    );
+    return label.isNotEmpty ? label : 'User';
+  }
+
+  String _bonusPattiSubtitleFromSession() {
+    final session = _repeatGiftSession;
+    if (session == null || session.targetIds.isEmpty) return '';
+    return _bonusPattiSendToLabel(
+      receiverUsername: session.targetUsername,
+      targetIds: session.targetIds,
+      sendToAll: session.sendToAll,
+    );
   }
 
   void _armBonusPattiHide(String senderId) {
@@ -11896,39 +12169,28 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
   }
 
-  int _liveLuckyGiftCombo(String senderId) {
-    final entry = _luckyGiftComboBySender[senderId];
-    if (entry == null) return 0;
-    final age = DateTime.now().millisecondsSinceEpoch - entry.atMs;
-    return age <= _repeatGiftVisibleFor.inMilliseconds ? entry.total : 0;
-  }
-
-  void _noteLuckyGiftCombo(String senderId, int qty) {
-    if (senderId.isEmpty) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final prev = _luckyGiftComboBySender.remove(senderId);
-    var carried = 0;
-    if (prev != null &&
-        now - prev.atMs <= _repeatGiftVisibleFor.inMilliseconds) {
-      carried = prev.total;
-    }
-    _luckyGiftComboBySender[senderId] = (
-      total: carried + qty.clamp(1, 9999),
-      atMs: now,
-    );
-    if (_luckyGiftComboBySender.length > 64) {
-      _luckyGiftComboBySender.remove(_luckyGiftComboBySender.keys.first);
-    }
-  }
-
-  void _maybeEnqueueLuckyCountReached({
+  /// On each lucky backup win, bump sender win tally and play count media
+  /// when that Nth win matches Admin → Lucky gift count reached (5, 10, …).
+  void _maybeEnqueueLuckyCountReachedOnWin({
     required String senderId,
-    required int qty,
     required String variant,
+    String dedupeKey = '',
   }) {
-    final previous = _liveLuckyGiftCombo(senderId);
-    _noteLuckyGiftCombo(senderId, qty);
-    final current = _liveLuckyGiftCombo(senderId);
+    if (senderId.isEmpty) return;
+    if (dedupeKey.isNotEmpty) {
+      final key = 'count_win_$dedupeKey';
+      if (_seenLuckyFloatKeys.contains(key)) return;
+      _seenLuckyFloatKeys.add(key);
+      while (_seenLuckyFloatKeys.length > 200) {
+        _seenLuckyFloatKeys.remove(_seenLuckyFloatKeys.first);
+      }
+    }
+    final previous = _luckyWinCountBySender[senderId] ?? 0;
+    final current = previous + 1;
+    _luckyWinCountBySender[senderId] = current;
+    if (_luckyWinCountBySender.length > 64) {
+      _luckyWinCountBySender.remove(_luckyWinCountBySender.keys.first);
+    }
     unawaited(
       _enqueueLuckyCountReachedAsync(
         senderId: senderId,
@@ -11984,6 +12246,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     required int qty,
     required bool isLuckyPro,
     String? giftIcon,
+    List<String> targetIds = const [],
   }) {
     if (senderId.isEmpty) return;
     final i = _indexOfBonusPatti(senderId);
@@ -11996,6 +12259,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       senderId: senderId,
       isLuckyPro: isLuckyPro,
       giftIcon: giftIcon,
+      targetIds: targetIds,
     );
     final tapUrl = LuckyComboStripStore.peek().tapForVariant(
       isLuckyPro: isLuckyPro,
@@ -12030,6 +12294,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     required String senderId,
     required bool isLuckyPro,
     String? giftIcon,
+    List<String> targetIds = const [],
   }) {
     var username = 'User';
     String? avatarUrl;
@@ -12056,6 +12321,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         if (avatarUrl != null && avatarUrl.isNotEmpty) break;
       }
     }
+    final fromSession = _bonusPattiSubtitleFromSession();
+    final subtitle = fromSession.isNotEmpty
+        ? fromSession
+        : _bonusPattiSendToLabel(
+            targetIds: targetIds,
+            sendToAll: _repeatGiftSession?.sendToAll == true,
+          );
     if (!mounted) return;
     setState(() {
       final existing = _indexOfBonusPatti(senderId);
@@ -12074,7 +12346,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             username: username,
             avatarUrl: avatarUrl,
             giftIcon: giftIcon,
-            subtitle: '',
+            subtitle: subtitle,
             comboCount: _liveGiftCombo(senderId).clamp(1, 9999),
             bonusCoins: 0,
             isLuckyPro: isLuckyPro,
@@ -12140,6 +12412,23 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (me != null && winnerId == me) {
       ref.invalidate(userProfileProvider);
     }
+
+    final winSenderId =
+        luckyMsg['user_id']?.toString() ??
+        (userRaw is Map ? userRaw['id']?.toString() : null) ??
+        meta['sender_id']?.toString() ??
+        '';
+    final winDedupe =
+        (giftLogId != null && giftLogId.isNotEmpty)
+            ? giftLogId
+            : (meta['event_id']?.toString() ??
+                meta['animation_batch_id']?.toString() ??
+                '');
+    _maybeEnqueueLuckyCountReachedOnWin(
+      senderId: winSenderId,
+      variant: luckyProWon ? 'lucky_pro' : 'lucky',
+      dedupeKey: winDedupe,
+    );
 
     final flags = await LuckyRoomSvgaFlagsStore.load(force: false);
     final fanbiEnabled = flags.fanbiEnabled;
@@ -12542,6 +12831,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               (m) =>
                   m['type'] == 'chat' ||
                   m['type'] == 'image' ||
+                  m['type'] == 'mic_emoji' ||
                   _isRoomEntryNotice(m),
             )
             .toList();
@@ -12557,7 +12847,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         itemBuilder: (context, index) {
           final msg = filteredMessages[index];
           if (msg['type']?.toString() == 'mic_emoji') {
-            return const SizedBox.shrink();
+            return _buildMicEmojiComment(msg);
           }
           if (msg['type'] == 'system') {
             final content = (msg['content'] ?? '').toString();
@@ -12641,6 +12931,91 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
           return _buildChatBubble(msg);
         },
+      ),
+    );
+  }
+
+  Widget _buildMicEmojiComment(Map<String, dynamic> msg) {
+    final meta = msg['metadata'] is Map
+        ? Map<String, dynamic>.from(msg['metadata'] as Map)
+        : const <String, dynamic>{};
+    final imageUrl = meta['image_url']?.toString() ?? '';
+    final userId = msg['user_id']?.toString() ?? '';
+
+    String username = meta['sender_username']?.toString() ?? '';
+    if (username.isEmpty && msg['user'] is Map) {
+      username = (msg['user'] as Map)['username']?.toString() ?? '';
+    }
+    if (username.isEmpty) {
+      final onlineUser = _onlineUsers.firstWhere(
+        (u) => u['id']?.toString() == userId,
+        orElse: () => <String, dynamic>{},
+      );
+      username = onlineUser['username']?.toString() ?? 'User';
+    }
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: GestureDetector(
+        onTap: userId.isEmpty ? null : () => _showUserMiniProfile(userId),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.72,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.38),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: const Color(0xFF0FAE9A).withValues(alpha: 0.35),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: username,
+                      style: const TextStyle(
+                        color: Color(0xFF5FCBBA),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
+                    TextSpan(
+                      text: ' sent emoji',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (imageUrl.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: CachedNetworkImage(
+                    imageUrl: imageUrl,
+                    fit: BoxFit.contain,
+                    errorWidget: (_, __, ___) => const Icon(
+                      Icons.emoji_emotions,
+                      color: Colors.white70,
+                      size: 28,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -14194,25 +14569,48 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   void _showSoundSheet() {
     unawaited(OrbitVoiceSessionService.ensureDenoisePrefLoaded());
+    const ink = Color(0xFF0F3D38);
+    const inkMuted = Color(0xFF4A7A72);
+    const teal = Color(0xFF0F6B5C);
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF121212),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-      ),
+      backgroundColor: Colors.transparent,
+      enableDrag: true,
+      showDragHandle: false,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return Container(
-              padding: const EdgeInsets.all(24),
+              decoration: const BoxDecoration(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF0FAE9A),
+                    Color(0xFF5FCBBA),
+                    Color(0xFFC9EEE4),
+                    Color(0xFFEEF9F5),
+                    Color(0xFFFFFFFF),
+                  ],
+                  stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              padding: EdgeInsets.fromLTRB(
+                24,
+                20,
+                24,
+                MediaQuery.paddingOf(context).bottom + 20,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Sound Settings',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Colors.white.withValues(alpha: 0.95),
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -14224,21 +14622,19 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     child: ListTile(
                       leading: Icon(
                         _roomAudioMuted ? Icons.volume_off : Icons.volume_up,
-                        color: _roomAudioMuted
-                            ? Colors.redAccent
-                            : Colors.yellowAccent,
+                        color: _roomAudioMuted ? Colors.redAccent : teal,
                       ),
                       title: Text(
                         _roomAudioMuted ? 'Room sound off' : 'Room sound on',
-                        style: const TextStyle(color: Colors.white),
+                        style: const TextStyle(color: ink),
                       ),
                       subtitle: const Text(
                         'Mute all remote room audio',
-                        style: TextStyle(color: Colors.white38),
+                        style: TextStyle(color: inkMuted),
                       ),
                       trailing: Switch(
                         value: !_roomAudioMuted,
-                        activeThumbColor: Colors.yellowAccent,
+                        activeThumbColor: teal,
                         onChanged: (_) async {
                           await _toggleRoomAudioMute();
                           if (!context.mounted) return;
@@ -14257,11 +14653,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         _audioRouteToSpeaker
                             ? Icons.volume_up
                             : Icons.phone_android,
-                        color: Colors.yellowAccent,
+                        color: teal,
                       ),
                       title: const Text(
                         'Output Device',
-                        style: TextStyle(color: Colors.white),
+                        style: TextStyle(color: ink),
                       ),
                       subtitle: Text(
                         // Earpods / Bluetooth still win automatically when
@@ -14270,11 +14666,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         _audioRouteToSpeaker
                             ? 'Speaker (earpods auto)'
                             : 'Earpiece (earpods auto)',
-                        style: const TextStyle(color: Colors.white38),
+                        style: const TextStyle(color: inkMuted),
                       ),
                       trailing: Switch(
                         value: _audioRouteToSpeaker,
-                        activeThumbColor: Colors.yellowAccent,
+                        activeThumbColor: teal,
                         onChanged: (val) {
                           setModalState(() => _audioRouteToSpeaker = val);
                           if (mounted) setState(() {});
@@ -14293,22 +14689,22 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         OrbitVoiceSessionService.noiseCancellationPrefEnabled
                             ? Icons.noise_aware_rounded
                             : Icons.hearing_disabled_rounded,
-                        color: Colors.yellowAccent,
+                        color: teal,
                       ),
                       title: const Text(
                         'Denoiser',
-                        style: TextStyle(color: Colors.white),
+                        style: TextStyle(color: ink),
                       ),
                       subtitle: Text(
                         OrbitVoiceSessionService.noiseCancellationPrefEnabled
                             ? 'Noise cancel on'
                             : 'Off — raw mic (try if voice is silent)',
-                        style: const TextStyle(color: Colors.white38),
+                        style: const TextStyle(color: inkMuted),
                       ),
                       trailing: Switch(
                         value: OrbitVoiceSessionService
                             .noiseCancellationPrefEnabled,
-                        activeThumbColor: Colors.yellowAccent,
+                        activeThumbColor: teal,
                         onChanged: (val) async {
                           await OrbitVoiceSessionService.setNoiseCancellation(
                             val,
@@ -14328,13 +14724,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       children: [
                         const Text(
                           'Room Volume',
-                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                          style: TextStyle(color: inkMuted, fontSize: 13),
                         ),
                         const Spacer(),
                         Text(
                           '${_roomPlayVolume.round()}%',
                           style: const TextStyle(
-                            color: Colors.yellowAccent,
+                            color: teal,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -14348,13 +14744,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     max: 200,
                     divisions: 40,
                     label: '${_roomPlayVolume.round()}%',
-                    activeColor: Colors.yellowAccent,
-                    inactiveColor: Colors.white12,
+                    activeColor: teal,
+                    inactiveColor: ink.withValues(alpha: 0.12),
                     onChanged: (val) {
                       setModalState(() => _roomPlayVolume = val);
                     },
                   ),
-                  const SizedBox(height: 20),
                 ],
               ),
             );
@@ -14400,60 +14795,23 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
   }
 
-  Widget _buildSeatMicIndicator(String userId, bool isMuted) {
-    final uid = userId.toString();
-    final isSpeaking = _isSeatSpeaking(uid);
-
-    if (isMuted) {
-      return SizedBox(
-        width: 26,
-        height: 26,
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.all(2),
-            decoration: const BoxDecoration(
-              color: Colors.red,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.mic_off, color: Colors.white, size: 10),
+  Widget _buildSeatMicIndicator(bool isMuted) {
+    // Unmuted: no badge (waves already show speaking). Muted: red mic only.
+    if (!isMuted) return const SizedBox.shrink();
+    return SizedBox(
+      width: 26,
+      height: 26,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.all(2),
+          decoration: const BoxDecoration(
+            color: Colors.red,
+            shape: BoxShape.circle,
           ),
+          child: const Icon(Icons.mic_off, color: Colors.white, size: 10),
         ),
-      );
-    }
-
-    if (isSpeaking) {
-      return SizedBox(
-        width: 26,
-        height: 26,
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: Colors.greenAccent,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 0.5),
-            ),
-            child: const Icon(Icons.mic, color: Colors.black, size: 10),
-          ),
-        ),
-      );
-    } else {
-      return SizedBox(
-        width: 26,
-        height: 26,
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: Colors.green,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 0.5),
-            ),
-            child: const Icon(Icons.mic, color: Colors.white, size: 10),
-          ),
-        ),
-      );
-    }
+      ),
+    );
   }
 
   Widget _buildInteractivePlayItem(

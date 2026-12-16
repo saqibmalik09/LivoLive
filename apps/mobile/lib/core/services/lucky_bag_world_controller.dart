@@ -22,13 +22,23 @@ class WorldLuckyBagAnnouncement {
   final String? senderName;
 
   factory WorldLuckyBagAnnouncement.fromRecord(Map<String, dynamic> record) {
+    final rawRoom =
+        record['room_id'] ?? record['roomId'];
+    final roomId = rawRoom?.toString().trim() ?? '';
     return WorldLuckyBagAnnouncement(
-      id: record['id'].toString(),
-      roomId: record['room_id'].toString(),
-      senderId: record['sender_id'].toString(),
-      totalCoins: (record['total_coins'] as num?)?.toInt() ?? 0,
-      recipientCount: (record['recipient_count'] as num?)?.toInt() ?? 0,
-      senderName: record['sender_name']?.toString(),
+      id: record['id']?.toString() ?? '',
+      roomId: (roomId.isEmpty || roomId == 'null') ? '' : roomId,
+      senderId: record['sender_id']?.toString() ??
+          record['senderId']?.toString() ??
+          '',
+      totalCoins: (record['total_coins'] as num?)?.toInt() ??
+          (record['totalCoins'] as num?)?.toInt() ??
+          0,
+      recipientCount: (record['recipient_count'] as num?)?.toInt() ??
+          (record['recipientCount'] as num?)?.toInt() ??
+          0,
+      senderName: record['sender_name']?.toString() ??
+          record['senderName']?.toString(),
     );
   }
 }
@@ -103,11 +113,32 @@ class LuckyBagWorldController extends Notifier<LuckyBagWorldBroadcastState> {
                 senderName = sender?['username']?.toString();
               } catch (_) {}
 
-              final bag = WorldLuckyBagAnnouncement.fromRecord({
+              var bag = WorldLuckyBagAnnouncement.fromRecord({
                 ...record,
                 'sender_name': senderName,
               });
               if (bag.id.isEmpty) return;
+              // Realtime INSERT occasionally omits room_id; backfill from table.
+              if (bag.roomId.isEmpty) {
+                try {
+                  final row = await Supabase.instance.client
+                      .from('lucky_bags')
+                      .select('room_id')
+                      .eq('id', bag.id)
+                      .maybeSingle();
+                  final rid = row?['room_id']?.toString().trim() ?? '';
+                  if (rid.isNotEmpty && rid != 'null') {
+                    bag = WorldLuckyBagAnnouncement(
+                      id: bag.id,
+                      roomId: rid,
+                      senderId: bag.senderId,
+                      totalCoins: bag.totalCoins,
+                      recipientCount: bag.recipientCount,
+                      senderName: bag.senderName,
+                    );
+                  }
+                } catch (_) {}
+              }
               _enqueue(bag);
             } catch (e) {
               debugPrint('LuckyBagWorld parse error: $e');

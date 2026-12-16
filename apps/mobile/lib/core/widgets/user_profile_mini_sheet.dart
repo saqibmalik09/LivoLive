@@ -308,8 +308,6 @@ class _UserProfileMiniSheetBodyState
                     Text(flag, style: const TextStyle(fontSize: 14, height: 1)),
                     const SizedBox(width: 5),
                   ],
-                  const Text('🌸', style: TextStyle(fontSize: 11, height: 1)),
-                  const SizedBox(width: 3),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 200),
                     child: Text(
@@ -326,8 +324,6 @@ class _UserProfileMiniSheetBodyState
                       ),
                     ),
                   ),
-                  const SizedBox(width: 3),
-                  const Text('🌸', style: TextStyle(fontSize: 11, height: 1)),
                 ],
               ),
               const SizedBox(height: 8),

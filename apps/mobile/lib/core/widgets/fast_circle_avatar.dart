@@ -34,6 +34,7 @@ class FastCircleAvatar extends StatelessWidget {
       );
     }
 
+    // AppNetworkImage skips transform/mem-cache resize for .gif so animation plays.
     return ClipOval(
       child: AppNetworkImage(
         imageUrl: rawUrl,

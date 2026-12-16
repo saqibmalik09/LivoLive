@@ -31,6 +31,8 @@ class RoomSharedAudioSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      enableDrag: true,
+      showDragHandle: false,
       builder: (context) =>
           RoomSharedAudioSheet(controller: controller, queue: queue),
     );
@@ -47,22 +49,15 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
 
-  /// Same teal → white wash as mic emoji / Interactive play / messaging tools.
+  /// Same teal → mint → white as [RoomPrivateMessagesSheet].
+  static const _gradTop = Color(0xFF0FAE9A);
+  static const _gradMidTeal = Color(0xFF5FCBBA);
+  static const _gradMint = Color(0xFFC9EEE4);
+  static const _gradPale = Color(0xFFEEF9F5);
+  static const _gradBottom = Color(0xFFFFFFFF);
   static const _ink = Color(0xFF0F3D38);
   static const _inkMuted = Color(0xFF4A7A72);
   static const _teal = Color(0xFF0F6B5C);
-  static const _sheetGradient = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [
-      Color(0xFF0FAE9A),
-      Color(0xFF5FCBBA),
-      Color(0xFFC9EEE4),
-      Color(0xFFEEF9F5),
-      Color(0xFFFFFFFF),
-    ],
-    stops: [0.0, 0.12, 0.32, 0.58, 1.0],
-  );
 
   @override
   void initState() {
@@ -182,9 +177,21 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
       builder: (context, scrollController) {
         return Container(
           decoration: const BoxDecoration(
-            gradient: _sheetGradient,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                _gradTop,
+                _gradMidTeal,
+                _gradMint,
+                _gradPale,
+                _gradBottom,
+              ],
+              stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+            ),
           ),
+          clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
               const SizedBox(height: 10),

@@ -104,6 +104,10 @@ class GiftFlightManagerState extends State<GiftFlightManager>
   /// any quantity lands inside about a second and a half.
   static const int _waveStaggerMs = 90;
 
+  /// Lucky centre → seat glide. Kept short for combo taps, but a bit slower
+  /// than the old 520ms so the icon is readable even when spam-tapping.
+  static const int _luckyFlightMs = 680;
+
   /// Ceiling on icons in flight from everybody at once. Past this the frame
   /// cost shows up on a cheap phone, and nobody can tell forty icons from two
   /// hundred — especially with 100k-room gift storms.
@@ -339,8 +343,9 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     final roomCenter = toLocal(Offset(size.width / 2, size.height * 0.38));
     final spawn = toLocal(request.resolveOffset(request.senderId));
     final qty = request.quantity.clamp(1, 9999);
-    // Lucky: quick glide off-centre → seat, no hold.
-    final durationMs = request.playOnTargets ? 520 : _waveFlightMs(qty);
+    // Lucky: gentle glide off-centre → seat, no hold.
+    final durationMs =
+        request.playOnTargets ? _luckyFlightMs : _waveFlightMs(qty);
     // Lucky: one icon per receiver. Extra waves looked like copies.
     final waveCount = (single || request.playOnTargets)
         ? 1
@@ -358,12 +363,12 @@ class GiftFlightManagerState extends State<GiftFlightManager>
         }
         final Offset start;
         if (request.playOnTargets) {
-          // Slightly off centre toward that seat, then fly fast to profile.
+          // Slightly off centre toward that seat, then glide to the profile.
           final delta = end - roomCenter;
           final dist = delta.distance;
           start = dist > 1
-              ? roomCenter + delta * (48 / dist)
-              : Offset(roomCenter.dx, roomCenter.dy - 24);
+              ? roomCenter + delta * (56 / dist)
+              : Offset(roomCenter.dx, roomCenter.dy - 28);
         } else {
           start = spawn;
         }
@@ -373,6 +378,7 @@ class GiftFlightManagerState extends State<GiftFlightManager>
             end: end,
             imageUrl: request.imageUrl,
             durationMs: durationMs,
+            gentleCurve: request.playOnTargets,
           ),
         );
       }
@@ -964,7 +970,10 @@ class _GiftFlightPaint extends StatelessWidget {
       builder: (context, child) {
         final hero = flight.hero;
         if (hero != null) return _buildHero(hero, child!);
-        final rawT = Curves.easeOut.transform(
+        final curve = pending.gentleCurve
+            ? Curves.easeInOutCubic
+            : Curves.easeOut;
+        final rawT = curve.transform(
           flight.controller.value.clamp(0.0, 1.0),
         );
         if (rawT >= 1.0) return const SizedBox.shrink();
@@ -1038,11 +1047,15 @@ class _SinglePending {
   final String imageUrl;
   final int durationMs;
 
+  /// Lucky seat flights use easeInOut so the path does not feel shot.
+  final bool gentleCurve;
+
   const _SinglePending({
     required this.start,
     required this.end,
     required this.imageUrl,
     required this.durationMs,
+    this.gentleCurve = false,
   });
 }
 

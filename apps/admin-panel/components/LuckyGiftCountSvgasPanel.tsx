@@ -120,10 +120,10 @@ export function LuckyGiftCountSvgasPanel({ rows }: { rows: LuckyGiftCountSvgaRow
         <div>
           <h2 className="text-2xl font-black tracking-tight">Lucky gift count reached</h2>
           <p className="text-white/50 text-sm mt-1">
-            Center SVGA / SVG / image when a sender&apos;s Lucky or Lucky Pro combo hits this
-            count (1, 4, 5, 10, 20, 50, 100 — any number). Different from the running combo
-            counter and from bonus multiplier (win xN) SVGAs. Highest count crossed in one send
-            plays.
+            Center SVGA / SVG / image when a sender hits their Nth Lucky / Lucky Pro
+            backup win in the room (e.g. 5 = 5th win, 10 = 10th win). Not on send
+            combo. Different from fanbi and bonus multiplier (xN) SVGAs. Highest
+            win-count crossed on that win plays.
           </p>
         </div>
       </div>

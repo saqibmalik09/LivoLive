@@ -13,11 +13,14 @@ class RoomMicEmojiSheet extends ConsumerStatefulWidget {
     required this.roomId,
     required this.seatIndex,
     this.onSent,
+    this.onPersisted,
   });
 
   final String roomId;
   final int seatIndex;
   final void Function(RoomMicEmoji emoji, String? messageId)? onSent;
+  /// Fired after the DB row exists so the room can dedupe chat against postgres.
+  final void Function(String localEventId, String serverMessageId)? onPersisted;
 
   @override
   ConsumerState<RoomMicEmojiSheet> createState() => _RoomMicEmojiSheetState();
@@ -46,6 +49,11 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
 
     if (!result.success) {
       debugPrint('[MicEmoji] persist failed: ${result.error}');
+      return;
+    }
+    final serverId = result.messageId?.trim() ?? '';
+    if (serverId.isNotEmpty) {
+      widget.onPersisted?.call(localEventId, serverId);
     }
   }
 

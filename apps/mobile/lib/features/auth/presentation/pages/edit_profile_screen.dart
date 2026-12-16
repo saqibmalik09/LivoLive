@@ -11,6 +11,7 @@ import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/util/username_validator.dart';
 import 'package:sk_live/core/services/auth_service.dart';
 import 'package:sk_live/core/services/upload_service.dart';
+import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/profile_cover_carousel.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
 
@@ -468,17 +469,40 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     color: Colors.white,
                     shape: BoxShape.circle,
                   ),
-                  child: CircleAvatar(
-                    radius: 44,
-                    backgroundColor: Colors.grey.shade300,
-                    backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty
-                        ? CachedNetworkImageProvider(avatarUrl)
-                        : null,
-                    child: avatarUrl == null || avatarUrl.isEmpty
-                        ? const Icon(Iconsax.user, size: 36)
-                        : (_isUploadingAvatar
-                              ? const CircularProgressIndicator()
-                              : null),
+                  child: ClipOval(
+                    child: SizedBox(
+                      width: 88,
+                      height: 88,
+                      child: avatarUrl != null && avatarUrl.isNotEmpty
+                          ? Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                AppNetworkImage(
+                                  imageUrl: avatarUrl,
+                                  fit: BoxFit.cover,
+                                  width: 88,
+                                  height: 88,
+                                  transformWidth: 176,
+                                  transformHeight: 176,
+                                ),
+                                if (_isUploadingAvatar)
+                                  const ColoredBox(
+                                    color: Color(0x66000000),
+                                    child: Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  ),
+                              ],
+                            )
+                          : ColoredBox(
+                              color: Colors.grey.shade300,
+                              child: _isUploadingAvatar
+                                  ? const Center(
+                                      child: CircularProgressIndicator(),
+                                    )
+                                  : const Icon(Iconsax.user, size: 36),
+                            ),
+                    ),
                   ),
                 ),
                 CircleAvatar(

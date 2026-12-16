@@ -508,6 +508,7 @@ class _CoverFrameTile extends StatelessWidget {
                                 ? row.svgaUrl
                                 : null,
                             tag: row.tag,
+                            scale: 1.08,
                           ),
                         if (row.equipped)
                           Positioned(

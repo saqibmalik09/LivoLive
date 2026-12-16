@@ -77,7 +77,14 @@ class AppNetworkImage extends StatelessWidget {
     final rewritten = SupabaseImageTransform.rewriteStorageHost(
       imageUrl.trim(),
     );
-    final transformed = enableTransform
+    // Animated GIFs break when resized / transformed to WebP — keep original.
+    final isGif = MediaUrlUtil.isGifUrl(rewritten);
+    final useTransform = enableTransform && !isGif;
+    final cacheW = isGif ? null : memCacheWidth;
+    final cacheH = isGif ? null : memCacheHeight;
+    final diskW = isGif ? null : maxWidthDiskCache;
+    final diskH = isGif ? null : maxHeightDiskCache;
+    final transformed = useTransform
         ? (SupabaseImageTransform.url(
                 rewritten,
                 width: transformWidth,
@@ -92,10 +99,10 @@ class AppNetworkImage extends StatelessWidget {
       final provider = _decodedProvider(
         transformed,
         cacheKey: cacheKey,
-        memCacheWidth: memCacheWidth,
-        memCacheHeight: memCacheHeight,
-        maxWidthDiskCache: maxWidthDiskCache,
-        maxHeightDiskCache: maxHeightDiskCache,
+        memCacheWidth: cacheW,
+        memCacheHeight: cacheH,
+        maxWidthDiskCache: diskW,
+        maxHeightDiskCache: diskH,
       );
       return Image(
         image: provider,
@@ -119,10 +126,10 @@ class AppNetworkImage extends StatelessWidget {
               color: color,
               colorBlendMode: colorBlendMode,
               filterQuality: filterQuality,
-              memCacheWidth: memCacheWidth,
-              memCacheHeight: memCacheHeight,
-              maxWidthDiskCache: maxWidthDiskCache,
-              maxHeightDiskCache: maxHeightDiskCache,
+              memCacheWidth: cacheW,
+              memCacheHeight: cacheH,
+              maxWidthDiskCache: diskW,
+              maxHeightDiskCache: diskH,
               fadeInDuration: Duration.zero,
               fadeOutDuration: Duration.zero,
               useOldImageOnUrlChange: true,
@@ -150,10 +157,10 @@ class AppNetworkImage extends StatelessWidget {
         color: color,
         colorBlendMode: colorBlendMode,
         filterQuality: filterQuality,
-        memCacheWidth: memCacheWidth,
-        memCacheHeight: memCacheHeight,
-        maxWidthDiskCache: maxWidthDiskCache,
-        maxHeightDiskCache: maxHeightDiskCache,
+        memCacheWidth: cacheW,
+        memCacheHeight: cacheH,
+        maxWidthDiskCache: diskW,
+        maxHeightDiskCache: diskH,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
         placeholder: placeholder,
@@ -173,10 +180,10 @@ class AppNetworkImage extends StatelessWidget {
       color: color,
       colorBlendMode: colorBlendMode,
       filterQuality: filterQuality,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
-      maxWidthDiskCache: maxWidthDiskCache,
-      maxHeightDiskCache: maxHeightDiskCache,
+      memCacheWidth: cacheW,
+      memCacheHeight: cacheH,
+      maxWidthDiskCache: diskW,
+      maxHeightDiskCache: diskH,
       fadeInDuration: fadeInDuration,
       fadeOutDuration: fadeOutDuration,
       placeholderFadeInDuration: placeholderFadeInDuration,
@@ -223,11 +230,13 @@ ImageProvider<Object> _decodedProvider(
 /// Decoded room cover at [cacheWidth]. Same key the discovery card paints.
 ImageProvider<Object> roomCoverImageProvider(String imageUrl, int cacheWidth) {
   final url = roomCoverCacheKey(imageUrl, cacheWidth);
+  final isGif = MediaUrlUtil.isGifUrl(imageUrl);
   return _decodedProvider(
     url,
     cacheKey: url,
-    memCacheWidth: cacheWidth,
-    memCacheHeight: cacheWidth,
+    // ResizeImage freezes GIF animation — keep full frames for covers.
+    memCacheWidth: isGif ? null : cacheWidth,
+    memCacheHeight: isGif ? null : cacheWidth,
   );
 }
 

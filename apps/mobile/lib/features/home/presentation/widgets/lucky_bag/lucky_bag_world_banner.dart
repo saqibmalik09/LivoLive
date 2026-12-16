@@ -6,9 +6,8 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/services/lucky_bag_world_controller.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/providers/suppress_global_patti_provider.dart';
+import 'package:sk_live/core/util/patti_room_navigator.dart';
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_theme.dart';
-import 'package:sk_live/features/home/services/room_lock_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LuckyBagWorldBanner extends ConsumerStatefulWidget {
   const LuckyBagWorldBanner({
@@ -61,28 +60,14 @@ class _LuckyBagWorldBannerState extends ConsumerState<LuckyBagWorldBanner>
 
   Future<void> _openRoom() async {
     _autoDismiss?.cancel();
-    try {
-      final room = await Supabase.instance.client
-          .from('rooms')
-          .select()
-          .eq('id', widget.bag.roomId)
-          .maybeSingle();
-      if (!mounted) return;
-      if (room == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Room not found')));
-        _dismiss();
-        return;
-      }
-      await openRoomLive(context, Map<String, dynamic>.from(room));
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Could not open room')));
-      }
-    }
+    // Resolve room_id from the bag row — realtime payloads can omit/null it,
+    // which previously surfaced as "Room not found" and blocked claim entry.
+    await PattiRoomNavigator.openLuckyBagRoom(
+      context,
+      bagId: widget.bag.id,
+      roomIdHint: widget.bag.roomId,
+      ref: ref,
+    );
     if (mounted) _dismiss();
   }
 

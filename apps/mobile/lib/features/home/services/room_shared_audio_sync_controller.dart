@@ -63,9 +63,11 @@ class RoomSharedAudioSyncController {
   /// Larger threshold while listeners stream big files — avoids seek thrash.
   static const double _catchUpBehindThreshold = 4.0;
   static const double _syncSeekThreshold = 0.75;
-  static const double _staleTolerance = 1.5;
   static const Duration _dbDebounceDuration = Duration(seconds: 8);
-  static const Duration _viewerPollInterval = Duration(seconds: 20);
+  /// Fast while idle so a missed control broadcast recovers from heartbeat
+  /// rows in Postgres; slower once we are already synced to the track.
+  static const Duration _viewerPollIntervalIdle = Duration(seconds: 5);
+  static const Duration _viewerPollIntervalActive = Duration(seconds: 20);
   static const double _lateJoinExtrapolateCapSeconds = 45;
   static const Duration _liveVolumeBroadcastMinInterval = Duration(
     milliseconds: 120,
@@ -518,10 +520,25 @@ class RoomSharedAudioSyncController {
   }
 
   void startRemoteSync() {
-    _viewerPollTimer?.cancel();
+    _restartRemotePollTimer();
     unawaited(_pollRemoteState());
-    _viewerPollTimer = Timer.periodic(_viewerPollInterval, (_) {
+  }
+
+  void _restartRemotePollTimer() {
+    _viewerPollTimer?.cancel();
+    final idle = session.value?.isActive != true;
+    final interval =
+        idle ? _viewerPollIntervalIdle : _viewerPollIntervalActive;
+    _viewerPollTimer = Timer.periodic(interval, (_) {
       unawaited(_pollRemoteState());
+      // Interval depends on whether we caught the track yet.
+      final wantIdle = session.value?.isActive != true;
+      final want = wantIdle
+          ? _viewerPollIntervalIdle
+          : _viewerPollIntervalActive;
+      if (want != interval) {
+        _restartRemotePollTimer();
+      }
     });
   }
 
@@ -605,6 +622,19 @@ class RoomSharedAudioSyncController {
     final next = RoomSharedAudioSession.fromRoomState(state);
     final current = session.value;
 
+    // Heartbeats overwrite Postgres after the initial control publish and are
+    // not rebroadcast. If a listener missed the control socket frame, the only
+    // state they ever poll is sync_kind=heartbeat — ignoring it left them
+    // silent while the host kept hearing the local file. Never drop a track
+    // we are not already playing.
+    if (next != null &&
+        next.isActive &&
+        (current == null ||
+            !current.isActive ||
+            current.audioUrl != next.audioUrl)) {
+      return false;
+    }
+
     if (updatedAt != null &&
         _lastAppliedControlUpdatedAt != null &&
         updatedAt.compareTo(_lastAppliedControlUpdatedAt!) < 0) {
@@ -619,11 +649,8 @@ class RoomSharedAudioSyncController {
     if (current.status != next.status) return false;
 
     if (_isHeartbeat(state)) {
-      if (next.isPlaying &&
-          current.isPlaying &&
-          next.timestamp < _lastSyncedRemoteTimestamp - _staleTolerance) {
-        return true;
-      }
+      // Already on this track: skip heartbeat apply (avoids seek thrash).
+      // Position catch-up still happens via control/seek and late-join poll.
       return true;
     }
 
@@ -1233,7 +1260,9 @@ class RoomSharedAudioSyncController {
           if (urlChanged || isTrackSwap) {
             unawaited(reassertPlaybackOutput());
           }
-        } else if (urlChanged || isTrackSwap) {
+        } else if (urlChanged || isTrackSwap || isHeartbeat) {
+          // Listeners often miss the first play() while LiveKit holds the
+          // audio session — retry so the shared song is audible on peers.
           Future<void> retry(Duration delay) async {
             await Future<void>.delayed(delay);
             if (_halted || session.value?.audioUrl != next.audioUrl) return;
@@ -1242,10 +1271,12 @@ class RoomSharedAudioSyncController {
               await _player.play();
             } catch (_) {}
             await _applyVolume(next.volume);
+            unawaited(reassertPlaybackOutput());
           }
 
           unawaited(retry(const Duration(milliseconds: 400)));
           unawaited(retry(const Duration(milliseconds: 1200)));
+          unawaited(retry(const Duration(milliseconds: 2800)));
         }
       } else {
         try {
@@ -1309,7 +1340,10 @@ class RoomSharedAudioSyncController {
       );
 
       try {
-        await _persistState(heartbeat, broadcast: false, immediateDb: true);
+        // Broadcast heartbeats too so listeners who missed the control frame
+        // still receive an http URL and can start playback. Apply-side ignore
+        // still skips seek thrash once they are already on this track.
+        await _persistState(heartbeat, broadcast: true, immediateDb: true);
       } catch (_) {}
     });
   }

@@ -32,6 +32,20 @@ class UploadService {
     required bool isAvatar,
     required BuildContext context,
   }) async {
+    final kind = await _showImageOrGifPicker(
+      context,
+      title: isAvatar ? 'Profile photo' : 'Banner',
+    );
+    if (kind == null) return null;
+    if (kind == _ImageUploadKind.gif) {
+      return _pickAndUploadGif(
+        context: context,
+        bucket: 'profiles',
+        pathPrefix: '',
+        updateUser: true,
+        profileIsAvatar: isAvatar,
+      );
+    }
     return _pickCropAndUpload(
       context: context,
       cropAspect: isAvatar
@@ -125,6 +139,19 @@ class UploadService {
   }
 
   Future<String?> pickRoomCover(BuildContext context) async {
+    final kind = await _showImageOrGifPicker(
+      context,
+      title: 'Room listing cover',
+    );
+    if (kind == null) return null;
+    if (kind == _ImageUploadKind.gif) {
+      return _pickAndUploadGif(
+        context: context,
+        bucket: 'profiles',
+        pathPrefix: 'rooms/',
+        updateUser: false,
+      );
+    }
     return _pickCropAndUpload(
       context: context,
       cropAspect: UploadCropAspect.square,
@@ -138,6 +165,80 @@ class UploadService {
       pickMaxDimension: 1600,
       pickQuality: 82,
     );
+  }
+
+  /// GIF keep animation — no crop / JPEG re-encode.
+  Future<String?> _pickAndUploadGif({
+    required BuildContext context,
+    required String bucket,
+    String pathPrefix = '',
+    required bool updateUser,
+    bool profileIsAvatar = true,
+  }) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['gif'],
+        withData: false,
+      );
+      if (result == null || result.files.isEmpty) return null;
+
+      final path = result.files.single.path;
+      if (path == null || path.isEmpty) return null;
+
+      final user = _supabase.auth.currentUser;
+      if (user == null) throw 'User not authenticated';
+
+      final file = File(path);
+      final len = await file.length();
+      // Keep listing / avatar GIFs bounded (animation + bandwidth).
+      if (len > 8 * 1024 * 1024) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('GIF must be under 8 MB'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        return null;
+      }
+
+      final fileName = '${DateTime.now().millisecondsSinceEpoch}.gif';
+      final filePath = '${user.id}/$pathPrefix$fileName';
+
+      await _supabase.storage
+          .from(bucket)
+          .upload(
+            filePath,
+            file,
+            fileOptions: const FileOptions(
+              cacheControl: '3600',
+              upsert: true,
+              contentType: 'image/gif',
+            ),
+          );
+
+      final publicUrl = _supabase.storage.from(bucket).getPublicUrl(filePath);
+      if (updateUser) {
+        final updateData = profileIsAvatar
+            ? {'avatar_url': publicUrl}
+            : {'banner_url': publicUrl};
+        await _supabase.from('users').update(updateData).eq('id', user.id);
+      }
+      return publicUrl;
+    } catch (e) {
+      debugPrint('UPLOAD_GIF_ERROR: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('GIF upload failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return null;
+    }
   }
 
   Future<String?> pickRoomBackground(BuildContext context) async {
@@ -379,6 +480,46 @@ class UploadService {
     );
   }
 
+  Future<_ImageUploadKind?> _showImageOrGifPicker(
+    BuildContext context, {
+    required String title,
+  }) async {
+    return showModalBottomSheet<_ImageUploadKind>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 20),
+              ListTile(
+                leading: const Icon(Iconsax.gallery),
+                title: const Text('Photo'),
+                subtitle: const Text('Crop · JPEG / PNG'),
+                onTap: () => Navigator.pop(context, _ImageUploadKind.photo),
+              ),
+              ListTile(
+                leading: const Icon(Iconsax.video_play),
+                title: const Text('Animated GIF'),
+                subtitle: const Text('Keeps animation · max 8 MB'),
+                onTap: () => Navigator.pop(context, _ImageUploadKind.gif),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<ImageSource?> _showSourcePicker(BuildContext context) async {
     return showModalBottomSheet<ImageSource>(
       context: context,
@@ -416,3 +557,5 @@ class UploadService {
 }
 
 enum _RoomBackgroundUploadType { image, svga }
+
+enum _ImageUploadKind { photo, gif }

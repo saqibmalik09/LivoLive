@@ -58,7 +58,8 @@ final luckyGiftCountSvgasProvider =
       }
     });
 
-/// Highest configured milestone that [previousCount] < n <= [currentCount].
+/// Highest configured win-count milestone that [previousCount] < n <= [currentCount].
+/// [currentCount] is the sender's Nth lucky backup win in this room session.
 LuckyGiftCountSvga? resolveLuckyGiftCountReached({
   required List<LuckyGiftCountSvga> assets,
   required int previousCount,

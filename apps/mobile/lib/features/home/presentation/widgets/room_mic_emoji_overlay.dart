@@ -106,33 +106,29 @@ class RoomMicEmojiOverlayManagerState extends State<RoomMicEmojiOverlayManager>
         duration: const Duration(milliseconds: 1800),
       );
 
+      // Stay centered on the seat — pop in / hold / fade. No upward float.
       final scale = TweenSequence<double>([
         TweenSequenceItem(
           tween: Tween(
-            begin: 0.2,
-            end: 1.15,
+            begin: 0.35,
+            end: 1.05,
           ).chain(CurveTween(curve: Curves.easeOutBack)),
-          weight: 35,
+          weight: 30,
         ),
-        TweenSequenceItem(tween: Tween(begin: 1.15, end: 1.0), weight: 15),
-        TweenSequenceItem(tween: ConstantTween(1.0), weight: 30),
+        TweenSequenceItem(tween: Tween(begin: 1.05, end: 1.0), weight: 15),
+        TweenSequenceItem(tween: ConstantTween(1.0), weight: 35),
         TweenSequenceItem(
           tween: Tween(
             begin: 1.0,
-            end: 0.0,
+            end: 0.85,
           ).chain(CurveTween(curve: Curves.easeIn)),
           weight: 20,
         ),
       ]).animate(controller);
 
-      final drift = Tween<Offset>(
-        begin: Offset.zero,
-        end: const Offset(0, -36),
-      ).animate(CurvedAnimation(parent: controller, curve: Curves.easeOut));
-
       final opacity = TweenSequence<double>([
-        TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 15),
-        TweenSequenceItem(tween: ConstantTween(1.0), weight: 55),
+        TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 12),
+        TweenSequenceItem(tween: ConstantTween(1.0), weight: 58),
         TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 30),
       ]).animate(controller);
 
@@ -142,7 +138,6 @@ class RoomMicEmojiOverlayManagerState extends State<RoomMicEmojiOverlayManager>
         svgaUrl: request.svgaUrl,
         controller: controller,
         scale: scale,
-        drift: drift,
         opacity: opacity,
       );
 
@@ -175,7 +170,6 @@ class _ActiveOverlay {
     required this.svgaUrl,
     required this.controller,
     required this.scale,
-    required this.drift,
     required this.opacity,
   });
 
@@ -184,7 +178,6 @@ class _ActiveOverlay {
   final String? svgaUrl;
   final AnimationController controller;
   final Animation<double> scale;
-  final Animation<Offset> drift;
   final Animation<double> opacity;
 }
 
@@ -195,17 +188,16 @@ class _OverlayBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const size = 72.0;
+    const size = 64.0;
     final svga = item.svgaUrl?.trim() ?? '';
     final useSvga = svga.isNotEmpty && MediaUrlUtil.isSvgaUrl(svga);
 
     return AnimatedBuilder(
       animation: item.controller,
       builder: (context, child) {
-        final pos = item.center + item.drift.value;
         return Positioned(
-          left: pos.dx - size / 2,
-          top: pos.dy - size / 2,
+          left: item.center.dx - size / 2,
+          top: item.center.dy - size / 2,
           child: IgnorePointer(
             child: Opacity(
               opacity: item.opacity.value.clamp(0.0, 1.0),
@@ -224,7 +216,7 @@ class _OverlayBubble extends StatelessWidget {
                           imageUrl: item.imageUrl,
                           fit: BoxFit.contain,
                           errorWidget: (_, __, ___) =>
-                              const Icon(Icons.emoji_emotions, size: 40),
+                              const Icon(Icons.emoji_emotions, size: 36),
                         ),
                 ),
               ),
