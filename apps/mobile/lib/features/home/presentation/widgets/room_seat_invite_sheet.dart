@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/providers/room_invitation_provider.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/util/user_search_query.dart';
 
 class RoomSeatInviteSheet extends ConsumerStatefulWidget {
@@ -147,13 +147,10 @@ class _RoomSeatInviteSheetState extends ConsumerState<RoomSeatInviteSheet> {
                     itemBuilder: (context, index) {
                       final user = users[index];
                       return ListTile(
-                        leading: CircleAvatar(
-                          backgroundImage: user['avatar_url'] != null
-                              ? CachedNetworkImageProvider(user['avatar_url'])
-                              : null,
-                          child: user['avatar_url'] == null
-                              ? const Icon(Icons.person)
-                              : null,
+                        leading: FastCircleAvatar(
+                          radius: 20,
+                          imageUrl: user['avatar_url']?.toString(),
+                          fallback: const Icon(Icons.person),
                         ),
                         title: Text(
                           user['username'] ?? 'User',

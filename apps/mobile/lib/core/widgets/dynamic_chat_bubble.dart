@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/copy_on_long_press.dart';
 import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
 import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
@@ -241,9 +242,17 @@ class DynamicChatBubble extends ConsumerWidget {
               color: Colors.white10,
             ),
             child: ClipOval(
-              child: CachedNetworkImage(
+              child: AppNetworkImage(
                 imageUrl: senderAvatar!,
                 fit: BoxFit.cover,
+                width: _dpSize,
+                height: _dpSize,
+                transformWidth: 64,
+                transformHeight: 64,
+                memCacheWidth: 64,
+                memCacheHeight: 64,
+                fadeInDuration: Duration.zero,
+                fadeOutDuration: Duration.zero,
                 placeholder: (context, url) => const Icon(
                   Icons.person,
                   size: 14,
@@ -270,7 +279,7 @@ class DynamicChatBubble extends ConsumerWidget {
       overflow: TextOverflow.ellipsis,
     );
 
-    // Levels → titles → medals (same as mini profile), under the name only.
+    // Levels and medals under the name. Role titles stay off the comment row.
     final badgesBlock = userId == null
         ? const SizedBox.shrink()
         : Padding(
@@ -282,7 +291,7 @@ class DynamicChatBubble extends ConsumerWidget {
                 compact: true,
                 dense: true,
                 includeLevelBadges: true,
-                includeTitles: true,
+                includeTitles: false,
                 includeMedals: true,
                 alignStart: true,
               ),

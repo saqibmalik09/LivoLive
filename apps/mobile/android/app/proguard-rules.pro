@@ -1,3 +1,8 @@
+# Room BGM mix-into-mic (WebRTC capture post processor)
+-keep class com.sklive.app.bgm.** { *; }
+-keep class com.cloudwebrtc.webrtc.** { *; }
+-keep class com.cloudwebrtc.webrtc.audio.** { *; }
+
 # Flutter
 -keep class io.flutter.** { *; }
 -keep class io.flutter.plugins.** { *; }

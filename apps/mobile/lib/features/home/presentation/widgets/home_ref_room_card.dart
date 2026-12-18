@@ -67,158 +67,170 @@ class HomeRefRoomCard extends StatelessWidget {
         children: [
           SizedBox(
             height: coverHeight * s,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20 * s),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (cover.isNotEmpty)
-                    Builder(
-                      builder: (context) {
-                        final cacheW = roomCoverCacheWidth(context);
-                        retainRoomCover(cover, cacheW);
-                        return AppNetworkImage(
-                          imageUrl: cover,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          fadeInDuration: Duration.zero,
-                          fadeOutDuration: Duration.zero,
-                          gaplessPlayback: true,
-                          cacheKey: roomCoverCacheKey(cover, cacheW),
-                          transformWidth: cacheW,
-                          transformHeight: cacheW,
-                          memCacheWidth: cacheW,
-                          memCacheHeight: cacheW,
-                        );
-                      },
-                    )
-                  else
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFF2D1B4E), Color(0xFF1A0A2E)],
+            // Frame sits above the clipped cover so ornate edges are not cut.
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.expand,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20 * s),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (cover.isNotEmpty)
+                        Builder(
+                          builder: (context) {
+                            final cacheW = roomCoverCacheWidth(context);
+                            retainRoomCover(cover, cacheW);
+                            return AppNetworkImage(
+                              imageUrl: cover,
+                              fit: BoxFit.cover,
+                              alignment: Alignment.topCenter,
+                              fadeInDuration: Duration.zero,
+                              fadeOutDuration: Duration.zero,
+                              gaplessPlayback: true,
+                              cacheKey: roomCoverCacheKey(cover, cacheW),
+                              transformWidth: cacheW,
+                              transformHeight: cacheW,
+                              memCacheWidth: cacheW,
+                              memCacheHeight: cacheW,
+                            );
+                          },
+                        )
+                      else
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFF2D1B4E), Color(0xFF1A0A2E)],
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0, 0.22, 0.72, 1],
-                        colors: [
-                          Color(0x40000000),
-                          Color(0x00000000),
-                          Color(0x00000000),
-                          Color(0x59000000),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (RoomListingCoverFrame.isActive(room))
-                    Positioned.fill(
-                      child: RoomListingCoverFrame.forRoom(
-                        room,
-                        scale: listingFrameScaleHot,
-                      ),
-                    ),
-                  Positioned(
-                    left: 14 * s,
-                    top: 12 * s,
-                    right: 110 * s,
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Container(
-                        height: 40 * s,
-                        padding: EdgeInsets.symmetric(horizontal: 14 * s),
+                      const DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.38),
-                          borderRadius: BorderRadius.circular(20 * s),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: [0, 0.22, 0.72, 1],
+                            colors: [
+                              Color(0x40000000),
+                              Color(0x00000000),
+                              Color(0x00000000),
+                              Color(0x59000000),
+                            ],
+                          ),
                         ),
+                      ),
+                      Positioned(
+                        left: 14 * s,
+                        top: 12 * s,
+                        right: 110 * s,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Container(
+                            height: 40 * s,
+                            padding: EdgeInsets.symmetric(horizontal: 14 * s),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.38),
+                              borderRadius: BorderRadius.circular(20 * s),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (locked) ...[
+                                  Icon(
+                                    Icons.lock_rounded,
+                                    size: 22 * s,
+                                    color: Colors.amber,
+                                  ),
+                                  SizedBox(width: 6 * s),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: pillText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 12 * s,
+                        top: 12 * s,
+                        child: Container(
+                          height: 40 * s,
+                          padding: EdgeInsets.symmetric(horizontal: 12 * s),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.38),
+                            borderRadius: BorderRadius.circular(20 * s),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.local_fire_department_rounded,
+                                size: 22 * s,
+                                color: const Color(0xFFFF8A3D),
+                              ),
+                              SizedBox(width: 4 * s),
+                              Text(
+                                NumberFormatter.format(giftTotal),
+                                style: pillText.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 16 * s,
+                        bottom: 14 * s,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (locked) ...[
-                              Icon(
-                                Icons.lock_rounded,
-                                size: 22 * s,
-                                color: Colors.amber,
-                              ),
-                              SizedBox(width: 6 * s),
-                            ],
-                            Flexible(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: pillText,
+                            Icon(
+                              Icons.equalizer_rounded,
+                              size: 30 * s,
+                              color: Colors.white,
+                            ),
+                            SizedBox(width: 4 * s),
+                            Text(
+                              '$online',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 26 * s,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                                shadows: const [
+                                  Shadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 3,
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  Positioned(
-                    right: 12 * s,
-                    top: 12 * s,
-                    child: Container(
-                      height: 40 * s,
-                      padding: EdgeInsets.symmetric(horizontal: 12 * s),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.38),
-                        borderRadius: BorderRadius.circular(20 * s),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.local_fire_department_rounded,
-                            size: 22 * s,
-                            color: const Color(0xFFFF8A3D),
-                          ),
-                          SizedBox(width: 4 * s),
-                          Text(
-                            NumberFormatter.format(giftTotal),
-                            style: pillText.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                ),
+                if (RoomListingCoverFrame.isActive(room))
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: RoomListingCoverFrame.forRoom(
+                        room,
+                        scale: listingFrameScaleHot,
                       ),
                     ),
                   ),
-                  Positioned(
-                    right: 16 * s,
-                    bottom: 14 * s,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.equalizer_rounded,
-                          size: 30 * s,
-                          color: Colors.white,
-                        ),
-                        SizedBox(width: 4 * s),
-                        Text(
-                          '$online',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 26 * s,
-                            fontWeight: FontWeight.w700,
-                            height: 1.1,
-                            shadows: const [
-                              Shadow(color: Color(0x66000000), blurRadius: 3),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
           ),
           SizedBox(height: 10 * s),

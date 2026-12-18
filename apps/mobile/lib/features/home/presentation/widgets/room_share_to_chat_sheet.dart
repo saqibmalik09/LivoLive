@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/util/user_search_query.dart';
@@ -378,19 +378,15 @@ class _FriendsTab extends ConsumerWidget {
                     ),
                     leading: Stack(
                       children: [
-                        CircleAvatar(
+                        FastCircleAvatar(
                           radius: 22,
-                          backgroundImage: user['avatar_url'] != null
-                              ? CachedNetworkImageProvider(user['avatar_url'])
-                              : null,
+                          imageUrl: user['avatar_url']?.toString(),
                           backgroundColor: Colors.white12,
-                          child: user['avatar_url'] == null
-                              ? const Icon(
-                                  Icons.person,
-                                  color: Colors.white54,
-                                  size: 22,
-                                )
-                              : null,
+                          fallback: const Icon(
+                            Icons.person,
+                            color: Colors.white54,
+                            size: 22,
+                          ),
                         ),
                         if (isSelected)
                           Positioned(
@@ -599,14 +595,14 @@ class _SearchTab extends ConsumerWidget {
                     final shortId = user['short_id']?.toString();
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        backgroundImage: user['avatar_url'] != null
-                            ? CachedNetworkImageProvider(user['avatar_url'])
-                            : null,
+                      leading: FastCircleAvatar(
+                        radius: 20,
+                        imageUrl: user['avatar_url']?.toString(),
                         backgroundColor: Colors.white12,
-                        child: user['avatar_url'] == null
-                            ? const Icon(Icons.person, color: Colors.white54)
-                            : null,
+                        fallback: const Icon(
+                          Icons.person,
+                          color: Colors.white54,
+                        ),
                       ),
                       title: Text(
                         user['username'] ?? 'User',

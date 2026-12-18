@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
-import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/providers/vip_provider.dart';
@@ -278,11 +277,6 @@ class _UserProfileMiniSheetBodyState
     return _OuterCard(
       expectVipCard: expectVipCard,
       vipCard: vipCard,
-      topTrailing: _HeaderIconButton(
-        icon: Icons.more_horiz_rounded,
-        color: AppColors.textSecondary,
-        onTap: () => _openFullProfile(context),
-      ),
       child: Padding(
         // Extra top inset so avatar / name sit inside the VIP frame hole.
         padding: EdgeInsets.fromLTRB(16, expectVipCard ? 36 : 22, 16, 14),
@@ -344,7 +338,6 @@ class _UserProfileMiniSheetBodyState
                 includeLevelBadges: true,
                 includeTitles: false,
                 includeMedals: false,
-                alignStart: true,
               ),
               const SizedBox(height: 12),
               _MiniCpBanner(
@@ -378,9 +371,7 @@ class _UserProfileMiniSheetBodyState
               if (!isSelf) _buildActionRows(username),
               if (isSelf)
                 _RefActionTile(
-                  icon: Iconsax.home,
                   label: 'Home',
-                  color: const Color(0xFF64B5F6),
                   onTap: () => _openFullProfile(context),
                 ),
             ],
@@ -403,9 +394,7 @@ class _UserProfileMiniSheetBodyState
             children: [
               Expanded(
                 child: _RefActionTile(
-                  icon: Icons.mic_off_rounded,
                   label: 'Mute',
-                  color: const Color(0xFFFF5C8A),
                   enabled: actions?.showMute == true && actions?.onMute != null,
                   onTap: () => _runAfterSheetClose(actions?.onMute),
                 ),
@@ -413,9 +402,7 @@ class _UserProfileMiniSheetBodyState
               const SizedBox(width: 4),
               Expanded(
                 child: _RefActionTile(
-                  icon: Icons.chat_bubble_outline_rounded,
                   label: 'Ban Chat',
-                  color: const Color(0xFF81D4FA),
                   enabled:
                       actions?.showBanChat == true &&
                       actions?.onBanChat != null,
@@ -425,9 +412,7 @@ class _UserProfileMiniSheetBodyState
               const SizedBox(width: 4),
               Expanded(
                 child: _RefActionTile(
-                  icon: Icons.event_seat_outlined,
                   label: 'Stand Up',
-                  color: const Color(0xFF81D4FA),
                   enabled:
                       actions?.showStandUp == true &&
                       actions?.onStandUp != null,
@@ -437,9 +422,7 @@ class _UserProfileMiniSheetBodyState
               const SizedBox(width: 4),
               Expanded(
                 child: _RefActionTile(
-                  icon: Icons.pan_tool_alt_outlined,
                   label: 'Kick Out',
-                  color: const Color(0xFF81D4FA),
                   enabled: actions?.showKick == true && actions?.onKick != null,
                   onTap: () => _runAfterSheetClose(actions?.onKick),
                 ),
@@ -452,9 +435,7 @@ class _UserProfileMiniSheetBodyState
           children: [
             Expanded(
               child: _RefActionTile(
-                icon: Icons.chat_bubble_rounded,
                 label: 'Say hi',
-                color: const Color(0xFF66BB6A),
                 onTap: name.isEmpty
                     ? null
                     : () => _runAfterSheetClose(() {
@@ -479,9 +460,7 @@ class _UserProfileMiniSheetBodyState
             const SizedBox(width: 4),
             Expanded(
               child: _RefActionTile(
-                icon: Icons.alternate_email_rounded,
                 label: 'Reminder',
-                color: const Color(0xFFFFCA28),
                 onTap: name.isEmpty
                     ? null
                     : () => _runAfterSheetClose(() {
@@ -496,9 +475,7 @@ class _UserProfileMiniSheetBodyState
             const SizedBox(width: 4),
             Expanded(
               child: _RefActionTile(
-                icon: Icons.card_giftcard_rounded,
                 label: 'Send Gift',
-                color: const Color(0xFFFFB74D),
                 onTap: () => _runAfterSheetClose(
                   widget.onSendGift ?? actions?.onSendGift,
                 ),
@@ -523,34 +500,25 @@ class _OuterCard extends StatelessWidget {
   final Widget? topTrailing;
   /// Equipped / VIP pack profile-card — full modal art with content on top.
   final VipCardMedia? vipCard;
-  /// True when this user is VIP / has a card — never show the plain cream card.
+  /// True when this user is VIP / has a card — never show the plain sheet fill.
   final bool expectVipCard;
 
   static const _radius = BorderRadius.vertical(top: Radius.circular(28));
   /// Room for crown / wings above the card — must stay visible (no top crop).
   static const double _wingOverflow = 96;
 
+  /// Same teal → mint → white as [RoomPrivateMessagesSheet].
   static const _cream = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
-      Color(0xFFFFE0B2),
-      Color(0xFFFFF3E0),
-      Color(0xFFFFFFFF),
+      Color(0xFF0FAE9A),
+      Color(0xFF5FCBBA),
+      Color(0xFFC9EEE4),
+      Color(0xFFEEF9F5),
       Color(0xFFFFFFFF),
     ],
-    stops: [0.0, 0.16, 0.34, 1.0],
-  );
-
-  /// Warm VIP chrome while art loads — avoid muddy dark that dulls the SVGA.
-  static const _vipPending = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [
-      Color(0xFF5C3D1A),
-      Color(0xFF4A2F14),
-      Color(0xFF3A2410),
-    ],
+    stops: [0.0, 0.12, 0.32, 0.58, 1.0],
   );
 
   @override
@@ -567,12 +535,12 @@ class _OuterCard extends StatelessWidget {
           alignment: Alignment.topCenter,
           clipBehavior: Clip.none,
           children: [
-            // Plain cream ONLY for non-VIP. VIP waits on dark chrome / art.
+            // Same teal → mint → white fill as the messaging sheet.
             Positioned.fill(
               child: DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   borderRadius: _radius,
-                  gradient: useVipChrome ? _vipPending : _cream,
+                  gradient: _cream,
                 ),
               ),
             ),
@@ -757,34 +725,6 @@ class _VipCardArtFillState extends State<_VipCardArtFill> {
   }
 }
 
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.primary.withValues(alpha: 0.08),
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(7),
-          child: Icon(icon, size: 18, color: color),
-        ),
-      ),
-    );
-  }
-}
-
 class _GenderMark extends StatelessWidget {
   const _GenderMark({required this.gender});
 
@@ -814,7 +754,7 @@ class _IdCopyRow extends StatelessWidget {
   final String id;
 
   static const _orange = Color(0xFFF97316);
-  static const _ink = Color(0xFF8D6E3B);
+  static const _ink = Color(0xFF0F3D38);
 
   Future<void> _copy(BuildContext context) async {
     if (id.isEmpty || id == '—') return;
@@ -861,8 +801,6 @@ class _IdCopyRow extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(width: 4),
-          const Icon(Icons.copy_outlined, size: 14, color: _ink),
         ],
       ),
     );
@@ -1087,16 +1025,12 @@ class _MiniStatusTile extends StatelessWidget {
 
 class _RefActionTile extends StatelessWidget {
   const _RefActionTile({
-    required this.icon,
     required this.label,
-    required this.color,
     this.onTap,
     this.enabled = true,
   });
 
-  final IconData icon;
   final String label;
-  final Color color;
   final VoidCallback? onTap;
   final bool enabled;
 
@@ -1115,22 +1049,19 @@ class _RefActionTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF0F3D38),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
-            ],
+            ),
           ),
         ),
       ),

@@ -63,6 +63,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   void initState() {
     super.initState();
     _queue.ensureReady();
+    unawaited(_queue.loadLibrary());
     _searchCtrl.addListener(() {
       final next = _searchCtrl.text.trim().toLowerCase();
       if (next == _query) return;

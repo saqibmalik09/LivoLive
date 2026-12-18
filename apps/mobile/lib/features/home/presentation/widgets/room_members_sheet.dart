@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/providers/inventory_provider.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/svga_player_muted.dart';
 import 'package:sk_live/core/widgets/user_member_identity.dart';
 import 'package:sk_live/features/home/presentation/pages/shop_screen.dart';
@@ -545,15 +546,11 @@ class _RoomMembersSheetState extends ConsumerState<RoomMembersSheet>
   }
 
   Widget _buildAvatar(String? url, {required double radius}) {
-    return CircleAvatar(
+    return FastCircleAvatar(
       radius: radius,
+      imageUrl: url,
       backgroundColor: Colors.white12,
-      backgroundImage: url != null && url.isNotEmpty
-          ? CachedNetworkImageProvider(url)
-          : null,
-      child: url == null || url.isEmpty
-          ? Icon(Icons.person, color: Colors.white38, size: radius)
-          : null,
+      fallback: Icon(Icons.person, color: Colors.white38, size: radius),
     );
   }
 }

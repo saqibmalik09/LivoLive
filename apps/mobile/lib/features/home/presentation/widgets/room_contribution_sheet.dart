@@ -7,6 +7,8 @@ import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/providers/room_contribution_provider.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/widgets/app_network_image.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 
 class RoomContributionSheet extends ConsumerStatefulWidget {
@@ -326,9 +328,15 @@ class _RoomContributionSheetState extends ConsumerState<RoomContributionSheet> {
                   ),
                   child: ClipOval(
                     child: user.avatarUrl != null && user.avatarUrl!.isNotEmpty
-                        ? CachedNetworkImage(
+                        ? AppNetworkImage(
                             imageUrl: user.avatarUrl!,
                             fit: BoxFit.cover,
+                            transformWidth: 160,
+                            transformHeight: 160,
+                            memCacheWidth: 160,
+                            memCacheHeight: 160,
+                            fadeInDuration: Duration.zero,
+                            fadeOutDuration: Duration.zero,
                             errorWidget: (_, _, _) => const Icon(
                               Icons.person,
                               color: Colors.white54,
@@ -413,16 +421,11 @@ class _RoomContributionSheetState extends ConsumerState<RoomContributionSheet> {
           GestureDetector(
             onTap: () =>
                 NavigationUtils.navigateToProfile(context, ref, user.userId),
-            child: CircleAvatar(
+            child: FastCircleAvatar(
               radius: 20,
+              imageUrl: user.avatarUrl,
               backgroundColor: Colors.black26,
-              backgroundImage:
-                  user.avatarUrl != null && user.avatarUrl!.isNotEmpty
-                  ? CachedNetworkImageProvider(user.avatarUrl!)
-                  : null,
-              child: user.avatarUrl == null || user.avatarUrl!.isEmpty
-                  ? const Icon(Icons.person, color: Colors.white54, size: 18)
-                  : null,
+              fallback: const Icon(Icons.person, color: Colors.white54, size: 18),
             ),
           ),
           const SizedBox(width: 10),

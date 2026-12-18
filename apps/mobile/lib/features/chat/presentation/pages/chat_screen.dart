@@ -20,6 +20,7 @@ import 'package:sk_live/core/util/string_truncate.dart';
 import 'package:uuid/uuid.dart';
 import 'package:sk_live/core/services/notification_service.dart';
 import 'package:sk_live/features/chat/presentation/widgets/chat_gift_sheet.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_profile_mini_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_invite_helper.dart';
@@ -602,19 +603,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     width: 2,
                   ),
                 ),
-                child: CircleAvatar(
+                child: FastCircleAvatar(
                   radius: 16,
+                  imageUrl: widget.targetAvatar,
                   backgroundColor: AppColors.primaryUltraLight,
-                  backgroundImage: widget.targetAvatar != null
-                      ? CachedNetworkImageProvider(widget.targetAvatar!)
-                      : null,
-                  child: widget.targetAvatar == null
-                      ? const Icon(
-                          Icons.person,
-                          size: 16,
-                          color: AppColors.primary,
-                        )
-                      : null,
+                  fallback: const Icon(
+                    Icons.person,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),

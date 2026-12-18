@@ -101,7 +101,6 @@ import 'package:sk_live/features/home/presentation/widgets/pk/pk_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/pk/pk_setting_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_members_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_chat_tabs.dart';
-import 'package:sk_live/features/home/presentation/widgets/room_side_float_rail.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_contribution_sheet.dart';
 import 'package:sk_live/features/home/presentation/pages/gift_center_screen.dart';
 import 'package:sk_live/core/providers/shop_provider.dart';
@@ -560,9 +559,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   /// strip opens on the combo so far instead of x1 for the winning gift.
   final Map<String, ({int total, int atMs})> _giftComboBySender = {};
 
-  /// Per-room sender lucky-win tally — drives dashboard count-reached media
-  /// (Nth backup win: 5th → count 5 SVGA, 10th → count 10, …).
-  final Map<String, int> _luckyWinCountBySender = {};
+  /// Backup wins per sender in this room. Keys are `sender|lucky`,
+  /// `sender|lucky_pro`, and `sender|both`.
+  final Map<String, int> _luckyBackupWinsBySender = {};
+  final LinkedHashSet<String> _seenLuckyCountWinKeys = LinkedHashSet();
 
   final LinkedHashSet<String> _seenLuckyFloatKeys = LinkedHashSet();
   int _luckyFloatStackSeq = 0;
@@ -5534,9 +5534,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         width: 28,
                         height: 28,
                         child: avatar != null && avatar.isNotEmpty
-                            ? CachedNetworkImage(
+                            ? AppNetworkImage(
                                 imageUrl: avatar,
                                 fit: BoxFit.cover,
+                                transformWidth: 64,
+                                transformHeight: 64,
+                                memCacheWidth: 64,
+                                memCacheHeight: 64,
+                                fadeInDuration: Duration.zero,
+                                fadeOutDuration: Duration.zero,
                                 placeholder: (_, __) => const ColoredBox(
                                   color: Colors.white12,
                                   child: Icon(
@@ -7142,21 +7148,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     child: _buildMentionSuggestions(),
                   ),
 
-                Positioned(
-                  right: 12,
-                  bottom: floatingBottom + 68,
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([_chatBarOpen, _gamesRev]),
-                    builder: (context, _) {
-                      if (_chatBarOpen.value) return const SizedBox.shrink();
-                      return RoomSideFloatRail(
-                        roomId: widget.room['id'].toString(),
-                        activeGames: _activeGames,
-                        onGameTap: _launchGameFromConfig,
-                      );
-                    },
-                  ),
-                ),
                 ListenableBuilder(
                   listenable: _chatBarOpen,
                   builder: (context, _) {
@@ -7388,9 +7379,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                               _entranceProfileSize / 2,
                             ),
                             child: avatarUrl != null
-                                ? CachedNetworkImage(
+                                ? AppNetworkImage(
                                     imageUrl: avatarUrl,
                                     fit: BoxFit.cover,
+                                    transformWidth: 128,
+                                    transformHeight: 128,
+                                    memCacheWidth: 128,
+                                    memCacheHeight: 128,
+                                    fadeInDuration: Duration.zero,
+                                    fadeOutDuration: Duration.zero,
                                     placeholder: (context, url) => const Icon(
                                       Icons.person,
                                       color: Colors.white24,
@@ -10679,7 +10676,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _activeLuckyFanbis.clear();
     _activeLuckyMultipliers.clear();
     _activeLuckyCountReached.clear();
-    _luckyWinCountBySender.clear();
+    _luckyBackupWinsBySender.clear();
+    _seenLuckyCountWinKeys.clear();
     _repeatGiftQueue.clear();
     _repeatGiftDraining = false;
   }
@@ -11296,7 +11294,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         giftIcon: resolvedIcon,
         targetIds: targetIds,
       );
-      // Count-reached media fires on lucky *wins* (Nth backup), not on send combo.
     }
 
     // A game sheet covers the room: no new gift flights behind it (S6).
@@ -12169,58 +12166,86 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
   }
 
-  /// On each lucky backup win, bump sender win tally and play count media
-  /// when that Nth win matches Admin → Lucky gift count reached (5, 10, …).
-  void _maybeEnqueueLuckyCountReachedOnWin({
-    required String senderId,
-    required String variant,
-    String dedupeKey = '',
-  }) {
+  /// Count this backup win once, then play the highest dashboard milestone crossed.
+  void _noteLuckyBackupWinForCountMedia(Map<String, dynamic> luckyMsg) {
+    final metadata = luckyMsg['metadata'];
+    if (metadata is! Map) return;
+    final meta = Map<String, dynamic>.from(metadata);
+    final luckyProWon = meta['lucky_pro_bonus_won'] == true;
+    final luckyWon = meta['lucky_bonus_won'] == true;
+    if (!luckyProWon && !luckyWon) return;
+
+    final rewardCoins = luckyProWon
+        ? ((meta['lucky_pro_bonus_coins'] as num?)?.toInt() ?? 0)
+        : ((meta['lucky_bonus_coins'] as num?)?.toInt() ?? 0);
+    if (rewardCoins <= 0) return;
+
+    final senderId =
+        luckyMsg['user_id']?.toString() ?? meta['sender_id']?.toString() ?? '';
     if (senderId.isEmpty) return;
-    if (dedupeKey.isNotEmpty) {
-      final key = 'count_win_$dedupeKey';
-      if (_seenLuckyFloatKeys.contains(key)) return;
-      _seenLuckyFloatKeys.add(key);
-      while (_seenLuckyFloatKeys.length > 200) {
-        _seenLuckyFloatKeys.remove(_seenLuckyFloatKeys.first);
-      }
+
+    final giftLogId = meta['gift_log_id']?.toString() ?? '';
+    final eventId =
+        meta['event_id']?.toString() ?? luckyMsg['id']?.toString() ?? '';
+    final dedupe = giftLogId.isNotEmpty ? 'win_$giftLogId' : eventId;
+    if (dedupe.isEmpty || !_seenLuckyCountWinKeys.add(dedupe)) return;
+    while (_seenLuckyCountWinKeys.length > 200) {
+      _seenLuckyCountWinKeys.remove(_seenLuckyCountWinKeys.first);
     }
-    final previous = _luckyWinCountBySender[senderId] ?? 0;
-    final current = previous + 1;
-    _luckyWinCountBySender[senderId] = current;
-    if (_luckyWinCountBySender.length > 64) {
-      _luckyWinCountBySender.remove(_luckyWinCountBySender.keys.first);
+
+    final variant = luckyProWon ? 'lucky_pro' : 'lucky';
+    final variantKey = '$senderId|$variant';
+    final bothKey = '$senderId|both';
+    final previousVariant = _luckyBackupWinsBySender[variantKey] ?? 0;
+    final previousBoth = _luckyBackupWinsBySender[bothKey] ?? 0;
+    final currentVariant = previousVariant + 1;
+    final currentBoth = previousBoth + 1;
+    _luckyBackupWinsBySender[variantKey] = currentVariant;
+    _luckyBackupWinsBySender[bothKey] = currentBoth;
+    if (_luckyBackupWinsBySender.length > 192) {
+      _luckyBackupWinsBySender.remove(_luckyBackupWinsBySender.keys.first);
     }
+
     unawaited(
       _enqueueLuckyCountReachedAsync(
         senderId: senderId,
-        previousCount: previous,
-        currentCount: current,
         variant: variant,
+        previousVariantCount: previousVariant,
+        currentVariantCount: currentVariant,
+        previousBothCount: previousBoth,
+        currentBothCount: currentBoth,
       ),
     );
   }
 
   Future<void> _enqueueLuckyCountReachedAsync({
     required String senderId,
-    required int previousCount,
-    required int currentCount,
     required String variant,
+    required int previousVariantCount,
+    required int currentVariantCount,
+    required int previousBothCount,
+    required int currentBothCount,
   }) async {
-    if (currentCount <= previousCount) return;
     if (ref.read(gameOverlayOpenProvider) > 0) return;
     List<LuckyGiftCountSvga> assets;
     try {
+      // Refresh if a prior empty/error load was cached.
+      final cached = ref.read(luckyGiftCountSvgasProvider).valueOrNull;
+      if (cached == null || cached.isEmpty) {
+        ref.invalidate(luckyGiftCountSvgasProvider);
+      }
       assets = await ref.read(luckyGiftCountSvgasProvider.future);
     } catch (_) {
       return;
     }
     if (!mounted || assets.isEmpty) return;
-    final hit = resolveLuckyGiftCountReached(
+    final hit = resolveLuckyBackupWinCountReached(
       assets: assets,
-      previousCount: previousCount,
-      currentCount: currentCount,
       variant: variant,
+      previousVariantCount: previousVariantCount,
+      currentVariantCount: currentVariantCount,
+      previousBothCount: previousBothCount,
+      currentBothCount: currentBothCount,
     );
     if (hit == null || hit.mediaUrl.isEmpty) return;
     if (ref.read(gameOverlayOpenProvider) > 0) return;
@@ -12372,6 +12397,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   void _maybeEnqueueLuckyWinFloats(Map<String, dynamic> luckyMsg) {
+    _noteLuckyBackupWinForCountMedia(luckyMsg);
     unawaited(_enqueueLuckyWinFloatsAsync(luckyMsg));
   }
 
@@ -12412,23 +12438,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (me != null && winnerId == me) {
       ref.invalidate(userProfileProvider);
     }
-
-    final winSenderId =
-        luckyMsg['user_id']?.toString() ??
-        (userRaw is Map ? userRaw['id']?.toString() : null) ??
-        meta['sender_id']?.toString() ??
-        '';
-    final winDedupe =
-        (giftLogId != null && giftLogId.isNotEmpty)
-            ? giftLogId
-            : (meta['event_id']?.toString() ??
-                meta['animation_batch_id']?.toString() ??
-                '');
-    _maybeEnqueueLuckyCountReachedOnWin(
-      senderId: winSenderId,
-      variant: luckyProWon ? 'lucky_pro' : 'lucky',
-      dedupeKey: winDedupe,
-    );
 
     final flags = await LuckyRoomSvgaFlagsStore.load(force: false);
     final fanbiEnabled = flags.fanbiEnabled;
@@ -13091,9 +13100,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   ),
                   child: ClipOval(
                     child: receiverAvatar != null && receiverAvatar.isNotEmpty
-                        ? CachedNetworkImage(
+                        ? AppNetworkImage(
                             imageUrl: receiverAvatar,
                             fit: BoxFit.cover,
+                            transformWidth: 48,
+                            transformHeight: 48,
+                            memCacheWidth: 48,
+                            memCacheHeight: 48,
+                            fadeInDuration: Duration.zero,
+                            fadeOutDuration: Duration.zero,
                             placeholder: (context, url) => const Icon(
                               Icons.person,
                               size: 10,

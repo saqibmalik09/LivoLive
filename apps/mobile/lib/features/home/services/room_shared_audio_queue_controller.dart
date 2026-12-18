@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'device_audio_library.dart';
+import 'room_bgm_mixer.dart';
 import 'room_shared_audio_queue_logic.dart';
 import 'room_shared_audio_sync_controller.dart';
 
@@ -22,6 +23,17 @@ class RoomSharedAudioQueueController {
       previewingPath.value = null;
       previewPlaying.value = false;
     });
+    unawaited(
+      _previewPlayer.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            audioFocus: AndroidAudioFocus.none,
+            usageType: AndroidUsageType.media,
+            contentType: AndroidContentType.music,
+          ),
+        ),
+      ),
+    );
     _livePreviewPlayers.add(_previewPlayer);
   }
 
@@ -82,9 +94,9 @@ class RoomSharedAudioQueueController {
   }
 
   Future<void> _loadInitial() async {
-    // Queue first so "Your queue" paints immediately; device scan can lag.
+    // Join must not scan the phone or pop a permission dialog. The music
+    // sheet calls [loadLibrary] when the DJ actually opens it.
     await Future.wait([loadPersistedQueue(), _loadUrlCache()]);
-    unawaited(loadLibrary());
   }
 
   Future<void> loadLibrary() async {
@@ -267,7 +279,8 @@ class RoomSharedAudioQueueController {
     final cachedUrl = await _lookupCachedUrl(file);
 
     try {
-      // Host hears immediately from disk — no wait on multi‑MB upload.
+      // Mix into the published mic immediately. Viewers hear LiveKit, so
+      // upload is only a compatibility cache for older clients.
       activityLabel.value = 'Playing ${file.name}…';
       await _sync.playLocalFile(
         localPath: file.path,
@@ -276,34 +289,40 @@ class RoomSharedAudioQueueController {
       );
 
       if (cachedUrl != null) {
-        await _sync.publishRemoteUrl(
-          audioUrl: cachedUrl,
-          title: file.name,
-          duration: durationSec,
+        unawaited(
+          _sync.publishRemoteUrl(
+            audioUrl: cachedUrl,
+            title: file.name,
+            duration: durationSec,
+          ),
         );
         activityLabel.value = null;
         return null;
       }
 
-      uploading.value = true;
-      uploadingName.value = file.name;
-      uploadingPath.value = file.path;
-      activityLabel.value = 'Sharing ${file.name} with the room…';
+      unawaited(_shareUploadedUrl(file, durationSec));
+      activityLabel.value = null;
+      return null;
+    } catch (e) {
+      return 'Failed: $e';
+    }
+  }
 
+  Future<void> _shareUploadedUrl(DeviceAudioEntry file, double durationSec) async {
+    uploading.value = true;
+    uploadingName.value = file.name;
+    uploadingPath.value = file.path;
+    try {
       final url = await _ensureUploaded(file);
-      if (url == null) {
-        return 'Could not upload ${file.name} — others cannot hear it yet';
-      }
-
+      if (url == null) return;
+      if (_sync.session.value?.isActive != true) return;
       await _sync.publishRemoteUrl(
         audioUrl: url,
         title: file.name,
         duration: durationSec,
       );
-      activityLabel.value = null;
-      return null;
     } catch (e) {
-      return 'Failed: $e';
+      debugPrint('[RoomAudioQueue] background share failed: $e');
     } finally {
       uploading.value = false;
       uploadingName.value = null;
@@ -589,6 +608,7 @@ class RoomSharedAudioQueueController {
 
   void toggleLoopOne() {
     loopOne.value = !loopOne.value;
+    unawaited(RoomBgmMixer.instance.setLoop(loopOne.value));
   }
 
   Future<void> dispose() async {

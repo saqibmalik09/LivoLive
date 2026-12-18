@@ -120,10 +120,11 @@ export function LuckyGiftCountSvgasPanel({ rows }: { rows: LuckyGiftCountSvgaRow
         <div>
           <h2 className="text-2xl font-black tracking-tight">Lucky gift count reached</h2>
           <p className="text-white/50 text-sm mt-1">
-            Center SVGA / SVG / image when a sender hits their Nth Lucky / Lucky Pro
-            backup win in the room (e.g. 5 = 5th win, 10 = 10th win). Not on send
-            combo. Different from fanbi and bonus multiplier (xN) SVGAs. Highest
-            win-count crossed on that win plays.
+            Center SVGA / SVG / image when a sender hits their Nth Lucky / Lucky
+            Pro <strong className="text-white/70">backup win</strong> in the room
+            (5 = 5th win, 10 = 10th win). Not on send combo. Different from fanbi
+            and bonus multiplier (xN) SVGAs. Highest win-count crossed on that
+            win plays.
           </p>
         </div>
       </div>

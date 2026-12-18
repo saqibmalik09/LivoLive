@@ -366,6 +366,14 @@ class OrbitVoiceSessionService {
 
   static void setMicIntent(bool openMic) => _e.setMicIntent(openMic);
 
+  static Future<bool> setBgmMixActive(bool active) async {
+    final engine = _e;
+    if (engine is LiveKitVoiceEngine) {
+      return engine.setBgmMixActive(active);
+    }
+    return false;
+  }
+
   static Future<bool> setMicEnabled(bool enabled) async {
     if (enabled) _lastMicFailWasPermission = false;
     final ok = await _e.setMicEnabled(enabled);

@@ -62,7 +62,8 @@ class RoomSharedAudioSession {
     if (state == null) return null;
     if (state['is_active'] != true) return null;
     final url = state['audio_url']?.toString() ?? '';
-    // Device paths must never sync to other clients.
+    // Device paths must never sync to other clients. rtc:// is the mixed-mic
+    // marker: viewers hear the song on LiveKit and do not download a file.
     if (url.isEmpty || url.startsWith('local:')) return null;
 
     return RoomSharedAudioSession(

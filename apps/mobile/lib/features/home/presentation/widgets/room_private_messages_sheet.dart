@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -6,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:sk_live/core/providers/chat_provider.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/features/chat/presentation/pages/chat_screen.dart';
 
 class _ActiveChat {
@@ -320,17 +320,14 @@ class _FriendMessageTile extends StatelessWidget {
               children: [
                 Stack(
                   children: [
-                    CircleAvatar(
+                    FastCircleAvatar(
                       radius: 26,
+                      imageUrl: otherUser?['avatar_url']?.toString(),
                       backgroundColor: AppColors.primaryUltraLight,
-                      backgroundImage: otherUser?['avatar_url'] != null
-                          ? CachedNetworkImageProvider(
-                              otherUser!['avatar_url'] as String,
-                            )
-                          : null,
-                      child: otherUser?['avatar_url'] == null
-                          ? const Icon(Iconsax.user, color: AppColors.primary)
-                          : null,
+                      fallback: const Icon(
+                        Iconsax.user,
+                        color: AppColors.primary,
+                      ),
                     ),
                     if (otherUser?['is_online'] == true)
                       Positioned(

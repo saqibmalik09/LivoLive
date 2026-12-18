@@ -7,6 +7,7 @@ import 'package:sk_live/core/constants/app_layout.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/services/hive_cache_service.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:country_picker/country_picker.dart';
@@ -544,20 +545,14 @@ class _PartyScreenState extends ConsumerState<PartyScreen>
                   ),
                   child: Row(
                     children: [
-                      CircleAvatar(
+                      FastCircleAvatar(
                         radius: 26,
+                        imageUrl: avatarUrl,
                         backgroundColor: AppColors.primaryUltraLight,
-                        backgroundImage:
-                            avatarUrl != null && avatarUrl.isNotEmpty
-                            ? AppNetworkImageProvider(
-                                avatarUrl,
-                                transformWidth: 128,
-                                transformHeight: 128,
-                              )
-                            : null,
-                        child: avatarUrl == null || avatarUrl.isEmpty
-                            ? const Icon(Iconsax.user, color: AppColors.accent)
-                            : null,
+                        fallback: const Icon(
+                          Iconsax.user,
+                          color: AppColors.accent,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -2058,50 +2053,50 @@ class _PartyScreenState extends ConsumerState<PartyScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: AppColors.cardShadow,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  room['image_url'] != null
-                      ? Builder(
-                          builder: (context) {
-                            final cacheW = roomCoverCacheWidth(context);
-                            return AppNetworkImage(
-                              imageUrl: room['image_url'],
-                              fit: BoxFit.cover,
-                              fadeInDuration: Duration.zero,
-                              fadeOutDuration: Duration.zero,
-                              transformWidth: cacheW,
-                              transformHeight: cacheW,
-                              memCacheWidth: cacheW,
-                              memCacheHeight: cacheW,
-                            );
-                          },
-                        )
-                      : Container(
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xFF6B3A10), Color(0xFF4A2800)],
+            child: Stack(
+              clipBehavior: Clip.none,
+              fit: StackFit.expand,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: AppColors.cardShadow,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      room['image_url'] != null
+                          ? Builder(
+                              builder: (context) {
+                                final cacheW = roomCoverCacheWidth(context);
+                                return AppNetworkImage(
+                                  imageUrl: room['image_url'],
+                                  fit: BoxFit.cover,
+                                  fadeInDuration: Duration.zero,
+                                  fadeOutDuration: Duration.zero,
+                                  transformWidth: cacheW,
+                                  transformHeight: cacheW,
+                                  memCacheWidth: cacheW,
+                                  memCacheHeight: cacheW,
+                                );
+                              },
+                            )
+                          : Container(
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFF6B3A10),
+                                    Color(0xFF4A2800),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                  if (RoomListingCoverFrame.isActive(room))
-                    Positioned.fill(
-                      child: RoomListingCoverFrame.forRoom(
-                        room,
-                        scale: HomeRefRoomCard.listingFrameScale,
-                      ),
-                    ),
-                  Positioned(
-                    top: 8,
-                    left: 8,
+                      Positioned(
+                        top: 8,
+                        left: 8,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -2189,16 +2184,27 @@ class _PartyScreenState extends ConsumerState<PartyScreen>
                       ),
                     ),
                   ),
-                  Positioned(
-                    bottom: 8,
-                    left: 8,
-                    child: _buildAvatarStack(
-                      room['top_avatars'],
-                      (room['online_users_count'] ?? 0) as int,
+                      Positioned(
+                        bottom: 8,
+                        left: 8,
+                        child: _buildAvatarStack(
+                          room['top_avatars'],
+                          (room['online_users_count'] ?? 0) as int,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (RoomListingCoverFrame.isActive(room))
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: RoomListingCoverFrame.forRoom(
+                        room,
+                        scale: HomeRefRoomCard.listingFrameScale,
+                      ),
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
           const SizedBox(height: 8),

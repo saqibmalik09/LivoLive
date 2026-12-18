@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -9,6 +8,7 @@ import 'package:sk_live/core/providers/shop_provider.dart';
 import 'package:sk_live/core/providers/party_events_provider.dart';
 import 'package:sk_live/core/providers/chat_provider.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/services/task_tracker_service.dart';
 import 'package:sk_live/core/util/lucky_gift_ui.dart';
 import 'package:sk_live/core/providers/notification_provider.dart';
@@ -183,14 +183,10 @@ class _ChatGiftSheetState extends ConsumerState<ChatGiftSheet>
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
       child: Row(
         children: [
-          CircleAvatar(
+          FastCircleAvatar(
             radius: 20,
-            backgroundImage: widget.targetAvatar != null
-                ? CachedNetworkImageProvider(widget.targetAvatar!)
-                : null,
-            child: widget.targetAvatar == null
-                ? const Icon(Icons.person)
-                : null,
+            imageUrl: widget.targetAvatar,
+            fallback: const Icon(Icons.person),
           ),
           const SizedBox(width: 12),
           Column(

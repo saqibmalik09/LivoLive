@@ -1,13 +1,15 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:audio_session/audio_session.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:sk_live/core/services/orbit_voice_session_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'room_bgm_mixer.dart';
 import 'room_shared_audio_session.dart';
 
+/// Room music now follows TikTok: the DJ mixes the song into the published
+/// mic. Viewers hear that one LiveKit track and never open a second player.
 class RoomSharedAudioSyncController {
   RoomSharedAudioSyncController({
     required this.roomId,
@@ -20,52 +22,14 @@ class RoomSharedAudioSyncController {
        _currentUsername = currentUsername,
        _canManageRoom = canManageRoom,
        _onLocalStateUpdate = onLocalStateUpdate,
-       _broadcastState = broadcastState,
-       _player = AudioPlayer(
-         // Both flags stay off on purpose: the room's audio session belongs to
-         // LiveKit, and just_audio must neither take audio focus from it nor
-         // inherit its attributes.
-         handleInterruptions: false,
-         androidApplyAudioAttributes: false,
-       ) {
+       _broadcastState = broadcastState {
     _liveControllers.add(this);
-    _bindPlayerStreams();
-    _pinMusicAudioAttributes();
+    _bindMixerEvents();
   }
 
-  /// Pins the song player to the media stream.
-  ///
-  /// LiveKit puts the Android audio session in communication mode whenever a
-  /// mic is live, which is correct for voice but routes *every* stream with
-  /// unspecified attributes down the narrow, quiet voice-call path — so songs
-  /// came out thin and far too soft for anyone holding a mic.
-  ///
-  /// Letting just_audio apply attributes automatically would make it worse: it
-  /// copies them from that same session, so the music would be tagged as voice
-  /// communication explicitly. Setting them here instead keeps the song on
-  /// `media`/`music` regardless of what the voice session is doing, and does
-  /// not touch the session itself.
-  void _pinMusicAudioAttributes() {
-    unawaited(
-      _player
-          .setAndroidAudioAttributes(
-            const AndroidAudioAttributes(
-              contentType: AndroidAudioContentType.music,
-              usage: AndroidAudioUsage.media,
-            ),
-          )
-          .catchError((Object e) {
-            debugPrint('[song] could not pin media audio attributes: $e');
-          }),
-    );
-  }
+  static const String mixedAudioUrl = 'rtc://room-bgm';
 
-  /// Larger threshold while listeners stream big files — avoids seek thrash.
-  static const double _catchUpBehindThreshold = 4.0;
-  static const double _syncSeekThreshold = 0.75;
   static const Duration _dbDebounceDuration = Duration(seconds: 8);
-  /// Fast while idle so a missed control broadcast recovers from heartbeat
-  /// rows in Postgres; slower once we are already synced to the track.
   static const Duration _viewerPollIntervalIdle = Duration(seconds: 5);
   static const Duration _viewerPollIntervalActive = Duration(seconds: 20);
   static const double _lateJoinExtrapolateCapSeconds = 45;
@@ -73,8 +37,6 @@ class RoomSharedAudioSyncController {
     milliseconds: 120,
   );
   static const double _liveVolumeBroadcastMinDelta = 0.03;
-  static const Duration _playerOpTimeout = Duration(seconds: 12);
-  static const Duration _remoteLoadTimeout = Duration(seconds: 45);
   static const double _nearEndToleranceSeconds = 0.45;
 
   final String roomId;
@@ -109,20 +71,18 @@ class RoomSharedAudioSyncController {
   final ValueNotifier<RoomSharedAudioSession?> session = ValueNotifier(null);
   final ValueNotifier<double> playbackPosition = ValueNotifier(0);
   final ValueNotifier<double> playbackDuration = ValueNotifier(0);
-
   final ValueNotifier<double> playbackVolume = ValueNotifier(1.0);
-
   final ValueNotifier<double> effectiveVolume = ValueNotifier(1.0);
 
-  AudioPlayer _player;
   static final Set<RoomSharedAudioSyncController> _liveControllers =
       <RoomSharedAudioSyncController>{};
 
   bool _halted = false;
+  bool _mixing = false;
   bool _nearEndArmed = true;
   bool _naturalCompleteFired = false;
-  DateTime? _seekGuardUntil;
-  double? _seekGuardTarget;
+  Timer? _positionTimer;
+  StreamSubscription<String>? _mixerEvents;
 
   static Future<void> haltAllPlayback() async {
     await haltPlaybackExceptRoom(null);
@@ -150,253 +110,26 @@ class RoomSharedAudioSyncController {
     controller._halted = true;
     controller.stopRemotePoll();
     controller._stopHeartbeatTimer();
-    try {
-      await controller._player.stop();
-    } catch (_) {}
-    try {
-      await controller._player.setVolume(0);
-    } catch (_) {}
+    controller._stopPositionTimer();
+    await controller._stopMixer();
   }
 
   Future<void> reassertPlaybackOutput() async {
-    if (_halted || session.value?.isActive != true) return;
-    await _applyVolume(effectiveVolume.value);
-    if (session.value?.isPlaying != true) return;
-    Future<void> retry(Duration delay) async {
-      await Future<void>.delayed(delay);
-      if (_halted || session.value?.isPlaying != true) return;
-      await _applyVolume(effectiveVolume.value);
-    }
-
-    unawaited(retry(const Duration(milliseconds: 300)));
-    unawaited(retry(const Duration(milliseconds: 1200)));
+    if (_halted || !_mixing) return;
+    await RoomBgmMixer.instance.attach();
   }
 
-  Future<void> _playerOp(
-    Future<void> Function() op, {
-    required String label,
-    Duration? timeout,
-  }) async {
-    try {
-      await op().timeout(timeout ?? _playerOpTimeout);
-    } on TimeoutException {
-      debugPrint('[RoomSharedAudio] $label timed out');
-      rethrow;
-    }
-  }
-
-  void _bindPlayerStreams() {
-    _positionSub?.cancel();
-    _durationSub?.cancel();
-    _completeSub?.cancel();
-    _positionSub = _player.positionStream.listen((duration) {
-      if (_applying) return;
-      final seconds = duration.inMilliseconds / 1000.0;
-      final guardUntil = _seekGuardUntil;
-      final guardTarget = _seekGuardTarget;
-      if (guardUntil != null && DateTime.now().isBefore(guardUntil)) {
-        if (guardTarget != null && (seconds - guardTarget).abs() > 1.5) {
-          return;
-        }
-      } else if (guardUntil != null) {
-        _seekGuardUntil = null;
-        _seekGuardTarget = null;
-      }
-
-      final knownDur = playbackDuration.value > 1
-          ? playbackDuration.value
-          : (session.value?.duration ?? 0);
-      if (knownDur <= 1.0) {
-        if (seconds >= 0) playbackPosition.value = seconds;
-        return;
-      }
-      if (seconds > knownDur + 1.0) return;
-      playbackPosition.value = seconds.clamp(0.0, knownDur);
-      _maybeFireNearEndComplete(playbackPosition.value);
-    });
-    _durationSub = _player.durationStream.listen((duration) {
-      if (duration == null || duration.inMilliseconds <= 1000) return;
-      final seconds = duration.inMilliseconds / 1000.0;
-      playbackDuration.value = seconds;
-      final current = session.value;
-      if (current != null &&
-          (current.duration <= 1 || (current.duration - seconds).abs() > 1)) {
-        session.value = current.copyWith(duration: seconds);
+  void _bindMixerEvents() {
+    unawaited(RoomBgmMixer.instance.ensureListening());
+    _mixerEvents = RoomBgmMixer.instance.events.listen((event) {
+      if (_halted || !_mixing) return;
+      if (event == 'ended') {
+        _fireNaturalComplete('mixer_ended');
+      } else if (event == 'failed') {
+        debugPrint('[RoomSharedAudio] mixer failed');
+        unawaited(stopAudio(reason: 'mixer_failed', force: true));
       }
     });
-    _completeSub = _player.processingStateStream.listen((state) {
-      if (state == ProcessingState.completed) {
-        _fireNaturalComplete('player_complete');
-      }
-    });
-  }
-
-  bool get _playerReadyForSeek {
-    final state = _player.processingState;
-    return state == ProcessingState.ready || state == ProcessingState.completed;
-  }
-
-  Future<Duration?> _loadLocalFile(String path) async {
-    final file = File(path);
-    if (!await file.exists()) {
-      throw StateError('Local audio missing: $path');
-    }
-    final dur = await _player
-        .setAudioSource(AudioSource.file(path), preload: true)
-        .timeout(const Duration(seconds: 12));
-    _hostLocalPath = path;
-    _loadedUrl = 'local:$path';
-    if (dur != null && dur.inMilliseconds > 1000) {
-      playbackDuration.value = dur.inMilliseconds / 1000.0;
-    }
-    return dur;
-  }
-
-  Future<Duration?> _loadUrl(String url) async {
-    // Progressive disk cache — large tracks start playing before full download.
-    final source = LockCachingAudioSource(Uri.parse(url));
-    final dur = await _player
-        .setAudioSource(source, preload: true)
-        .timeout(_remoteLoadTimeout);
-    _hostLocalPath = null;
-    _loadedUrl = url;
-    if (dur != null && dur.inMilliseconds > 1000) {
-      playbackDuration.value = dur.inMilliseconds / 1000.0;
-    }
-    return dur;
-  }
-
-  /// Host: start from device file immediately (no upload wait).
-  Future<void> playLocalFile({
-    required String localPath,
-    required String title,
-    double duration = 0,
-  }) async {
-    final me = currentUserId();
-    if (me == null || !canManageRoom()) return;
-    final replacing = session.value?.isActive == true && isUploader;
-    if (!canAdd && !replacing) return;
-
-    await runWithoutNaturalComplete(() async {
-      try {
-        await _playerOp(() => _player.stop(), label: 'local_stop');
-      } catch (_) {}
-      await _playerOp(
-        () async {
-          await _loadLocalFile(localPath);
-        },
-        label: 'local_load',
-        timeout: const Duration(seconds: 15),
-      );
-      if (duration > 1) playbackDuration.value = duration;
-      playbackPosition.value = 0;
-      await _applyVolume(playbackVolume.value);
-      await _playerOp(() => _player.play(), label: 'local_play');
-      unawaited(reassertPlaybackOutput());
-    });
-
-    // Local-only UI until CDN URL is published. Never heartbeat/persist yet.
-    _stopHeartbeatTimer();
-    session.value = RoomSharedAudioSession(
-      isActive: true,
-      audioUrl: 'local:$localPath',
-      title: title,
-      status: 'playing',
-      timestamp: 0,
-      duration: duration > 1 ? duration : playbackDuration.value,
-      volume: playbackVolume.value.clamp(0.0, 1.0),
-      startedBy: me,
-      startedByName: currentUsername(),
-    );
-  }
-
-  /// After upload finishes: publish CDN URL + current position for listeners.
-  /// Host keeps the local file source (no reload hitch).
-  Future<void> publishRemoteUrl({
-    required String audioUrl,
-    required String title,
-    double duration = 0,
-  }) async {
-    final me = currentUserId();
-    if (me == null || !canManageRoom()) return;
-
-    final pos = await _currentSeconds();
-    final dur = duration > 1
-        ? duration
-        : (playbackDuration.value > 1
-              ? playbackDuration.value
-              : (session.value?.duration ?? 0));
-    final playing = _player.playing || session.value?.isPlaying == true;
-
-    final newState = _withSyncKind({
-      'is_active': true,
-      'audio_url': audioUrl,
-      'title': title,
-      'status': playing ? 'playing' : 'paused',
-      'timestamp': pos,
-      'duration': dur,
-      'volume': playbackVolume.value.clamp(0.0, 1.0),
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-      'started_by': me,
-      'started_by_name': currentUsername(),
-    }, 'control');
-
-    _lastLocalUpdatedAt = newState['updated_at'] as String?;
-    session.value = RoomSharedAudioSession.fromRoomState(newState);
-    // Keep host on local file; only stamp loaded URL for remote identity.
-    if (_hostLocalPath != null) {
-      _loadedUrl = audioUrl;
-    }
-    await _persistState(
-      newState,
-      updateSession: false,
-      broadcast: true,
-      immediateDb: true,
-    );
-    if (playing) _startHeartbeatTimer();
-  }
-
-  void _requestSeek(double seconds, {required bool wantPlaying}) {
-    final max = playbackDuration.value > 1
-        ? playbackDuration.value
-        : (session.value?.duration ?? 0);
-    final clamped = max > 1 ? seconds.clamp(0.0, max) : seconds.clamp(0.0, 1e9);
-    playbackPosition.value = clamped;
-    _lastSyncedRemoteTimestamp = clamped;
-    _seekGuardTarget = clamped;
-    _seekGuardUntil = DateTime.now().add(const Duration(milliseconds: 1800));
-    _resetNaturalCompleteGuards();
-
-    unawaited(() async {
-      try {
-        await _playerOp(
-          () => _player.seek(Duration(milliseconds: (clamped * 1000).round())),
-          label: 'seek',
-          timeout: const Duration(seconds: 4),
-        );
-        if (wantPlaying) {
-          await _playerOp(() => _player.play(), label: 'seek_play');
-        }
-      } catch (e) {
-        debugPrint('[RoomSharedAudio] seek failed: $e');
-      }
-    }());
-  }
-
-  Future<void> _pollDuration() async {
-    for (var i = 0; i < 8; i++) {
-      if (_halted) return;
-      final dur = _player.duration;
-      if (dur != null && dur.inMilliseconds > 1000) {
-        playbackDuration.value = dur.inMilliseconds / 1000.0;
-        final current = session.value;
-        if (current != null && current.duration <= 1) {
-          session.value = current.copyWith(duration: playbackDuration.value);
-        }
-        return;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-    }
   }
 
   void _resetNaturalCompleteGuards() {
@@ -408,7 +141,6 @@ class RoomSharedAudioSyncController {
     if (_suppressNaturalComplete || _halted) return;
     if (_naturalCompleteFired) return;
     if (isQueueAdvancing?.call() == true) return;
-
     if (!isUploader) return;
     _naturalCompleteFired = true;
     debugPrint('[RoomSharedAudio] natural complete ($reason)');
@@ -446,23 +178,13 @@ class RoomSharedAudioSyncController {
   String? _lastAppliedUpdatedAt;
   String? _lastAppliedControlUpdatedAt;
   double _lastSyncedRemoteTimestamp = 0;
-  String? _loadedUrl;
-  /// Host keeps playing the device file while the CDN URL is published for
-  /// listeners — avoids reloading a huge network download on the host.
-  String? _hostLocalPath;
-  Timer? _bufferedSeekRetry;
-  DateTime? _lastBufferedSeekAttempt;
   bool _applying = false;
   bool _volumeDragActive = false;
-  bool _volumeWriteInFlight = false;
   double? _pendingLiveVolume;
   double? _lastBroadcastVolume;
   DateTime? _lastLiveVolumeBroadcastAt;
   Map<String, dynamic>? _pendingState;
   Map<String, dynamic>? _pendingDbState;
-  StreamSubscription<Duration>? _positionSub;
-  StreamSubscription<Duration?>? _durationSub;
-  StreamSubscription<ProcessingState>? _completeSub;
 
   VoidCallback? onNaturalComplete;
   bool Function()? isQueueAdvancing;
@@ -508,9 +230,7 @@ class RoomSharedAudioSyncController {
   Future<void> applyOnlyUpdate(Map<String, dynamic>? state) async {
     final parsed = _normalizeState(state);
     if (parsed == null) return;
-
     if (_shouldIgnoreRemoteUpdate(parsed)) return;
-
     onLocalStateUpdate(parsed);
     if (!_isOwnWriteEcho(parsed)) {
       await _applyState(parsed);
@@ -522,6 +242,7 @@ class RoomSharedAudioSyncController {
   void startRemoteSync() {
     _restartRemotePollTimer();
     unawaited(_pollRemoteState());
+    unawaited(RoomBgmMixer.instance.attach());
   }
 
   void _restartRemotePollTimer() {
@@ -531,7 +252,6 @@ class RoomSharedAudioSyncController {
         idle ? _viewerPollIntervalIdle : _viewerPollIntervalActive;
     _viewerPollTimer = Timer.periodic(interval, (_) {
       unawaited(_pollRemoteState());
-      // Interval depends on whether we caught the track yet.
       final wantIdle = session.value?.isActive != true;
       final want = wantIdle
           ? _viewerPollIntervalIdle
@@ -556,7 +276,6 @@ class RoomSharedAudioSyncController {
         playbackVolume.value = next.volume;
         effectiveVolume.value = next.volume;
       }
-
       if (!next.isPlaying) {
         playbackPosition.value = next.timestamp;
       }
@@ -576,16 +295,13 @@ class RoomSharedAudioSyncController {
     if (map == null) return null;
     if (map['status']?.toString() != 'playing') return map;
     if (map['is_active'] != true) return map;
-
     final updatedAt = DateTime.tryParse(map['updated_at']?.toString() ?? '');
     if (updatedAt == null) return map;
-
     final base = (map['timestamp'] as num?)?.toDouble() ?? 0;
     final ageSec =
         DateTime.now().toUtc().difference(updatedAt.toUtc()).inMilliseconds /
         1000.0;
     if (ageSec <= 0) return map;
-
     map['timestamp'] = base + ageSec.clamp(0.0, _lateJoinExtrapolateCapSeconds);
     return map;
   }
@@ -609,7 +325,6 @@ class RoomSharedAudioSyncController {
 
   bool _shouldIgnoreRemoteUpdate(Map<String, dynamic> state) {
     if (isController) return false;
-
     final syncKind = state['sync_kind']?.toString() ?? 'control';
     if (syncKind == 'control' ||
         syncKind == 'seek' ||
@@ -617,16 +332,9 @@ class RoomSharedAudioSyncController {
         syncKind == 'track_swap') {
       return false;
     }
-
     final updatedAt = state['updated_at']?.toString();
     final next = RoomSharedAudioSession.fromRoomState(state);
     final current = session.value;
-
-    // Heartbeats overwrite Postgres after the initial control publish and are
-    // not rebroadcast. If a listener missed the control socket frame, the only
-    // state they ever poll is sync_kind=heartbeat — ignoring it left them
-    // silent while the host kept hearing the local file. Never drop a track
-    // we are not already playing.
     if (next != null &&
         next.isActive &&
         (current == null ||
@@ -634,32 +342,22 @@ class RoomSharedAudioSyncController {
             current.audioUrl != next.audioUrl)) {
       return false;
     }
-
     if (updatedAt != null &&
         _lastAppliedControlUpdatedAt != null &&
         updatedAt.compareTo(_lastAppliedControlUpdatedAt!) < 0) {
       return true;
     }
-
     if (next == null || current == null) {
       return _isHeartbeat(state);
     }
-
     if (current.audioUrl != next.audioUrl) return false;
     if (current.status != next.status) return false;
-
-    if (_isHeartbeat(state)) {
-      // Already on this track: skip heartbeat apply (avoids seek thrash).
-      // Position catch-up still happens via control/seek and late-join poll.
-      return true;
-    }
-
+    if (_isHeartbeat(state)) return true;
     if (updatedAt != null &&
         updatedAt == _lastAppliedUpdatedAt &&
         (next.timestamp - _lastSyncedRemoteTimestamp).abs() < 0.25) {
       return true;
     }
-
     return false;
   }
 
@@ -685,19 +383,171 @@ class RoomSharedAudioSyncController {
     );
   }
 
+  Future<bool> _ensureMixPublish() async {
+    final mic = await Permission.microphone.request();
+    if (!mic.isGranted) return false;
+    return OrbitVoiceSessionService.setBgmMixActive(true);
+  }
+
+  Future<void> _stopMixer() async {
+    _mixing = false;
+    _stopPositionTimer();
+    await RoomBgmMixer.instance.stop();
+    await OrbitVoiceSessionService.setBgmMixActive(false);
+  }
+
+  Future<bool> _startMixer(String path, {double seek = 0}) async {
+    final published = await _ensureMixPublish();
+    if (!published) return false;
+    await RoomBgmMixer.instance.setVolume(playbackVolume.value);
+    final ok = await RoomBgmMixer.instance.start(
+      path,
+      seekMs: (seek * 1000).round(),
+    );
+    if (!ok) {
+      await OrbitVoiceSessionService.setBgmMixActive(false);
+      return false;
+    }
+    _mixing = true;
+    _resetNaturalCompleteGuards();
+    final dur = await RoomBgmMixer.instance.duration();
+    if (dur > 1) playbackDuration.value = dur;
+    _startPositionTimer();
+    return true;
+  }
+
+  void _startPositionTimer() {
+    _positionTimer?.cancel();
+    _positionTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      unawaited(_tickPosition());
+    });
+  }
+
+  void _stopPositionTimer() {
+    _positionTimer?.cancel();
+    _positionTimer = null;
+  }
+
+  Future<void> _tickPosition() async {
+    if (_halted) return;
+    if (_mixing) {
+      final seconds = await RoomBgmMixer.instance.position();
+      final knownDur = playbackDuration.value > 1
+          ? playbackDuration.value
+          : (session.value?.duration ?? 0);
+      playbackPosition.value =
+          knownDur > 1 ? seconds.clamp(0.0, knownDur) : seconds;
+      _maybeFireNearEndComplete(playbackPosition.value);
+      return;
+    }
+    final current = session.value;
+    if (current == null || !current.isActive || !current.isPlaying) return;
+    final next = playbackPosition.value + 0.25;
+    final dur = playbackDuration.value > 1 ? playbackDuration.value : current.duration;
+    playbackPosition.value = dur > 1 ? next.clamp(0.0, dur) : next;
+  }
+
+  /// Host: start from device file immediately. Viewers hear it on the mic.
+  Future<void> playLocalFile({
+    required String localPath,
+    required String title,
+    double duration = 0,
+  }) async {
+    final me = currentUserId();
+    if (me == null || !canManageRoom()) return;
+    final replacing = session.value?.isActive == true && isUploader;
+    if (!canAdd && !replacing) return;
+
+    await runWithoutNaturalComplete(() async {
+      final ok = await _startMixer(localPath);
+      if (!ok) {
+        throw StateError('Sit on a mic seat to play music');
+      }
+      if (duration > 1) playbackDuration.value = duration;
+      playbackPosition.value = 0;
+    });
+
+    _stopHeartbeatTimer();
+    final newState = _withSyncKind({
+      'is_active': true,
+      'audio_url': mixedAudioUrl,
+      'title': title,
+      'status': 'playing',
+      'timestamp': 0,
+      'duration': duration > 1 ? duration : playbackDuration.value,
+      'volume': playbackVolume.value.clamp(0.0, 1.0),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+      'started_by': me,
+      'started_by_name': currentUsername(),
+    }, 'control');
+    session.value = RoomSharedAudioSession.fromRoomState(newState);
+    await _persistState(
+      newState,
+      updateSession: false,
+      broadcast: true,
+      immediateDb: true,
+    );
+    _startHeartbeatTimer();
+  }
+
+  /// CDN URL is optional now — hearing no longer depends on it. Still stored
+  /// so older clients that download the file keep working.
+  Future<void> publishRemoteUrl({
+    required String audioUrl,
+    required String title,
+    double duration = 0,
+  }) async {
+    final me = currentUserId();
+    if (me == null || !canManageRoom()) return;
+
+    final pos = await _currentSeconds();
+    final dur = duration > 1
+        ? duration
+        : (playbackDuration.value > 1
+              ? playbackDuration.value
+              : (session.value?.duration ?? 0));
+    final playing = session.value?.isPlaying == true;
+
+    final newState = _withSyncKind({
+      'is_active': true,
+      'audio_url': audioUrl.startsWith('http') ? audioUrl : mixedAudioUrl,
+      'title': title,
+      'status': playing ? 'playing' : 'paused',
+      'timestamp': pos,
+      'duration': dur,
+      'volume': playbackVolume.value.clamp(0.0, 1.0),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+      'started_by': me,
+      'started_by_name': currentUsername(),
+    }, 'control');
+
+    _lastLocalUpdatedAt = newState['updated_at'] as String?;
+    session.value = RoomSharedAudioSession.fromRoomState(newState);
+    await _persistState(
+      newState,
+      updateSession: false,
+      broadcast: true,
+      immediateDb: true,
+    );
+    if (playing) _startHeartbeatTimer();
+  }
+
   Future<void> playAudio({
     required String audioUrl,
     required String title,
     double duration = 0,
   }) async {
     final me = currentUserId();
-
     if (me == null || !canManageRoom()) return;
     if (!canAdd) return;
-
+    final source = audioUrl.startsWith('http') ? audioUrl : mixedAudioUrl;
+    if (audioUrl.startsWith('http')) {
+      final ok = await _startMixer(audioUrl);
+      if (!ok) return;
+    }
     final newState = _withSyncKind({
       'is_active': true,
-      'audio_url': audioUrl,
+      'audio_url': source.startsWith('http') ? source : mixedAudioUrl,
       'title': title,
       'status': 'playing',
       'timestamp': 0,
@@ -707,9 +557,7 @@ class RoomSharedAudioSyncController {
       'started_by': me,
       'started_by_name': currentUsername(),
     }, 'control');
-
     await _persistState(newState, updateSession: true, immediateDb: true);
-    await _applyState(newState);
     _startHeartbeatTimer();
   }
 
@@ -722,10 +570,12 @@ class RoomSharedAudioSyncController {
     if (me == null || !isUploader || session.value?.isActive != true) {
       return playAudio(audioUrl: audioUrl, title: title, duration: duration);
     }
-
+    if (audioUrl.startsWith('http') || audioUrl.startsWith('/')) {
+      await _startMixer(audioUrl);
+    }
     final newState = _withSyncKind({
       'is_active': true,
-      'audio_url': audioUrl,
+      'audio_url': audioUrl.startsWith('http') ? audioUrl : mixedAudioUrl,
       'title': title,
       'status': 'playing',
       'timestamp': 0,
@@ -735,7 +585,6 @@ class RoomSharedAudioSyncController {
       'started_by': me,
       'started_by_name': currentUsername(),
     }, 'track_swap');
-
     _lastLocalUpdatedAt = newState['updated_at'] as String?;
     await _applyState(newState);
     await _persistState(
@@ -749,27 +598,21 @@ class RoomSharedAudioSyncController {
 
   Future<void> togglePlayPause() async {
     if (!canControl || session.value == null) return;
-
     final current = session.value!;
     final pos = await _currentSeconds();
     final willPlay = !current.isPlaying;
-
-    if (willPlay) {
-      try {
-        await _playerOp(() => _player.play(), label: 'play');
-      } catch (_) {}
-      await _applyVolume(playbackVolume.value);
-      unawaited(_pollDuration());
-      _startHeartbeatTimer();
-    } else {
-      try {
-        await _playerOp(() => _player.pause(), label: 'pause');
-      } catch (_) {}
-      _stopHeartbeatTimer();
-      _dbDebounceTimer?.cancel();
-      _pendingDbState = null;
+    if (_mixing || isUploader) {
+      if (willPlay) {
+        await RoomBgmMixer.instance.resume();
+        _startHeartbeatTimer();
+        _startPositionTimer();
+      } else {
+        await RoomBgmMixer.instance.pause();
+        _stopHeartbeatTimer();
+        _dbDebounceTimer?.cancel();
+        _pendingDbState = null;
+      }
     }
-
     final newState = _withSyncKind(
       current.toRoomState()
         ..['status'] = willPlay ? 'playing' : 'paused'
@@ -777,21 +620,22 @@ class RoomSharedAudioSyncController {
         ..['updated_at'] = DateTime.now().toUtc().toIso8601String(),
       'control',
     );
-
     await _persistState(newState, updateSession: true, immediateDb: true);
   }
 
   Future<void> seekTo(double seconds) async {
     if (!canControl || session.value == null) return;
-
     final current = session.value!;
     final max = playbackDuration.value > 0
         ? playbackDuration.value
         : (current.duration > 0 ? current.duration : seconds + 1);
     final clamped = seconds.clamp(0.0, max);
-
-    _requestSeek(clamped, wantPlaying: current.isPlaying);
-
+    playbackPosition.value = clamped;
+    _lastSyncedRemoteTimestamp = clamped;
+    _resetNaturalCompleteGuards();
+    if (_mixing || isUploader) {
+      unawaited(RoomBgmMixer.instance.seek(clamped));
+    }
     final newState = _withSyncKind(
       current.toRoomState()
         ..['status'] = current.isPlaying ? 'playing' : 'paused'
@@ -800,7 +644,6 @@ class RoomSharedAudioSyncController {
         ..['updated_at'] = DateTime.now().toUtc().toIso8601String(),
       'seek',
     );
-
     await _persistState(
       newState,
       updateSession: true,
@@ -856,11 +699,9 @@ class RoomSharedAudioSyncController {
         (pending - last).abs() < _liveVolumeBroadcastMinDelta) {
       return;
     }
-
     _pendingLiveVolume = null;
     _lastBroadcastVolume = pending;
     _lastLiveVolumeBroadcastAt = DateTime.now();
-
     final current = session.value!;
     final newState = _withSyncKind(
       current.toRoomState()
@@ -872,7 +713,6 @@ class RoomSharedAudioSyncController {
     final enriched = _enrichTimestamp(newState);
     _lastLocalUpdatedAt = enriched['updated_at'] as String?;
     onLocalStateUpdate(enriched);
-
     final send = broadcastState;
     if (send != null) {
       unawaited(() async {
@@ -884,7 +724,6 @@ class RoomSharedAudioSyncController {
       }());
     }
     _scheduleDbPersist(enriched);
-
     if (_pendingLiveVolume != null) {
       _liveVolumeBroadcastTimer?.cancel();
       _liveVolumeBroadcastTimer = Timer(_liveVolumeBroadcastMinInterval, () {
@@ -896,7 +735,6 @@ class RoomSharedAudioSyncController {
 
   Future<void> setVolume(double volume) async {
     if (!canControl || session.value == null) return;
-
     final clamped = volume.clamp(0.0, 1.0);
     _liveVolumeBroadcastTimer?.cancel();
     _liveVolumeBroadcastTimer = null;
@@ -913,23 +751,12 @@ class RoomSharedAudioSyncController {
 
   Future<void> _applyVolume(double volume) async {
     final clamped = volume.clamp(0.0, 1.0);
-    final changed = (playbackVolume.value - clamped).abs() >= 0.01;
     playbackVolume.value = clamped;
     if (!_volumeDragActive) {
       effectiveVolume.value = clamped;
     }
-    if (!changed && !_volumeDragActive) return;
-    if (_volumeDragActive && _volumeWriteInFlight) return;
-    _volumeWriteInFlight = true;
-    try {
-      await _playerOp(
-        () => _player.setVolume(clamped),
-        label: 'setVolume',
-        timeout: const Duration(seconds: 2),
-      );
-    } catch (_) {
-    } finally {
-      _volumeWriteInFlight = false;
+    if (_mixing || isUploader) {
+      await RoomBgmMixer.instance.setVolume(clamped);
     }
   }
 
@@ -1003,7 +830,6 @@ class RoomSharedAudioSyncController {
   }) async {
     final enriched = _enrichTimestamp(newState);
     final url = enriched['audio_url']?.toString() ?? '';
-    // Never fan out a host device path — listeners cannot fetch it.
     if (url.startsWith('local:')) {
       if (updateSession) {
         session.value = RoomSharedAudioSession(
@@ -1065,84 +891,6 @@ class RoomSharedAudioSyncController {
     }
   }
 
-  void _seekAndMark(double seconds) {
-    _requestSeek(seconds, wantPlaying: session.value?.isPlaying == true);
-  }
-
-  Future<void> _maybeSyncPosition({
-    required double remoteTs,
-    required bool urlChanged,
-    required bool isHeartbeat,
-    required bool isPlaying,
-    required bool isSeek,
-    required bool isControl,
-  }) async {
-    if (urlChanged) {
-      _lastSyncedRemoteTimestamp = remoteTs;
-      // Large files need a moment to buffer before the first catch-up seek.
-      if (isPlaying && remoteTs > 0.5) {
-        _scheduleSeekWhenReady(remoteTs);
-      }
-      return;
-    }
-
-    if (isHeartbeat) return;
-
-    if (!_playerReadyForSeek) {
-      _scheduleSeekWhenReady(remoteTs);
-      return;
-    }
-
-    final local = await _currentSeconds();
-
-    if (isSeek || isControl) {
-      if ((local - remoteTs).abs() > _syncSeekThreshold) {
-        _seekAndMark(remoteTs);
-      } else {
-        _lastSyncedRemoteTimestamp = remoteTs;
-      }
-      return;
-    }
-
-    if (!isPlaying) {
-      if ((local - remoteTs).abs() > 0.35) {
-        _seekAndMark(remoteTs);
-      } else {
-        _lastSyncedRemoteTimestamp = remoteTs;
-      }
-      return;
-    }
-
-    if (local < remoteTs - _catchUpBehindThreshold) {
-      _seekAndMark(remoteTs);
-    }
-  }
-
-  void _scheduleSeekWhenReady(double remoteTs) {
-    final now = DateTime.now();
-    final last = _lastBufferedSeekAttempt;
-    if (last != null && now.difference(last) < const Duration(milliseconds: 700)) {
-      return;
-    }
-    _lastBufferedSeekAttempt = now;
-    _bufferedSeekRetry?.cancel();
-    _bufferedSeekRetry = Timer(const Duration(milliseconds: 900), () {
-      if (_halted || session.value?.isPlaying != true) return;
-      if (!_playerReadyForSeek) {
-        _scheduleSeekWhenReady(remoteTs);
-        return;
-      }
-      unawaited(() async {
-        final local = await _currentSeconds();
-        if (local < remoteTs - _syncSeekThreshold) {
-          _seekAndMark(remoteTs);
-        } else {
-          _lastSyncedRemoteTimestamp = remoteTs;
-        }
-      }());
-    });
-  }
-
   void _markRemoteApplied(Map<String, dynamic>? stateMap, bool isControl) {
     final updatedAt = stateMap?['updated_at']?.toString();
     if (updatedAt != null) {
@@ -1164,18 +912,12 @@ class RoomSharedAudioSyncController {
       final stateMap = raw == null ? null : Map<String, dynamic>.from(raw);
       final next = RoomSharedAudioSession.fromRoomState(stateMap);
       final syncKind = stateMap?['sync_kind']?.toString() ?? 'control';
-      final isHeartbeat = syncKind == 'heartbeat';
       final isSeek = syncKind == 'seek';
       final isControl = syncKind == 'control' || isSeek;
 
       if (next == null) {
         _stopHeartbeatTimer();
-        try {
-          await _playerOp(() => _player.stop(), label: 'stop_inactive');
-        } catch (_) {}
-        _loadedUrl = null;
-        _hostLocalPath = null;
-        _bufferedSeekRetry?.cancel();
+        if (_mixing) await _stopMixer();
         _resetNaturalCompleteGuards();
         _markRemoteApplied(stateMap, isControl);
         _lastSyncedRemoteTimestamp = 0;
@@ -1188,14 +930,8 @@ class RoomSharedAudioSyncController {
         return;
       }
 
-      final urlChanged = _loadedUrl != next.audioUrl;
       final isVolume = syncKind == 'volume';
       final isTrackSwap = syncKind == 'track_swap';
-      // Host already playing the device file — keep it; only stamp the CDN URL.
-      final hostKeepsLocal = isUploader &&
-          _hostLocalPath != null &&
-          next.audioUrl.startsWith('http');
-
       _markRemoteApplied(stateMap, isControl || isTrackSwap);
 
       if (isVolume) {
@@ -1211,92 +947,41 @@ class RoomSharedAudioSyncController {
         return;
       }
 
-      final previousVolume = session.value?.volume ?? effectiveVolume.value;
       session.value = next;
-      final volumeChanged = (previousVolume - next.volume).abs() >= 0.015;
-      if (!_volumeDragActive && (volumeChanged || urlChanged || isTrackSwap)) {
-        await _applyVolume(next.volume);
+      if (!_volumeDragActive) {
+        playbackVolume.value = next.volume;
+        effectiveVolume.value = next.volume;
       }
       if (next.duration > 1) playbackDuration.value = next.duration;
+      playbackPosition.value = next.timestamp;
+      _lastSyncedRemoteTimestamp = next.timestamp;
 
-      if (hostKeepsLocal && (urlChanged || isTrackSwap)) {
-        _loadedUrl = next.audioUrl;
-      } else if (urlChanged || isTrackSwap) {
-        _resetNaturalCompleteGuards();
-        try {
-          await runWithoutNaturalComplete(() async {
-            try {
-              await _playerOp(() => _player.stop(), label: 'reload_stop');
-            } catch (_) {}
-            await _playerOp(
-              () async {
-                await _loadUrl(next.audioUrl);
-              },
-              label: 'setUrl',
-              timeout: _remoteLoadTimeout,
-            );
-            playbackPosition.value = 0;
-            await _applyVolume(next.volume);
-          });
-        } catch (e) {
-          debugPrint('[RoomSharedAudio] reload failed: $e');
-          _loadedUrl = null;
-          rethrow;
+      // Viewers never play a file. They already hear the mixed mic.
+      if (!_mixing && !isUploader) {
+        if (next.isPlaying) {
+          _startPositionTimer();
+        } else {
+          _stopPositionTimer();
         }
+        return;
       }
 
-      if (_halted) return;
-
-      if (next.isPlaying) {
-        try {
-          await _playerOp(() => _player.play(), label: 'apply_play');
-        } catch (_) {}
-        unawaited(_pollDuration());
-        if (volumeChanged || urlChanged || isTrackSwap) {
-          await _applyVolume(next.volume);
-        }
-        if (isUploader) {
-          _startHeartbeatTimer();
-          if (urlChanged || isTrackSwap) {
-            unawaited(reassertPlaybackOutput());
+      if (isUploader || _mixing) {
+        if (isTrackSwap) return;
+        if (_mixing) {
+          await RoomBgmMixer.instance.setVolume(next.volume);
+          if (next.isPlaying) {
+            await RoomBgmMixer.instance.resume();
+            _startHeartbeatTimer();
+            _startPositionTimer();
+          } else {
+            await RoomBgmMixer.instance.pause();
+            _stopHeartbeatTimer();
           }
-        } else if (urlChanged || isTrackSwap || isHeartbeat) {
-          // Listeners often miss the first play() while LiveKit holds the
-          // audio session — retry so the shared song is audible on peers.
-          Future<void> retry(Duration delay) async {
-            await Future<void>.delayed(delay);
-            if (_halted || session.value?.audioUrl != next.audioUrl) return;
-            if (session.value?.isPlaying != true) return;
-            try {
-              await _player.play();
-            } catch (_) {}
-            await _applyVolume(next.volume);
-            unawaited(reassertPlaybackOutput());
+          if (isSeek) {
+            await RoomBgmMixer.instance.seek(next.timestamp);
           }
-
-          unawaited(retry(const Duration(milliseconds: 400)));
-          unawaited(retry(const Duration(milliseconds: 1200)));
-          unawaited(retry(const Duration(milliseconds: 2800)));
         }
-      } else {
-        try {
-          await _playerOp(() => _player.pause(), label: 'apply_pause');
-        } catch (_) {}
-        playbackPosition.value = next.timestamp;
-        if (isUploader) _stopHeartbeatTimer();
-      }
-
-      if (!isUploader) {
-        await _maybeSyncPosition(
-          remoteTs: next.timestamp,
-          urlChanged: urlChanged || isTrackSwap,
-          isHeartbeat: isHeartbeat,
-          isPlaying: next.isPlaying,
-          isSeek: isSeek,
-          isControl: isControl || isTrackSwap,
-        );
-      } else if (isSeek && next.timestamp > 0.5) {
-        _seekAndMark(next.timestamp);
       }
     } catch (e) {
       debugPrint('[RoomSharedAudio] apply failed: $e');
@@ -1311,21 +996,16 @@ class RoomSharedAudioSyncController {
   }
 
   Future<double> _currentSeconds() async {
-    try {
-      return _player.position.inMilliseconds / 1000.0;
-    } catch (_) {
-      return playbackPosition.value;
-    }
+    if (_mixing) return RoomBgmMixer.instance.position();
+    return playbackPosition.value;
   }
 
   void _startHeartbeatTimer() {
     _stopHeartbeatTimer();
     if (!isUploader) return;
-
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (session.value == null || !session.value!.isActive) return;
       if (!session.value!.isPlaying) return;
-
       final pos = await _currentSeconds();
       final current = session.value!;
       final heartbeat = _withSyncKind(
@@ -1338,11 +1018,7 @@ class RoomSharedAudioSyncController {
           ..['updated_at'] = DateTime.now().toUtc().toIso8601String(),
         'heartbeat',
       );
-
       try {
-        // Broadcast heartbeats too so listeners who missed the control frame
-        // still receive an http URL and can start playback. Apply-side ignore
-        // still skips seek thrash once they are already on this track.
         await _persistState(heartbeat, broadcast: true, immediateDb: true);
       } catch (_) {}
     });
@@ -1360,12 +1036,8 @@ class RoomSharedAudioSyncController {
     stopRemotePoll();
     _dbDebounceTimer?.cancel();
     _liveVolumeBroadcastTimer?.cancel();
-    _bufferedSeekRetry?.cancel();
-    _hostLocalPath = null;
-    await _positionSub?.cancel();
-    await _durationSub?.cancel();
-    await _completeSub?.cancel();
-    await _player.dispose();
+    await _mixerEvents?.cancel();
+    await _stopMixer();
     session.dispose();
     playbackPosition.dispose();
     playbackDuration.dispose();

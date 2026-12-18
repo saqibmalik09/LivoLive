@@ -197,6 +197,8 @@ class _HomeDiscoveryTabState extends ConsumerState<HomeDiscoveryTab> {
       },
       child: CustomScrollView(
         controller: scrollController,
+        // Cover frames overscale past the card; do not clip them at the viewport.
+        clipBehavior: Clip.none,
         // About one screen of cards stay built, so a short scroll back reuses
         // decoded covers. 80 disposed them immediately; an unbounded extent
         // decodes the whole list during a fling.

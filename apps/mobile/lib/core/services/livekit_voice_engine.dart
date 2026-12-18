@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:sk_live/core/services/voice_types.dart';
+import 'package:sk_live/features/home/services/room_bgm_mixer.dart';
 
 import 'voice_engine.dart';
 
@@ -26,6 +27,7 @@ class LiveKitVoiceEngine implements VoiceEngine {
   bool _remoteMuted = false;
   double _remoteVolume = 1.0;
   bool _micIntent = false;
+  bool _bgmHold = false;
   bool _denoisePref = false;
   OrbitRoomAudioMode _audioMode = OrbitRoomAudioMode.talk;
 
@@ -349,6 +351,8 @@ class LiveKitVoiceEngine implements VoiceEngine {
 
   @override
   Future<void> logoutRoom() async {
+    _bgmHold = false;
+    unawaited(RoomBgmMixer.instance.stop());
     _stopDeviceChangeWatch();
     final room = _room;
     final events = _events;
@@ -382,10 +386,44 @@ class LiveKitVoiceEngine implements VoiceEngine {
   @override
   void setMicIntent(bool openMic) => _micIntent = openMic;
 
+  /// Keep the mic publication alive while a song is mixed into it. Mute
+  /// then only zeros voice in the mixer so viewers still hear the track.
+  Future<bool> setBgmMixActive(bool active) async {
+    _bgmHold = active;
+    if (!active) {
+      await RoomBgmMixer.instance.setMicMuted(false);
+      if (!_micIntent) {
+        await setMicEnabled(false);
+      }
+      return true;
+    }
+    if (!canPublishNow) {
+      _bgmHold = false;
+      return false;
+    }
+    await RoomBgmMixer.instance.attach();
+    await RoomBgmMixer.instance.setMicMuted(!_micIntent);
+    if (!hasLiveMicTrack) {
+      final ok = await setMicEnabled(true);
+      if (!ok) {
+        _bgmHold = false;
+        return false;
+      }
+    }
+    return true;
+  }
+
   @override
   Future<bool> setMicEnabled(bool enabled) async {
     final local = _room?.localParticipant;
     if (local == null) return false;
+    if (!enabled && _bgmHold) {
+      await RoomBgmMixer.instance.setMicMuted(true);
+      return true;
+    }
+    if (enabled && _bgmHold) {
+      await RoomBgmMixer.instance.setMicMuted(!_micIntent);
+    }
     if (enabled && !canPublishNow) {
       debugPrint('[LK] mic denied — token grant has canPublish=false');
       return false;

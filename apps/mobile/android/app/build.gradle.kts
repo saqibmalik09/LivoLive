@@ -80,4 +80,6 @@ dependencies {
   // For image_cropper (UCrop)
     implementation("com.github.yalantis:ucrop:2.2.8")
     implementation("com.pierfrancescosoffritti.androidyoutubeplayer:core:13.0.0")
+    // Capture-post mix uses the same WebRTC the LiveKit Flutter plugin already ships.
+    implementation("io.github.webrtc-sdk:android:144.7559.09")
 }

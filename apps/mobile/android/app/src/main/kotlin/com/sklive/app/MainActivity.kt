@@ -1,5 +1,6 @@
 package com.sklive.app
 
+import com.sklive.app.bgm.RoomBgmChannel
 import com.sklive.app.youtube.RoomYoutubePlayerFactory
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,6 +17,7 @@ class MainActivity : FlutterActivity() {
         // Overlay isolate only — must not replace mainEngine or bubble_removed
         // delivery to the main Dart isolate will be lost.
         RoomBubbleChannel.register(this, flutterEngine)
+        RoomBgmChannel.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         registerOverlayEngineBubbleChannel()
     }
 

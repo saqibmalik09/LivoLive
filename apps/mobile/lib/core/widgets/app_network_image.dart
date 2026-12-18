@@ -337,19 +337,23 @@ CachedNetworkImageProvider AppNetworkImageProvider(
   int? maxWidth,
   int? maxHeight,
 }) {
-  final url =
-      SupabaseImageTransform.url(
-        imageUrl,
-        width: transformWidth,
-        height: transformHeight,
-        resize: transformResize,
-        quality: transformQuality,
-      ) ??
-      imageUrl;
+  final rewritten = SupabaseImageTransform.rewriteStorageHost(imageUrl.trim());
+  final isGif = MediaUrlUtil.isGifUrl(rewritten);
+  final url = isGif
+      ? rewritten
+      : (SupabaseImageTransform.url(
+              rewritten,
+              width: transformWidth,
+              height: transformHeight,
+              resize: transformResize,
+              quality: transformQuality,
+            ) ??
+            rewritten);
   return CachedNetworkImageProvider(
     url,
     cacheManager: AppImageCache.manager,
-    maxWidth: maxWidth,
-    maxHeight: maxHeight,
+    // Disk resize flattens a GIF to its first frame.
+    maxWidth: isGif ? null : maxWidth,
+    maxHeight: isGif ? null : maxHeight,
   );
 }

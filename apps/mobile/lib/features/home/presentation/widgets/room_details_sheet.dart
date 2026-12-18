@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/features/home/presentation/pages/room_members_screen.dart';
 import 'package:sk_live/core/util/room_public_id.dart';
+import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 
 class RoomDetailsSheet extends ConsumerStatefulWidget {
@@ -491,14 +492,10 @@ class _RoomDetailsSheetState extends ConsumerState<RoomDetailsSheet>
                     ),
                     child: Row(
                       children: [
-                        CircleAvatar(
+                        FastCircleAvatar(
                           radius: 20,
-                          backgroundImage: user['avatar_url'] != null
-                              ? CachedNetworkImageProvider(user['avatar_url'])
-                              : null,
-                          child: user['avatar_url'] == null
-                              ? const Icon(Icons.person)
-                              : null,
+                          imageUrl: user['avatar_url']?.toString(),
+                          fallback: const Icon(Icons.person),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -673,14 +670,10 @@ class _RoomDetailsSheetState extends ConsumerState<RoomDetailsSheet>
               ),
               child: Row(
                 children: [
-                  CircleAvatar(
+                  FastCircleAvatar(
                     radius: 25,
-                    backgroundImage: _hostData!['avatar_url'] != null
-                        ? CachedNetworkImageProvider(_hostData!['avatar_url'])
-                        : null,
-                    child: _hostData!['avatar_url'] == null
-                        ? const Icon(Icons.person)
-                        : null,
+                    imageUrl: _hostData!['avatar_url']?.toString(),
+                    fallback: const Icon(Icons.person),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

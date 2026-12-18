@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
@@ -191,19 +190,40 @@ class UserFramedAvatar extends ConsumerWidget {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          CircleAvatar(
-            radius: radius,
-            backgroundColor: Colors.white12,
-            backgroundImage: avatarUrl != null && avatarUrl!.isNotEmpty
-                ? CachedNetworkImageProvider(
-                    avatarUrl!,
-                    maxWidth: avatarDecodePx,
-                    maxHeight: avatarDecodePx,
-                  )
-                : null,
-            child: avatarUrl == null || avatarUrl!.isEmpty
-                ? Icon(Icons.person, color: Colors.white38, size: radius)
-                : null,
+          ClipOval(
+            child: SizedBox(
+              width: avatarBox,
+              height: avatarBox,
+              child: avatarUrl != null && avatarUrl!.isNotEmpty
+                  ? AppNetworkImage(
+                      imageUrl: avatarUrl!,
+                      fit: BoxFit.cover,
+                      width: avatarBox,
+                      height: avatarBox,
+                      transformWidth: avatarDecodePx,
+                      transformHeight: avatarDecodePx,
+                      memCacheWidth: avatarDecodePx,
+                      memCacheHeight: avatarDecodePx,
+                      fadeInDuration: Duration.zero,
+                      fadeOutDuration: Duration.zero,
+                      errorWidget: (_, _, _) => ColoredBox(
+                        color: Colors.white12,
+                        child: Icon(
+                          Icons.person,
+                          color: Colors.white38,
+                          size: radius,
+                        ),
+                      ),
+                    )
+                  : ColoredBox(
+                      color: Colors.white12,
+                      child: Icon(
+                        Icons.person,
+                        color: Colors.white38,
+                        size: radius,
+                      ),
+                    ),
+            ),
           ),
           if (userId.isNotEmpty)
             Consumer(

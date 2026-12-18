@@ -59,7 +59,7 @@ final luckyGiftCountSvgasProvider =
     });
 
 /// Highest configured win-count milestone that [previousCount] < n <= [currentCount].
-/// [currentCount] is the sender's Nth lucky backup win in this room session.
+/// Counts are Lucky / Lucky Pro backup wins in this room, not send combo.
 LuckyGiftCountSvga? resolveLuckyGiftCountReached({
   required List<LuckyGiftCountSvga> assets,
   required int previousCount,
@@ -78,4 +78,32 @@ LuckyGiftCountSvga? resolveLuckyGiftCountReached({
     }
   }
   return best;
+}
+
+/// One backup win can cross a variant milestone and a "both" milestone.
+/// The highest count plays; a tie keeps the variant-specific asset.
+LuckyGiftCountSvga? resolveLuckyBackupWinCountReached({
+  required List<LuckyGiftCountSvga> assets,
+  required String variant,
+  required int previousVariantCount,
+  required int currentVariantCount,
+  required int previousBothCount,
+  required int currentBothCount,
+}) {
+  final variantHit = resolveLuckyGiftCountReached(
+    assets: assets,
+    previousCount: previousVariantCount,
+    currentCount: currentVariantCount,
+    variant: variant,
+  );
+  final bothHit = resolveLuckyGiftCountReached(
+    assets: assets,
+    previousCount: previousBothCount,
+    currentCount: currentBothCount,
+    variant: 'both',
+  );
+  if (variantHit == null) return bothHit;
+  if (bothHit == null) return variantHit;
+  if (bothHit.giftCount > variantHit.giftCount) return bothHit;
+  return variantHit;
 }
