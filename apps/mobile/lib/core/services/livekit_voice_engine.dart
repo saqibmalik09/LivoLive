@@ -28,6 +28,8 @@ class LiveKitVoiceEngine implements VoiceEngine {
   double _remoteVolume = 1.0;
   bool _micIntent = false;
   bool _bgmHold = false;
+  /// Host/manager music may publish while off-seat. Voice still needs a seat.
+  bool _bgmManagerGrant = false;
   Future<void> _micChain = Future<void>.value();
   bool _denoisePref = false;
   OrbitRoomAudioMode _audioMode = OrbitRoomAudioMode.talk;
@@ -152,12 +154,28 @@ class LiveKitVoiceEngine implements VoiceEngine {
     if (roomId != null) _seatStateRoomId = roomId;
     // Stepping off a seat: drop call-mode audio so a viewer with earbuds is
     // back on media/A2DP instead of a dead SCO route.
-    if (wasOnSeat && !onSeat && _sessionPublishing == true) {
+    if (wasOnSeat && !onSeat && _sessionPublishing == true && !_bgmHold) {
       unawaited(() async {
         await _applyAudioSessionFor(publishing: false);
         await _reassertSpeakerRoute();
       }());
     }
+  }
+
+  void setBgmManagerGrant(bool allowed) {
+    _bgmManagerGrant = allowed;
+  }
+
+  bool get _tokenCanPublish {
+    final perms = _room?.localParticipant?.permissions;
+    return perms != null && perms.canPublish;
+  }
+
+  /// Seat speak, or a manager music grant that only carries the mix.
+  bool get _mayPublishMic {
+    if (!_tokenCanPublish) return false;
+    if (canPublishNow) return true;
+    return _bgmHold && _bgmManagerGrant;
   }
 
   /// The user tapped a seat and is about to take it. Lets the prepared mic
@@ -357,6 +375,7 @@ class LiveKitVoiceEngine implements VoiceEngine {
   @override
   Future<void> logoutRoom() async {
     _bgmHold = false;
+    _bgmManagerGrant = false;
     unawaited(RoomBgmMixer.instance.stop());
     _stopDeviceChangeWatch();
     final room = _room;
@@ -399,14 +418,25 @@ class LiveKitVoiceEngine implements VoiceEngine {
     if (!active) {
       _bgmHold = false;
       await RoomBgmMixer.instance.setMicMuted(false);
-      if (!_micIntent) {
+      if (!_micIntent || !canPublishNow) {
         await setMicEnabled(false);
       }
+      _bgmManagerGrant = false;
       return true;
     }
-    if (!canPublishNow) {
+    if (!canPublishNow && !_bgmManagerGrant) {
       _bgmHold = false;
       return false;
+    }
+    if (!_tokenCanPublish) {
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (!_tokenCanPublish && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      if (!_tokenCanPublish) {
+        _bgmHold = false;
+        return false;
+      }
     }
     final attached = await RoomBgmMixer.instance.attach();
     if (!attached) {
@@ -414,7 +444,8 @@ class LiveKitVoiceEngine implements VoiceEngine {
       return false;
     }
     _bgmHold = true;
-    await RoomBgmMixer.instance.setMicMuted(!_micIntent);
+    // Off-seat music must not carry the host voice, even if the UI mic is open.
+    await RoomBgmMixer.instance.setMicMuted(!(_micIntent && canPublishNow));
     if (!hasLiveMicTrack) {
       final ok = await setMicEnabled(true);
       if (!ok) {
@@ -445,9 +476,9 @@ class LiveKitVoiceEngine implements VoiceEngine {
       _bgmHold = false;
     }
     if (enabled && _bgmHold) {
-      await RoomBgmMixer.instance.setMicMuted(!_micIntent);
+      await RoomBgmMixer.instance.setMicMuted(!(_micIntent && canPublishNow));
     }
-    if (enabled && !canPublishNow) {
+    if (enabled && !_mayPublishMic) {
       debugPrint('[LK] mic denied — token grant has canPublish=false');
       return false;
     }

@@ -141,15 +141,16 @@ internal class LiveBgmMixer {
         int16: Boolean,
     ) {
         val ch = channels.coerceAtLeast(1)
+        // WebRTC capture-post is FloatS16 (same scale as PCM16), not [-1, 1].
         if (micMuted) {
-            if (int16) zero16(buffer, buffer.remaining() / 2) else zeroFloat(buffer, buffer.remaining() / 4)
+            if (int16) zero16(buffer, frames * ch) else zeroFloat(buffer, frames * ch)
         }
         if (frames <= 0 || frames > MAX_PULL) return
         if (!running.get() || paused || !primed.get()) return
         if (pullRing(pull, frames, sampleRate.coerceAtLeast(8_000)) != frames) return
         mixedFrames += frames.toLong() * RING_HZ / sampleRate.coerceAtLeast(8_000)
         val g = gain.coerceIn(0.05f, 0.70f)
-        if (int16) add16(buffer, pull, frames, ch, g) else addFloat(buffer, pull, frames, ch, g)
+        if (int16) add16(buffer, pull, frames, ch, g) else addFloatS16(buffer, pull, frames, ch, g)
     }
 
     private fun decodeLoop(ctx: Context, uri: Uri, g: Int, seekUs: Long) {
@@ -165,9 +166,16 @@ internal class LiveBgmMixer {
             if (scheme == "http" || scheme == "https") {
                 ex.setDataSource(ctx, uri, null)
             } else {
-                pfd = ctx.contentResolver.openFileDescriptor(uri, "r")
-                if (pfd != null) ex.setDataSource(pfd.fileDescriptor)
-                else ex.setDataSource(ctx, uri, null)
+                pfd = try {
+                    ctx.contentResolver.openFileDescriptor(uri, "r")
+                } catch (_: Throwable) {
+                    null
+                }
+                when {
+                    pfd != null -> ex.setDataSource(pfd.fileDescriptor)
+                    scheme == "file" && !uri.path.isNullOrBlank() -> ex.setDataSource(uri.path)
+                    else -> ex.setDataSource(ctx, uri, null)
+                }
             }
             val idx = (0 until ex.trackCount).firstOrNull { i ->
                 ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
@@ -347,7 +355,9 @@ internal class LiveBgmMixer {
         if (paused || n <= 0) return
         synchronized(outLock) {
             val t = outTrack ?: return
-            if (t.playState != AudioTrack.PLAYSTATE_PLAYING) return
+            if (t.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                try { t.play() } catch (_: Throwable) { return }
+            }
             var off = 0
             while (off < n) {
                 val chunk = min(n - off, playDirect.capacity() / 2)
@@ -355,7 +365,9 @@ internal class LiveBgmMixer {
                 playDirect.asShortBuffer().put(src, off, chunk)
                 playDirect.limit(chunk * 2)
                 playDirect.position(0)
-                val w = t.write(playDirect, chunk * 2, AudioTrack.WRITE_NON_BLOCKING)
+                // Blocking write keeps the host monitor in step with decode.
+                // Non-blocking drops made the song silent or chopped on the DJ phone.
+                val w = t.write(playDirect, chunk * 2, AudioTrack.WRITE_BLOCKING)
                 if (w < 2) break
                 off += w / 2
             }
@@ -461,10 +473,11 @@ internal class LiveBgmMixer {
         private fun unmuteMusic(ctx: Context) {
             try {
                 val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
-                if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
-                    val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                    am.setStreamVolume(AudioManager.STREAM_MUSIC, (max * 3 / 4).coerceAtLeast(1), 0)
+                // Host monitor plays on the call stream while the mic is published.
+                am.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, AudioManager.ADJUST_UNMUTE, 0)
+                if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) == 0) {
+                    val max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
+                    am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, (max * 3 / 4).coerceAtLeast(1), 0)
                 }
             } catch (_: Throwable) {
             }
@@ -507,6 +520,26 @@ internal class LiveBgmMixer {
                 t
             } catch (_: Throwable) {
                 null
+            }
+        }
+
+        /** Mix into WebRTC capture-post FloatS16 samples, range about [-32768, 32767]. */
+        private fun addFloatS16(buf: ByteBuffer, src: ShortArray, frames: Int, ch: Int, g: Float) {
+            val pcm = buf.duplicate().order(ByteOrder.nativeOrder())
+            pcm.position(buf.position())
+            val f = pcm.asFloatBuffer()
+            val cap = f.remaining()
+            var i = 0
+            while (i < frames) {
+                val add = src[i] * g
+                var c = 0
+                while (c < ch) {
+                    val ix = i * ch + c
+                    if (ix >= cap) return
+                    f.put(ix, (f.get(ix) + add).coerceIn(-32768f, 32767f))
+                    c++
+                }
+                i++
             }
         }
 
@@ -554,23 +587,5 @@ internal class LiveBgmMixer {
             }
         }
 
-        private fun addFloat(buf: ByteBuffer, src: ShortArray, frames: Int, ch: Int, g: Float) {
-            val pcm = buf.duplicate().order(ByteOrder.nativeOrder())
-            pcm.position(buf.position())
-            val f = pcm.asFloatBuffer()
-            val cap = f.remaining()
-            var i = 0
-            while (i < frames) {
-                val add = (src[i] / 32768f) * g
-                var c = 0
-                while (c < ch) {
-                    val ix = i * ch + c
-                    if (ix >= cap) return
-                    f.put(ix, (f.get(ix) + add).coerceIn(-1f, 1f))
-                    c++
-                }
-                i++
-            }
-        }
     }
 }

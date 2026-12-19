@@ -810,6 +810,13 @@ class RoomRealtimeSocket {
     return _emitAck('activity:report', {'roomId': roomId, 'isOnMic': isOnMic});
   }
 
+  Future<Map<String, dynamic>?> setBgmPublish({
+    required String roomId,
+    required bool active,
+  }) {
+    return _emitAck('voice:bgm', {'roomId': roomId, 'active': active});
+  }
+
   Future<Map<String, dynamic>?> publish({
     required String roomId,
     required String event,

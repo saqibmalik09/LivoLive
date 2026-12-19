@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:sk_live/core/services/orbit_voice_session_service.dart';
+import 'package:sk_live/core/util/app_constants.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'room_bgm_mixer.dart';
+import 'room_realtime_socket.dart';
 import 'room_shared_audio_session.dart';
 
 /// Room music now follows TikTok: the DJ mixes the song into the published
@@ -79,6 +81,7 @@ class RoomSharedAudioSyncController {
 
   bool _halted = false;
   bool _mixing = false;
+  String? _lastMixError;
   bool _nearEndArmed = true;
   bool _naturalCompleteFired = false;
   Timer? _positionTimer;
@@ -383,10 +386,37 @@ class RoomSharedAudioSyncController {
     );
   }
 
-  Future<bool> _ensureMixPublish() async {
+  Future<String?> _ensureMixPublish() async {
     final mic = await Permission.microphone.request();
-    if (!mic.isGranted) return false;
-    return OrbitVoiceSessionService.setBgmMixActive(true);
+    if (!mic.isGranted) return 'Microphone permission is needed to play music';
+    if (!OrbitVoiceSessionService.canPublishNow) {
+      if (!canManageRoom()) return 'Sit on a mic seat to play music';
+      final granted = await _holdManagerBgmGrant(true);
+      if (!granted) return 'Could not start room music';
+      OrbitVoiceSessionService.setBgmManagerGrant(true);
+    }
+    final published = await OrbitVoiceSessionService.setBgmMixActive(true);
+    if (!published) {
+      await _holdManagerBgmGrant(false);
+      OrbitVoiceSessionService.setBgmManagerGrant(false);
+      return 'Could not publish room music';
+    }
+    return null;
+  }
+
+  Future<bool> _holdManagerBgmGrant(bool active) async {
+    if (!AppConstants.useRealtimeGateway) return active ? false : true;
+    if (!canManageRoom()) return !active;
+    try {
+      final ack = await RoomRealtimeSocket.instance.setBgmPublish(
+        roomId: roomId,
+        active: active,
+      );
+      return ack != null && ack['ok'] == true;
+    } catch (e) {
+      debugPrint('[RoomSharedAudio] bgm grant failed: $e');
+      return false;
+    }
   }
 
   Future<void> _stopMixer() async {
@@ -394,11 +424,15 @@ class RoomSharedAudioSyncController {
     _stopPositionTimer();
     await RoomBgmMixer.instance.stop();
     await OrbitVoiceSessionService.setBgmMixActive(false);
+    await _holdManagerBgmGrant(false);
   }
 
   Future<bool> _startMixer(String path, {double seek = 0}) async {
-    final published = await _ensureMixPublish();
-    if (!published) return false;
+    final fail = await _ensureMixPublish();
+    if (fail != null) {
+      _lastMixError = fail;
+      return false;
+    }
     await RoomBgmMixer.instance.setVolume(playbackVolume.value);
     final ok = await RoomBgmMixer.instance.start(
       path,
@@ -406,6 +440,8 @@ class RoomSharedAudioSyncController {
     );
     if (!ok) {
       await OrbitVoiceSessionService.setBgmMixActive(false);
+      await _holdManagerBgmGrant(false);
+      _lastMixError = 'Could not play this song';
       return false;
     }
     _mixing = true;
@@ -461,7 +497,7 @@ class RoomSharedAudioSyncController {
     await runWithoutNaturalComplete(() async {
       final ok = await _startMixer(localPath);
       if (!ok) {
-        throw StateError('Sit on a mic seat to play music');
+        throw Exception(_lastMixError ?? 'Could not play room music');
       }
       if (duration > 1) playbackDuration.value = duration;
       playbackPosition.value = 0;
@@ -1020,6 +1056,9 @@ class RoomSharedAudioSyncController {
       );
       try {
         await _persistState(heartbeat, broadcast: true, immediateDb: true);
+        if (!OrbitVoiceSessionService.canPublishNow) {
+          unawaited(_holdManagerBgmGrant(true));
+        }
       } catch (_) {}
     });
   }

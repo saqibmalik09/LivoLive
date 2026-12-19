@@ -112,7 +112,8 @@ app.get("/health", async (_req, res) => {
 // Someone with no seat (and no seat tap in flight) loses publish permission.
 // The body is read raw because the signature covers the exact bytes.
 async function mayPublishNow(roomId, userId) {
-  if (preparedGrants.has(`${roomId}:${userId}`)) return true;
+  const key = `${roomId}:${userId}`;
+  if (preparedGrants.has(key) || bgmGrants.has(key)) return true;
   return (await redisSeatIndexForUser(roomId, userId)) != null;
 }
 async function enforceSeatPublish(event) {
@@ -771,6 +772,25 @@ function clearPreparedGrant(roomId, userId) {
   if (timer) clearTimeout(timer);
   preparedGrants.delete(key);
 }
+// Host / room managers may mix music into a published mic without sitting.
+// The grant only keeps the webhook from cutting that track; speaking still
+// requires a seat on the client.
+const BGM_GRANT_TTL_MS = Number(process.env.BGM_GRANT_TTL_MS || 6 * 60 * 60 * 1000);
+const bgmGrants = new Map();
+function clearBgmGrant(roomId, userId) {
+  const key = `${roomId}:${userId}`;
+  const timer = bgmGrants.get(key);
+  if (timer) clearTimeout(timer);
+  bgmGrants.delete(key);
+}
+function holdBgmGrant(roomId, userId) {
+  clearBgmGrant(roomId, userId);
+  const timer = setTimeout(() => {
+    bgmGrants.delete(`${roomId}:${userId}`);
+  }, BGM_GRANT_TTL_MS);
+  if (typeof timer.unref === "function") timer.unref();
+  bgmGrants.set(`${roomId}:${userId}`, timer);
+}
 // Takes publish away from a user who is no longer on a seat. Without this the
 // only way a client lost publish was reconnecting with a new token, which is a
 // multi-second stall on every seat leave.
@@ -1254,6 +1274,7 @@ async function vacateUserFromRoom(
   extra = {},
 ) {
   if (!roomId || !userId) return { seat_index: null, skipped: true };
+  clearBgmGrant(roomId, userId);
   const user =
     userPayload && typeof userPayload === "object"
       ? { id: userId, ...userPayload, id: userId }
@@ -2109,6 +2130,7 @@ io.on("connection", (socket) => {
         { socketId: socket.id },
       );
       cancelGraceVacate(userId);
+      clearBgmGrant(roomId, userId);
       await socket.leave(`room:${roomId}`);
       if (socket.data.roomId === roomId) socket.data.roomId = null;
       ackOk(ack, { seat_index: leftSeatIndex });
@@ -3258,6 +3280,51 @@ io.on("connection", (socket) => {
       ackOk(ack, { conversations: rows });
     } catch (err) {
       console.error("[dm:inbox_sync]", err.message);
+      ackErr(ack, err.message);
+    }
+  });
+  socket.on("voice:bgm", async (payload = {}, ack) => {
+    try {
+      noteSocketActivity(socket, "voice:bgm");
+      const roomId = String(payload.roomId || payload.room_id || "").trim();
+      const active = payload.active === true || payload.active === "true";
+      const userId = socket.data.userId;
+      if (!roomId) return ackErr(ack, "roomId required");
+      if (!userId || String(userId).startsWith("anon:")) {
+        return ackErr(ack, "unauthorized");
+      }
+      if (!socket.rooms.has(`room:${roomId}`)) {
+        return ackErr(ack, "not_in_room");
+      }
+      const allowed =
+        (await db.canManageRoom(roomId, userId)) || (await db.isSuperBd(userId));
+      if (!allowed) return ackErr(ack, "forbidden");
+      if (!active) {
+        clearBgmGrant(roomId, userId);
+        const seated = await redisSeatIndexForUser(roomId, userId);
+        if (seated == null && !preparedGrants.has(`${roomId}:${userId}`)) {
+          revokeLivePublish(roomId, userId, "bgm_stop");
+        }
+        return ackOk(ack, { active: false });
+      }
+      holdBgmGrant(roomId, userId);
+      const openToken = !!socket.data.voiceOpen && isOpenVoice(roomId, userId);
+      let perm = "token";
+      if (!openToken) {
+        perm = await orbitVoice.syncLivePermission({
+          userId: userId,
+          roomId: roomId,
+          canPublish: true,
+        });
+      } else if (openVoiceRevoked.delete(openVoiceKey(roomId, userId))) {
+        void orbitVoice.syncLivePermission({
+          userId: userId,
+          roomId: roomId,
+          canPublish: true,
+        });
+      }
+      ackOk(ack, { active: true, perm: perm });
+    } catch (err) {
       ackErr(ack, err.message);
     }
   });

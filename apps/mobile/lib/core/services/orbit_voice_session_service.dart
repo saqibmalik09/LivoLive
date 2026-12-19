@@ -378,6 +378,13 @@ class OrbitVoiceSessionService {
     return false;
   }
 
+  static void setBgmManagerGrant(bool allowed) {
+    final engine = _e;
+    if (engine is LiveKitVoiceEngine) {
+      engine.setBgmManagerGrant(allowed);
+    }
+  }
+
   static Future<bool> setMicEnabled(bool enabled) async {
     if (enabled) _lastMicFailWasPermission = false;
     final ok = await _e.setMicEnabled(enabled);

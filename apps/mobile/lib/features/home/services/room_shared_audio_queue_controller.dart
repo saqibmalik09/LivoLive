@@ -304,7 +304,8 @@ class RoomSharedAudioQueueController {
       activityLabel.value = null;
       return null;
     } catch (e) {
-      return 'Failed: $e';
+      final raw = e.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+      return 'Failed: $raw';
     }
   }
 
