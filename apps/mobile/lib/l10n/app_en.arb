@@ -661,6 +661,18 @@
   "chat_blockedCannotMessage": "You cannot send or receive messages in this chat.",
   "topBanner_leaveRoomConfirm": "Are you sure you want to leave this room?",
   "topBanner_enterRoomConfirm": "Do you want to enter this room?",
+  "flying_roomMessage": "Room message",
+  "flying_globalMessage": "Global flying message",
+  "flying_saySomething": "Say something",
+  "flying_sent": "Flying message sent",
+  "flying_hostOnly": "Only the room host can send a flying message",
+  "flying_disabled": "Flying message is turned off",
+  "flying_notConfigured": "Flying banner is not set up yet",
+  "flying_insufficient": "Not enough coins",
+  "flying_wait": "Please wait before sending another flying message",
+  "flying_tooLong": "Message is too long",
+  "flying_banned": "This account cannot send a flying message",
+  "flying_failed": "Could not send flying message",
   "@topBanner_leaveRoomConfirm": {
     "description": "Top win banner tapped while in a room: confirm before going to the winner's room."
   },

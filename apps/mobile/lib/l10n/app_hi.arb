@@ -660,5 +660,17 @@
   "blacklist_noRoom": "You don't have a room yet",
   "chat_blockedCannotMessage": "You cannot send or receive messages in this chat.",
   "topBanner_leaveRoomConfirm": "क्या आप वाकई इस रूम को छोड़ना चाहते हैं?",
-  "topBanner_enterRoomConfirm": "क्या आप इस रूम में जाना चाहते हैं?"
+  "topBanner_enterRoomConfirm": "क्या आप इस रूम में जाना चाहते हैं?",
+  "flying_roomMessage": "रूम संदेश",
+  "flying_globalMessage": "ग्लोबल फ्लाइंग मैसेज",
+  "flying_saySomething": "कुछ लिखें",
+  "flying_sent": "फ्लाइंग मैसेज भेज दिया गया",
+  "flying_hostOnly": "फ्लाइंग मैसेज केवल रूम होस्ट भेज सकता है",
+  "flying_disabled": "फ्लाइंग मैसेज बंद है",
+  "flying_notConfigured": "फ्लाइंग बैनर अभी सेट नहीं है",
+  "flying_insufficient": "कॉइन पर्याप्त नहीं हैं",
+  "flying_wait": "अगला फ्लाइंग मैसेज भेजने से पहले प्रतीक्षा करें",
+  "flying_tooLong": "संदेश बहुत लंबा है",
+  "flying_banned": "यह खाता फ्लाइंग मैसेज नहीं भेज सकता",
+  "flying_failed": "फ्लाइंग मैसेज नहीं भेजा जा सका"
 }

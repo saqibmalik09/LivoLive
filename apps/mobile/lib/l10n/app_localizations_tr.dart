@@ -1672,4 +1672,40 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'Bu odaya girmek istiyor musunuz?';
+
+  @override
+  String get flying_roomMessage => 'Oda mesajı';
+
+  @override
+  String get flying_globalMessage => 'Global uçan mesaj';
+
+  @override
+  String get flying_saySomething => 'Bir şey yazın';
+
+  @override
+  String get flying_sent => 'Uçan mesaj gönderildi';
+
+  @override
+  String get flying_hostOnly => 'Uçan mesajı yalnızca oda sahibi gönderebilir';
+
+  @override
+  String get flying_disabled => 'Uçan mesaj kapalı';
+
+  @override
+  String get flying_notConfigured => 'Uçan banner henüz ayarlanmadı';
+
+  @override
+  String get flying_insufficient => 'Yeterli coin yok';
+
+  @override
+  String get flying_wait => 'Yeni bir uçan mesaj için biraz bekleyin';
+
+  @override
+  String get flying_tooLong => 'Mesaj çok uzun';
+
+  @override
+  String get flying_banned => 'Bu hesap uçan mesaj gönderemez';
+
+  @override
+  String get flying_failed => 'Uçan mesaj gönderilemedi';
 }

@@ -3279,6 +3279,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Do you want to enter this room?'**
   String get topBanner_enterRoomConfirm;
+
+  /// No description provided for @flying_roomMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Room message'**
+  String get flying_roomMessage;
+
+  /// No description provided for @flying_globalMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Global flying message'**
+  String get flying_globalMessage;
+
+  /// No description provided for @flying_saySomething.
+  ///
+  /// In en, this message translates to:
+  /// **'Say something'**
+  String get flying_saySomething;
+
+  /// No description provided for @flying_sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Flying message sent'**
+  String get flying_sent;
+
+  /// No description provided for @flying_hostOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the room host can send a flying message'**
+  String get flying_hostOnly;
+
+  /// No description provided for @flying_disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Flying message is turned off'**
+  String get flying_disabled;
+
+  /// No description provided for @flying_notConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Flying banner is not set up yet'**
+  String get flying_notConfigured;
+
+  /// No description provided for @flying_insufficient.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough coins'**
+  String get flying_insufficient;
+
+  /// No description provided for @flying_wait.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait before sending another flying message'**
+  String get flying_wait;
+
+  /// No description provided for @flying_tooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Message is too long'**
+  String get flying_tooLong;
+
+  /// No description provided for @flying_banned.
+  ///
+  /// In en, this message translates to:
+  /// **'This account cannot send a flying message'**
+  String get flying_banned;
+
+  /// No description provided for @flying_failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send flying message'**
+  String get flying_failed;
 }
 
 class _AppLocalizationsDelegate

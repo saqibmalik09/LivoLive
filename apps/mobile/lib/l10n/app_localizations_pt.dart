@@ -1670,4 +1670,42 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'Deseja entrar nesta sala?';
+
+  @override
+  String get flying_roomMessage => 'Mensagem da sala';
+
+  @override
+  String get flying_globalMessage => 'Mensagem voadora global';
+
+  @override
+  String get flying_saySomething => 'Escreva algo';
+
+  @override
+  String get flying_sent => 'Mensagem voadora enviada';
+
+  @override
+  String get flying_hostOnly =>
+      'Somente o host da sala pode enviar uma mensagem voadora';
+
+  @override
+  String get flying_disabled => 'A mensagem voadora está desativada';
+
+  @override
+  String get flying_notConfigured =>
+      'O banner voador ainda não foi configurado';
+
+  @override
+  String get flying_insufficient => 'Moedas insuficientes';
+
+  @override
+  String get flying_wait => 'Aguarde antes de enviar outra mensagem voadora';
+
+  @override
+  String get flying_tooLong => 'A mensagem é longa demais';
+
+  @override
+  String get flying_banned => 'Esta conta não pode enviar uma mensagem voadora';
+
+  @override
+  String get flying_failed => 'Não foi possível enviar a mensagem voadora';
 }

@@ -660,5 +660,17 @@
   "blacklist_noRoom": "You don't have a room yet",
   "chat_blockedCannotMessage": "You cannot send or receive messages in this chat.",
   "topBanner_leaveRoomConfirm": "کیا آپ واقعی اس روم سے نکلنا چاہتے ہیں؟",
-  "topBanner_enterRoomConfirm": "کیا آپ اس روم میں جانا چاہتے ہیں؟"
+  "topBanner_enterRoomConfirm": "کیا آپ اس روم میں جانا چاہتے ہیں؟",
+  "flying_roomMessage": "روم میسج",
+  "flying_globalMessage": "گلوبل فلائنگ میسج",
+  "flying_saySomething": "کچھ لکھیں",
+  "flying_sent": "فلائنگ میسج بھیج دیا گیا",
+  "flying_hostOnly": "فلائنگ میسج صرف روم ہوسٹ بھیج سکتا ہے",
+  "flying_disabled": "فلائنگ میسج بند ہے",
+  "flying_notConfigured": "فلائنگ بینر ابھی سیٹ نہیں ہے",
+  "flying_insufficient": "کوائنز کافی نہیں ہیں",
+  "flying_wait": "اگلا فلائنگ میسج بھیجنے سے پہلے انتظار کریں",
+  "flying_tooLong": "میسج بہت لمبا ہے",
+  "flying_banned": "یہ اکاؤنٹ فلائنگ میسج نہیں بھیج سکتا",
+  "flying_failed": "فلائنگ میسج نہیں بھیجا جا سکا"
 }

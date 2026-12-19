@@ -649,5 +649,17 @@
   "event_noRewardLastPeriod": "Không có phần thưởng cho thời gian hoạt động cuối cùng.",
   "home_noRankedRoom": "Hiện tại không có phòng xếp hạng nào",
   "topBanner_leaveRoomConfirm": "Bạn có chắc chắn muốn rời khỏi phòng này không?",
-  "topBanner_enterRoomConfirm": "Bạn có muốn vào phòng này không?"
+  "topBanner_enterRoomConfirm": "Bạn có muốn vào phòng này không?",
+  "flying_roomMessage": "Tin nhắn phòng",
+  "flying_globalMessage": "Tin nhắn bay toàn cục",
+  "flying_saySomething": "Nhập nội dung",
+  "flying_sent": "Đã gửi tin nhắn bay",
+  "flying_hostOnly": "Chỉ chủ phòng mới gửi được tin nhắn bay",
+  "flying_disabled": "Tin nhắn bay đang tắt",
+  "flying_notConfigured": "Banner tin nhắn bay chưa được cài",
+  "flying_insufficient": "Không đủ xu",
+  "flying_wait": "Vui lòng đợi trước khi gửi tin nhắn bay khác",
+  "flying_tooLong": "Tin nhắn quá dài",
+  "flying_banned": "Tài khoản này không thể gửi tin nhắn bay",
+  "flying_failed": "Không gửi được tin nhắn bay"
 }

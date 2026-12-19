@@ -1668,4 +1668,40 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'Bạn có muốn vào phòng này không?';
+
+  @override
+  String get flying_roomMessage => 'Tin nhắn phòng';
+
+  @override
+  String get flying_globalMessage => 'Tin nhắn bay toàn cục';
+
+  @override
+  String get flying_saySomething => 'Nhập nội dung';
+
+  @override
+  String get flying_sent => 'Đã gửi tin nhắn bay';
+
+  @override
+  String get flying_hostOnly => 'Chỉ chủ phòng mới gửi được tin nhắn bay';
+
+  @override
+  String get flying_disabled => 'Tin nhắn bay đang tắt';
+
+  @override
+  String get flying_notConfigured => 'Banner tin nhắn bay chưa được cài';
+
+  @override
+  String get flying_insufficient => 'Không đủ xu';
+
+  @override
+  String get flying_wait => 'Vui lòng đợi trước khi gửi tin nhắn bay khác';
+
+  @override
+  String get flying_tooLong => 'Tin nhắn quá dài';
+
+  @override
+  String get flying_banned => 'Tài khoản này không thể gửi tin nhắn bay';
+
+  @override
+  String get flying_failed => 'Không gửi được tin nhắn bay';
 }

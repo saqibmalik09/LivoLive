@@ -1644,4 +1644,40 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'هل تريد الدخول إلى هذه الغرفة؟';
+
+  @override
+  String get flying_roomMessage => 'رسالة الغرفة';
+
+  @override
+  String get flying_globalMessage => 'رسالة طائرة عامة';
+
+  @override
+  String get flying_saySomething => 'اكتب شيئاً';
+
+  @override
+  String get flying_sent => 'تم إرسال الرسالة الطائرة';
+
+  @override
+  String get flying_hostOnly => 'يمكن لمضيف الغرفة فقط إرسال رسالة طائرة';
+
+  @override
+  String get flying_disabled => 'الرسالة الطائرة متوقفة';
+
+  @override
+  String get flying_notConfigured => 'شريط الرسالة الطائرة غير جاهز بعد';
+
+  @override
+  String get flying_insufficient => 'العملات غير كافية';
+
+  @override
+  String get flying_wait => 'انتظر قبل إرسال رسالة طائرة أخرى';
+
+  @override
+  String get flying_tooLong => 'الرسالة طويلة جداً';
+
+  @override
+  String get flying_banned => 'هذا الحساب لا يمكنه إرسال رسالة طائرة';
+
+  @override
+  String get flying_failed => 'تعذر إرسال الرسالة الطائرة';
 }

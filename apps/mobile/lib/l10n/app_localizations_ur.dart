@@ -1668,4 +1668,40 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'کیا آپ اس روم میں جانا چاہتے ہیں؟';
+
+  @override
+  String get flying_roomMessage => 'روم میسج';
+
+  @override
+  String get flying_globalMessage => 'گلوبل فلائنگ میسج';
+
+  @override
+  String get flying_saySomething => 'کچھ لکھیں';
+
+  @override
+  String get flying_sent => 'فلائنگ میسج بھیج دیا گیا';
+
+  @override
+  String get flying_hostOnly => 'فلائنگ میسج صرف روم ہوسٹ بھیج سکتا ہے';
+
+  @override
+  String get flying_disabled => 'فلائنگ میسج بند ہے';
+
+  @override
+  String get flying_notConfigured => 'فلائنگ بینر ابھی سیٹ نہیں ہے';
+
+  @override
+  String get flying_insufficient => 'کوائنز کافی نہیں ہیں';
+
+  @override
+  String get flying_wait => 'اگلا فلائنگ میسج بھیجنے سے پہلے انتظار کریں';
+
+  @override
+  String get flying_tooLong => 'میسج بہت لمبا ہے';
+
+  @override
+  String get flying_banned => 'یہ اکاؤنٹ فلائنگ میسج نہیں بھیج سکتا';
+
+  @override
+  String get flying_failed => 'فلائنگ میسج نہیں بھیجا جا سکا';
 }

@@ -1653,4 +1653,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'Do you want to enter this room?';
+
+  @override
+  String get flying_roomMessage => 'Room message';
+
+  @override
+  String get flying_globalMessage => 'Global flying message';
+
+  @override
+  String get flying_saySomething => 'Say something';
+
+  @override
+  String get flying_sent => 'Flying message sent';
+
+  @override
+  String get flying_hostOnly => 'Only the room host can send a flying message';
+
+  @override
+  String get flying_disabled => 'Flying message is turned off';
+
+  @override
+  String get flying_notConfigured => 'Flying banner is not set up yet';
+
+  @override
+  String get flying_insufficient => 'Not enough coins';
+
+  @override
+  String get flying_wait => 'Please wait before sending another flying message';
+
+  @override
+  String get flying_tooLong => 'Message is too long';
+
+  @override
+  String get flying_banned => 'This account cannot send a flying message';
+
+  @override
+  String get flying_failed => 'Could not send flying message';
 }

@@ -485,6 +485,20 @@ function emitGlobalBigGift(giftPayload, actorUserId) {
   bannerTarget(io).emit("global:big_gift", envelope);
   return envelope;
 }
+function emitGlobalFlyingMessage(payload, actorUserId) {
+  const data = { ...payload };
+  if (!data.id) data.id = data.event_id || uuidv4();
+  if (!data.created_at) data.created_at = new Date().toISOString();
+  const envelope = {
+    event_id: data.event_id || data.id || uuidv4(),
+    event: "global_flying_message",
+    user_id: actorUserId,
+    ts: Date.now(),
+    data: data,
+  };
+  bannerTarget(io).emit("global:flying_message", envelope);
+  return envelope;
+}
 function extractBigGiftPattiFromGiftMessage(message, actorUserId, roomId) {
   if (!message || typeof message !== "object") return null;
   if (String(message.type || "") !== "gift") return null;
@@ -2481,6 +2495,55 @@ io.on("connection", (socket) => {
       ackOk(ack, { event_id: envelope.event_id, message: row });
     } catch (err) {
       console.error("[chat:send]", err.message);
+      ackErr(ack, err.message);
+    }
+  });
+  socket.on("flying:send", async (payload = {}, ack) => {
+    try {
+      if (isAnonUser(socket.data.userId)) {
+        return ackErr(ack, "authenticated users only");
+      }
+      const roomId = String(payload.roomId || "").trim();
+      const content = String(payload.content || "").trim();
+      const eventId = String(payload.event_id || uuidv4()).trim();
+      if (!roomId || !content) {
+        return ackErr(ack, "roomId and content required");
+      }
+      if (content.length > 120) {
+        return ackErr(ack, "Message too long");
+      }
+      const result = await db.sendGlobalFlyingMessage({
+        userId: socket.data.userId,
+        roomId: roomId,
+        content: content,
+        eventId: eventId,
+      });
+      if (!result.success) {
+        return ackErr(ack, result.message || "Send failed");
+      }
+      const envelope = emitGlobalFlyingMessage(
+        {
+          id: result.id,
+          event_id: result.event_id || eventId,
+          room_id: result.room_id || roomId,
+          user_id: result.user_id || socket.data.userId,
+          username: result.username || socket.data.username || "",
+          avatar_url: result.avatar_url || socket.data.avatar_url || null,
+          content: result.content || content,
+          image_url: result.image_url || "",
+          svga_url: result.svga_url || "",
+          price_coins: Number(result.price_coins) || 0,
+          created_at: result.created_at,
+        },
+        socket.data.userId,
+      );
+      ackOk(ack, {
+        event_id: envelope.event_id,
+        price_coins: Number(result.price_coins) || 0,
+        replayed: !!result.replayed,
+      });
+    } catch (err) {
+      console.error("[flying:send]", err.message);
       ackErr(ack, err.message);
     }
   });

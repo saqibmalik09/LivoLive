@@ -1652,4 +1652,40 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'คุณต้องการเข้าห้องนี้หรือไม่?';
+
+  @override
+  String get flying_roomMessage => 'ข้อความห้อง';
+
+  @override
+  String get flying_globalMessage => 'ข้อความบินทั่วโลก';
+
+  @override
+  String get flying_saySomething => 'พิมพ์ข้อความ';
+
+  @override
+  String get flying_sent => 'ส่งข้อความบินแล้ว';
+
+  @override
+  String get flying_hostOnly => 'เฉพาะโฮสต์ห้องเท่านั้นที่ส่งข้อความบินได้';
+
+  @override
+  String get flying_disabled => 'ข้อความบินถูกปิดอยู่';
+
+  @override
+  String get flying_notConfigured => 'ยังไม่ได้ตั้งค่าแบนเนอร์ข้อความบิน';
+
+  @override
+  String get flying_insufficient => 'เหรียญไม่พอ';
+
+  @override
+  String get flying_wait => 'กรุณารอก่อนส่งข้อความบินอีกครั้ง';
+
+  @override
+  String get flying_tooLong => 'ข้อความยาวเกินไป';
+
+  @override
+  String get flying_banned => 'บัญชีนี้ส่งข้อความบินไม่ได้';
+
+  @override
+  String get flying_failed => 'ส่งข้อความบินไม่สำเร็จ';
 }

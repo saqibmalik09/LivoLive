@@ -660,5 +660,17 @@
   "blacklist_noRoom": "You don't have a room yet",
   "chat_blockedCannotMessage": "You cannot send or receive messages in this chat.",
   "topBanner_leaveRoomConfirm": "Apakah Anda yakin ingin meninggalkan room ini?",
-  "topBanner_enterRoomConfirm": "Apakah Anda ingin masuk ke room ini?"
+  "topBanner_enterRoomConfirm": "Apakah Anda ingin masuk ke room ini?",
+  "flying_roomMessage": "Pesan room",
+  "flying_globalMessage": "Pesan terbang global",
+  "flying_saySomething": "Tulis sesuatu",
+  "flying_sent": "Pesan terbang terkirim",
+  "flying_hostOnly": "Hanya host room yang dapat mengirim pesan terbang",
+  "flying_disabled": "Pesan terbang sedang nonaktif",
+  "flying_notConfigured": "Banner terbang belum diatur",
+  "flying_insufficient": "Koin tidak cukup",
+  "flying_wait": "Tunggu sebelum mengirim pesan terbang lagi",
+  "flying_tooLong": "Pesan terlalu panjang",
+  "flying_banned": "Akun ini tidak dapat mengirim pesan terbang",
+  "flying_failed": "Pesan terbang gagal dikirim"
 }

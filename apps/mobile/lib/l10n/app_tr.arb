@@ -660,5 +660,17 @@
   "blacklist_noRoom": "You don't have a room yet",
   "chat_blockedCannotMessage": "You cannot send or receive messages in this chat.",
   "topBanner_leaveRoomConfirm": "Bu odadan ayrılmak istediğinizden emin misiniz?",
-  "topBanner_enterRoomConfirm": "Bu odaya girmek istiyor musunuz?"
+  "topBanner_enterRoomConfirm": "Bu odaya girmek istiyor musunuz?",
+  "flying_roomMessage": "Oda mesajı",
+  "flying_globalMessage": "Global uçan mesaj",
+  "flying_saySomething": "Bir şey yazın",
+  "flying_sent": "Uçan mesaj gönderildi",
+  "flying_hostOnly": "Uçan mesajı yalnızca oda sahibi gönderebilir",
+  "flying_disabled": "Uçan mesaj kapalı",
+  "flying_notConfigured": "Uçan banner henüz ayarlanmadı",
+  "flying_insufficient": "Yeterli coin yok",
+  "flying_wait": "Yeni bir uçan mesaj için biraz bekleyin",
+  "flying_tooLong": "Mesaj çok uzun",
+  "flying_banned": "Bu hesap uçan mesaj gönderemez",
+  "flying_failed": "Uçan mesaj gönderilemedi"
 }

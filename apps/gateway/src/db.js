@@ -830,6 +830,30 @@ async function canManageRoom(roomId, userId) {
   );
   return !!members[0];
 }
+async function sendGlobalFlyingMessage({
+  userId: userId,
+  roomId: roomId,
+  content: content,
+  eventId: eventId,
+}) {
+  const { rows: rows } = await query(
+    `SELECT public.send_global_flying_message($1::uuid, $2::uuid, $3::text, $4::text) AS result`,
+    [userId, roomId, content, eventId],
+  );
+  let result = rows[0] && rows[0].result;
+  if (typeof result === "string") {
+    try {
+      result = JSON.parse(result);
+    } catch (err) {
+      throw new Error("Flying message failed");
+    }
+  }
+  if (!result || typeof result !== "object") {
+    throw new Error("Flying message failed");
+  }
+  return result;
+}
+
 async function loadUserPublic(userId) {
   if (!userId || String(userId).startsWith("anon:")) {
     return { id: userId || null };
@@ -925,4 +949,5 @@ module.exports = {
   canManageRoom: canManageRoom,
   resolveSeatTargetUserId: resolveSeatTargetUserId,
   loadUserPublic: loadUserPublic,
+  sendGlobalFlyingMessage: sendGlobalFlyingMessage,
 };

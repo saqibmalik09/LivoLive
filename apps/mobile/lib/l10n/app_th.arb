@@ -649,5 +649,17 @@
   "event_noRewardLastPeriod": "ไม่มีรางวัลสำหรับช่วงกิจกรรมสุดท้าย",
   "home_noRankedRoom": "ไม่มีห้องจัดอันดับว่างในขณะนี้",
   "topBanner_leaveRoomConfirm": "คุณแน่ใจหรือไม่ว่าต้องการออกจากห้องนี้?",
-  "topBanner_enterRoomConfirm": "คุณต้องการเข้าห้องนี้หรือไม่?"
+  "topBanner_enterRoomConfirm": "คุณต้องการเข้าห้องนี้หรือไม่?",
+  "flying_roomMessage": "ข้อความห้อง",
+  "flying_globalMessage": "ข้อความบินทั่วโลก",
+  "flying_saySomething": "พิมพ์ข้อความ",
+  "flying_sent": "ส่งข้อความบินแล้ว",
+  "flying_hostOnly": "เฉพาะโฮสต์ห้องเท่านั้นที่ส่งข้อความบินได้",
+  "flying_disabled": "ข้อความบินถูกปิดอยู่",
+  "flying_notConfigured": "ยังไม่ได้ตั้งค่าแบนเนอร์ข้อความบิน",
+  "flying_insufficient": "เหรียญไม่พอ",
+  "flying_wait": "กรุณารอก่อนส่งข้อความบินอีกครั้ง",
+  "flying_tooLong": "ข้อความยาวเกินไป",
+  "flying_banned": "บัญชีนี้ส่งข้อความบินไม่ได้",
+  "flying_failed": "ส่งข้อความบินไม่สำเร็จ"
 }

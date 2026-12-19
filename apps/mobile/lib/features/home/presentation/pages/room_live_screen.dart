@@ -36,6 +36,7 @@ import 'package:sk_live/core/providers/seat_wear_cache.dart';
 import 'package:sk_live/core/providers/inventory_provider.dart';
 import 'package:sk_live/core/providers/active_room_provider.dart';
 import 'package:sk_live/core/providers/wallet_coins_provider.dart';
+import 'package:sk_live/core/providers/global_flying_message_provider.dart';
 import 'package:sk_live/core/providers/home_provider.dart';
 import 'package:sk_live/core/providers/home_rooms_pagination_provider.dart';
 import 'package:sk_live/core/providers/staff_provider.dart';
@@ -422,6 +423,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (value is List) return Object.hashAll(value.map(_snapshotSignature));
     return value.hashCode;
   }
+
   // Time from this screen being created to the first seat list from the
   // gateway. Logged once per room open so the one-second target can be checked
   // on a real device instead of guessed.
@@ -447,6 +449,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       roomId: widget.room['id']?.toString(),
     );
   }
+
   String _activeTab = 'chat';
 
   void _notifyChatListChanged() {
@@ -534,6 +537,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   bool _isRoomChatExpanded = false;
+  bool _globalFlyingMode = false;
+  bool _flyingSending = false;
+  String? _flyingEventId;
+  GlobalFlyingMessageConfig _flyingConfig = GlobalFlyingMessageConfig.empty;
 
   /// Chat bar open/closed. Notifiers so opening the comment field or the
   /// games sheet does not setState the whole room (seats, frames, background).
@@ -550,6 +557,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   final List<Map<String, dynamic>> _activeLuckyFanbis = [];
   final List<Map<String, dynamic>> _activeLuckyMultipliers = [];
   final List<Map<String, dynamic>> _activeLuckyCountReached = [];
+
   /// One strip per lucky sender so 3–5 players stack above/below, each with
   /// their own combo counter (not replacing each other).
   static const int _maxBonusPattis = 5;
@@ -579,6 +587,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   StreamSubscription<List<Map<String, dynamic>>>? _seatsStreamSubscription;
   int _fetchSeatsGeneration = 0;
   String _currentUserRole = 'member';
+
   /// Room admins for seat tags (host uses [_roomHostId] separately).
   Set<String> _roomAdminIds = {};
   List<Map<String, dynamic>> _activeGames = [];
@@ -697,6 +706,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       RoomMicEmojiOverlayController();
   bool _fullScreenGiftShowing = false;
   OverlayEntry? _fullScreenGiftOverlayEntry;
+
   /// Bounded FS gift queue — drop oldest under storm so busy rooms stay live.
   /// The icon rides along as the fallback when the SVGA cannot be decoded.
   final ListQueue<({String svgaUrl, String iconUrl})> _fullScreenGiftQueue =
@@ -704,6 +714,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   static const int _maxFullScreenGiftQueued = 3;
   RepeatGiftSession? _repeatGiftSession;
   bool _repeatGiftDraining = false;
+
   /// Optimistic coins for the repeat-gift button. Deducted on each tap so a
   /// stale profile stream cannot keep accepting taps past the real balance.
   /// `-1` means "not armed yet — take the next profile read".
@@ -757,6 +768,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     LuckyRoomSvgaFlagsStore.invalidate();
     unawaited(LuckyRoomSvgaFlagsStore.load(force: true));
     unawaited(LuckyComboStripStore.load());
+    unawaited(_loadFlyingConfig());
 
     final roomId = widget.room['id'].toString();
     RoomSwitchCoordinator.markEnteringRoom(roomId);
@@ -1518,8 +1530,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         newRecord['decoration_id'] != _roomData?['decoration_id'] ||
         newRecord['background_url'] != _roomData?['background_url'] ||
         newRecord['cover_frame_url'] != _roomData?['cover_frame_url'] ||
-        newRecord['cover_frame_item_id'] !=
-            _roomData?['cover_frame_item_id'] ||
+        newRecord['cover_frame_item_id'] != _roomData?['cover_frame_item_id'] ||
         newRecord['admin_only_chat'] != _roomData?['admin_only_chat'] ||
         newRecord['show_spending'] != _roomData?['show_spending'] ||
         newRecord['is_locked'] != _roomData?['is_locked'] ||
@@ -2361,10 +2372,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final needle = url?.trim() ?? '';
     if (needle.isEmpty) return false;
     final room = _roomData ?? widget.room;
-    for (final key in const [
-      'cover_frame_url',
-      'cover_frame_svga_url',
-    ]) {
+    for (final key in const ['cover_frame_url', 'cover_frame_svga_url']) {
       final v = room[key]?.toString().trim() ?? '';
       if (v.isNotEmpty && v == needle) return true;
     }
@@ -3901,7 +3909,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             skLiveRoomId: roomId,
             canPublish: canPublish,
           );
-      if (keepLive) debugPrint('[ORBIT] init keep live connection, no reconnect');
+      if (keepLive)
+        debugPrint('[ORBIT] init keep live connection, no reconnect');
       var connected = ok;
       if (!connected) {
         debugPrint('[ORBIT] connect failed — one retry');
@@ -4080,8 +4089,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // profile row, so a profile still loading must not hold up hearing the
     // room.
     Map<String, dynamic>? user = ref.read(userProfileProvider).value;
-    if (user == null &&
-        Supabase.instance.client.auth.currentUser == null) {
+    if (user == null && Supabase.instance.client.auth.currentUser == null) {
       try {
         user = await ref.read(userProfileProvider.future);
       } catch (e) {
@@ -5100,8 +5108,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _addLocalSystemMessage(_kRoomEntryWarning);
     _addLocalSystemMessage('Welcome to ${_roomData!['title']}!');
 
-    final selfName =
-        ref.read(userProfileProvider).value?['username'] ?? 'User';
+    final selfName = ref.read(userProfileProvider).value?['username'] ?? 'User';
     _addLocalSystemMessage(
       '$selfName entered the room',
       aboutUserId: Supabase.instance.client.auth.currentUser?.id,
@@ -5416,6 +5423,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       text: 'Hi @$name',
       selection: TextSelection.collapsed(offset: 'Hi @$name'.length),
     );
+    _globalFlyingMode = false;
     _isRoomChatExpanded = true;
     _chatBarOpen.value = true;
     unawaited(_sendMessage());
@@ -5624,7 +5632,90 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     );
   }
 
+  Future<void> _loadFlyingConfig() async {
+    final cfg = await GlobalFlyingMessageStore.load();
+    if (!mounted) return;
+    setState(() => _flyingConfig = cfg);
+  }
+
+  String _flyingErrorText(String raw) {
+    final message = raw.replaceFirst('Exception: ', '').trim();
+    final l10n = context.l10n;
+    if (message.contains('Only the room host')) return l10n.flying_hostOnly;
+    if (message.contains('disabled')) return l10n.flying_disabled;
+    if (message.contains('not configured')) return l10n.flying_notConfigured;
+    if (message.contains('Insufficient')) return l10n.flying_insufficient;
+    if (message.contains('Please wait')) return l10n.flying_wait;
+    if (message.contains('too long')) return l10n.flying_tooLong;
+    if (message.contains('restricted')) return l10n.flying_banned;
+    if (message.isEmpty || message == 'offline' || message == 'timeout') {
+      return l10n.flying_failed;
+    }
+    return message;
+  }
+
+  Future<void> _sendGlobalFlyingMessage() async {
+    if (!_isRoomHost || _flyingSending) return;
+    final text = _messageController.text.trim();
+    if (text.isEmpty) return;
+    if (text.length > _flyingConfig.maxChars) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.flying_tooLong),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    final roomId = widget.room['id']?.toString() ?? '';
+    if (roomId.isEmpty) return;
+    final eventId = _flyingEventId ?? RoomLiveBroadcast.newEventId();
+    _flyingEventId = eventId;
+    setState(() => _flyingSending = true);
+
+    final ack = await RoomRealtimeSocket.instance.flyingSend({
+      'roomId': roomId,
+      'content': text,
+      'event_id': eventId,
+    });
+    if (!mounted) return;
+
+    if (ack?['ok'] == true) {
+      final price =
+          (ack?['price_coins'] as num?)?.toInt() ?? _flyingConfig.priceCoins;
+      if (ack?['replayed'] != true) {
+        applyOptimisticCoinSpend(ref, price);
+      }
+      _messageController.clear();
+      _flyingEventId = null;
+      _globalFlyingMode = false;
+      setState(() => _flyingSending = false);
+      _collapseRoomChat();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.flying_sent)));
+      return;
+    }
+
+    setState(() => _flyingSending = false);
+    final error = ack?['error']?.toString() ?? '';
+    if (error != 'timeout' && error != 'offline') {
+      _flyingEventId = null;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(_flyingErrorText(error)),
+        backgroundColor: Colors.redAccent,
+      ),
+    );
+  }
+
   Future<void> _sendMessage() async {
+    if (_globalFlyingMode) {
+      await _sendGlobalFlyingMessage();
+      return;
+    }
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
 
@@ -6016,8 +6107,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       'type': 'system',
       'content': text,
       'created_at': DateTime.now().toUtc().toIso8601String(),
-      if (aboutUserId != null && aboutUserId.isNotEmpty)
-        'user_id': aboutUserId,
+      if (aboutUserId != null && aboutUserId.isNotEmpty) 'user_id': aboutUserId,
     });
   }
 
@@ -6924,8 +7014,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   /// Host profile bits for the top pill (level / badge), when present in seats
   /// or online presence — never blocks the header if missing.
   Map<String, dynamic>? _hostUserSnapshot() {
-    final hostId =
-        (_roomData?['host_id'] ?? widget.room['host_id'])?.toString();
+    final hostId = (_roomData?['host_id'] ?? widget.room['host_id'])
+        ?.toString();
     if (hostId == null || hostId.isEmpty) return null;
     for (final s in _seats) {
       if (s['user_id']?.toString() != hostId) continue;
@@ -7016,270 +7106,255 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final safeBottom = media.padding.bottom;
     // Sit on the keyboard when it is open; otherwise above the home indicator.
     // Do not apply this inset to the seat column.
-    final floatingBottom =
-        keyboardInset > 0 ? keyboardInset : safeBottom;
+    final floatingBottom = keyboardInset > 0 ? keyboardInset : safeBottom;
     return Stack(
-              children: [
-                // Each section repaints on its own: speaking waves on the seats,
-                // an animated background and new chat lines no longer repaint
-                // one another every frame.
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: EffectiveRoomBackground(
-                      roomBackgroundUrl: _roomBackgroundUrl,
-                      fit: BoxFit.cover,
-                      darkenAlpha: 0,
+      children: [
+        // Each section repaints on its own: speaking waves on the seats,
+        // an animated background and new chat lines no longer repaint
+        // one another every frame.
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: EffectiveRoomBackground(
+              roomBackgroundUrl: _roomBackgroundUrl,
+              fit: BoxFit.cover,
+              darkenAlpha: 0,
+            ),
+          ),
+        ),
+
+        if (_showReconnectBanner)
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 52,
+            left: 0,
+            right: 0,
+            child: Center(child: _buildReconnectBanner()),
+          ),
+
+        SafeArea(
+          child: Column(
+            children: [
+              _RoomSection(
+                signature: _headerSignature(),
+                builder: (_) => RepaintBoundary(child: _buildHeader()),
+              ),
+              _RoomSection(
+                signature: _chipsRowSignature(),
+                builder: (_) => _buildHeaderChipsRow(),
+              ),
+              if (!_showExitSidebar)
+                RoomYoutubePlayerHost(controller: _youtubeSync),
+
+              // Seats must stay fixed in the frame: no vertical
+              // ScrollView here — growing mic counts scale the grid
+              // down instead of letting the user drag seats under
+              // the header / into chat.
+              Expanded(
+                child: Column(
+                  children: [
+                    Consumer(
+                      builder: (context, ref, _) {
+                        final roomId = widget.room['id'].toString();
+                        final session = ref
+                            .watch(roomPkSessionProvider(roomId))
+                            .valueOrNull;
+                        final onRefresh = () {
+                          _fetchRoomDetails();
+                          _fetchSeats();
+                        };
+                        if (session?.isSolo == true) {
+                          return PkOverlay(
+                            roomId: roomId,
+                            canManage: _canManageRoom,
+                            onRefreshRoom: onRefresh,
+                            playerA: _seatUserAt(0),
+                            playerB: _seatUserAt(1),
+                          );
+                        }
+                        return TeamPkOverlay(
+                          roomId: roomId,
+                          canManage: _canManageRoom,
+                          onRefreshRoom: onRefresh,
+                        );
+                      },
                     ),
-                  ),
-                ),
-
-                if (_showReconnectBanner)
-                  Positioned(
-                    top: MediaQuery.paddingOf(context).top + 52,
-                    left: 0,
-                    right: 0,
-                    child: Center(child: _buildReconnectBanner()),
-                  ),
-
-                SafeArea(
-                  child: Column(
-                    children: [
-                          _RoomSection(
-                            signature: _headerSignature(),
-                            builder: (_) =>
-                                RepaintBoundary(child: _buildHeader()),
+                    Expanded(
+                      child: _RoomSection(
+                        signature: _seatsSignature(pkSession, pkContributions),
+                        builder: (_) => RepaintBoundary(
+                          child: _buildSeatsGrid(
+                            pkSession: pkSession,
+                            pkContributions: pkContributions,
                           ),
-                          _RoomSection(
-                            signature: _chipsRowSignature(),
-                            builder: (_) => _buildHeaderChipsRow(),
-                          ),
-                          if (!_showExitSidebar)
-                            RoomYoutubePlayerHost(controller: _youtubeSync),
-
-                          // Seats must stay fixed in the frame: no vertical
-                          // ScrollView here — growing mic counts scale the grid
-                          // down instead of letting the user drag seats under
-                          // the header / into chat.
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Consumer(
-                                  builder: (context, ref, _) {
-                                    final roomId = widget.room['id']
-                                        .toString();
-                                    final session = ref
-                                        .watch(roomPkSessionProvider(roomId))
-                                        .valueOrNull;
-                                    final onRefresh = () {
-                                      _fetchRoomDetails();
-                                      _fetchSeats();
-                                    };
-                                    if (session?.isSolo == true) {
-                                      return PkOverlay(
-                                        roomId: roomId,
-                                        canManage: _canManageRoom,
-                                        onRefreshRoom: onRefresh,
-                                        playerA: _seatUserAt(0),
-                                        playerB: _seatUserAt(1),
-                                      );
-                                    }
-                                    return TeamPkOverlay(
-                                      roomId: roomId,
-                                      canManage: _canManageRoom,
-                                      onRefreshRoom: onRefresh,
-                                    );
-                                  },
-                                ),
-                                Expanded(
-                                  child: _RoomSection(
-                                    signature: _seatsSignature(
-                                      pkSession,
-                                      pkContributions,
-                                    ),
-                                    builder: (_) => RepaintBoundary(
-                                      child: _buildSeatsGrid(
-                                        pkSession: pkSession,
-                                        pkContributions: pkContributions,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                RepaintBoundary(
-                                  child: ListenableBuilder(
-                                    listenable: _chatListVersion,
-                                    builder: (context, _) {
-                                      return _RoomSection(
-                                        signature: _chatSignature(),
-                                        builder: (_) => Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            _buildRoomAnnouncementBar(),
-                                            Row(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                // Tabs alone — keep out of chat
-                                                // list paint so pill taps stay
-                                                // snappy while the list rebuilds.
-                                                RepaintBoundary(
-                                                  child: _buildChatTabs(),
-                                                ),
-                                                Expanded(
-                                                  child: RepaintBoundary(
-                                                    child: _buildChatArea(),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // Reserve only the toolbar's own height. Keyboard
-                          // inset is applied to the overlayed bar below so
-                          // host seat fitScale does not collapse.
-                          ValueListenableBuilder<bool>(
-                            valueListenable: _chatBarOpen,
-                            builder: (context, chatOpen, _) => SizedBox(
-                              height: _roomToolbarSlotHeight(chatOpen),
-                            ),
-                          ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: floatingBottom,
-                  child: _RoomSection(
-                    signature: Object.hash(
-                      unreadDmCount,
-                      _mySeatIndex,
-                      _isMuted,
-                      _roomAudioMuted,
-                      _canManageRoom,
-                    ),
-                    builder: (_) => _buildBottomToolbar(unreadDmCount),
-                  ),
-                ),
-
-                if (_mentionQuery != null && _mentionSuggestions.isNotEmpty)
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: floatingBottom + 72,
-                    child: _buildMentionSuggestions(),
-                  ),
-
-                ListenableBuilder(
-                  listenable: _chatBarOpen,
-                  builder: (context, _) {
-                    if (_chatBarOpen.value) return const SizedBox.shrink();
-                    return RoomSharedAudioFloatingPlayer(
-                    sync: _sharedAudioSync,
-                    queue: _sharedAudioQueue,
-                    bottomInset: 72 + (_repeatGiftSession != null ? 48 : 0),
-                    onOpenLibrary: _canUseRoomAudio
-                        ? () {
-                            RoomSharedAudioSheet.show(
-                              context,
-                              controller: _sharedAudioSync,
-                              queue: _sharedAudioQueue,
-                              roomId: widget.room['id'].toString(),
-                            );
-                          }
-                        : null,
-                  );
-                  },
-                ),
-                ListenableBuilder(
-                  listenable: Listenable.merge([
-                    _chatBarOpen,
-                    _repeatComboTick,
-                  ]),
-                  builder: (context, _) {
-                    if (_chatBarOpen.value || _repeatGiftSession == null) {
-                      return const SizedBox.shrink();
-                    }
-                    // Slightly left of the far-right edge, and a bit higher.
-                    return Positioned(
-                      right: 42,
-                      bottom: floatingBottom + 136,
-                      child: _buildRepeatGiftFloatingButton(),
-                    );
-                  },
-                ),
-
-                if (_isEntranceAnimating && _activeCarSvga != null)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Opacity(
-                        opacity: _entranceMediaReady ? 1 : 0,
-                        child: RaveSVGAPlayer(
-                          key: _entranceCarSvgaKey,
-                          resUrl: _activeCarSvga!,
-                          fit: BoxFit.contain,
-                          repeat: false,
-                          autoPlay: false,
-                          onLoaded: _onEntranceCarLoaded,
                         ),
                       ),
                     ),
-                  ),
-
-                if (_isEntranceAnimating) _buildEntranceOverlay(),
-
-                ..._buildBonusPattiOverlays(context),
-                ..._activeLuckyFanbis.map((item) {
-                  final id = item['id']?.toString() ?? '';
-                  final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
-                  return RoomLuckyProWinOverlay(
-                    key: ValueKey('fanbi_$id'),
-                    username: item['username']?.toString() ?? 'User',
-                    avatarUrl: item['avatarUrl']?.toString(),
-                    rewardCoins: (item['rewardCoins'] as num?)?.toInt() ?? 0,
-                    stackOffsetY: stackY,
-                    onFinished: () => _removeLuckyFanbi(id),
-                  );
-                }),
-                ..._activeLuckyMultipliers.map((item) {
-                  final id = item['id']?.toString() ?? '';
-                  final svgaUrl = item['svgaUrl']?.toString() ?? '';
-                  if (svgaUrl.isEmpty) return const SizedBox.shrink();
-                  final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
-                  return RoomBonusMultiplierSvgaOverlay(
-                    key: ValueKey('mult_$id'),
-                    svgaUrl: svgaUrl,
-                    stackOffsetY: stackY,
-                    onFinished: () => _removeLuckyMultiplier(id),
-                  );
-                }),
-                ..._activeLuckyCountReached.map((item) {
-                  final id = item['id']?.toString() ?? '';
-                  final mediaUrl = item['mediaUrl']?.toString() ?? '';
-                  if (mediaUrl.isEmpty) return const SizedBox.shrink();
-                  return RoomLuckyCountMediaOverlay(
-                    key: ValueKey('count_$id'),
-                    mediaUrl: mediaUrl,
-                    onFinished: () => _removeLuckyCountReached(id),
-                  );
-                }),
-
-                Positioned(
-                  top: MediaQuery.paddingOf(context).top + 52,
-                  left: 0,
-                  right: 0,
-                  child: LuckyBagRoomOverlay(
-                    roomId: widget.room['id'].toString(),
-                  ),
+                    RepaintBoundary(
+                      child: ListenableBuilder(
+                        listenable: _chatListVersion,
+                        builder: (context, _) {
+                          return _RoomSection(
+                            signature: _chatSignature(),
+                            builder: (_) => Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildRoomAnnouncementBar(),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Tabs alone — keep out of chat
+                                    // list paint so pill taps stay
+                                    // snappy while the list rebuilds.
+                                    RepaintBoundary(child: _buildChatTabs()),
+                                    Expanded(
+                                      child: RepaintBoundary(
+                                        child: _buildChatArea(),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+              // Reserve only the toolbar's own height. Keyboard
+              // inset is applied to the overlayed bar below so
+              // host seat fitScale does not collapse.
+              ValueListenableBuilder<bool>(
+                valueListenable: _chatBarOpen,
+                builder: (context, chatOpen, _) =>
+                    SizedBox(height: _roomToolbarSlotHeight(chatOpen)),
+              ),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: floatingBottom,
+          child: _RoomSection(
+            signature: Object.hash(
+              unreadDmCount,
+              _mySeatIndex,
+              _isMuted,
+              _roomAudioMuted,
+              _canManageRoom,
+            ),
+            builder: (_) => _buildBottomToolbar(unreadDmCount),
+          ),
+        ),
+
+        if (_mentionQuery != null && _mentionSuggestions.isNotEmpty)
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: floatingBottom + 72,
+            child: _buildMentionSuggestions(),
+          ),
+
+        ListenableBuilder(
+          listenable: _chatBarOpen,
+          builder: (context, _) {
+            if (_chatBarOpen.value) return const SizedBox.shrink();
+            return RoomSharedAudioFloatingPlayer(
+              sync: _sharedAudioSync,
+              queue: _sharedAudioQueue,
+              bottomInset: 72 + (_repeatGiftSession != null ? 48 : 0),
+              onOpenLibrary: _canUseRoomAudio
+                  ? () {
+                      RoomSharedAudioSheet.show(
+                        context,
+                        controller: _sharedAudioSync,
+                        queue: _sharedAudioQueue,
+                        roomId: widget.room['id'].toString(),
+                      );
+                    }
+                  : null,
             );
+          },
+        ),
+        ListenableBuilder(
+          listenable: Listenable.merge([_chatBarOpen, _repeatComboTick]),
+          builder: (context, _) {
+            if (_chatBarOpen.value || _repeatGiftSession == null) {
+              return const SizedBox.shrink();
+            }
+            // Slightly left of the far-right edge, and a bit higher.
+            return Positioned(
+              right: 42,
+              bottom: floatingBottom + 136,
+              child: _buildRepeatGiftFloatingButton(),
+            );
+          },
+        ),
+
+        if (_isEntranceAnimating && _activeCarSvga != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: _entranceMediaReady ? 1 : 0,
+                child: RaveSVGAPlayer(
+                  key: _entranceCarSvgaKey,
+                  resUrl: _activeCarSvga!,
+                  fit: BoxFit.contain,
+                  repeat: false,
+                  autoPlay: false,
+                  onLoaded: _onEntranceCarLoaded,
+                ),
+              ),
+            ),
+          ),
+
+        if (_isEntranceAnimating) _buildEntranceOverlay(),
+
+        ..._buildBonusPattiOverlays(context),
+        ..._activeLuckyFanbis.map((item) {
+          final id = item['id']?.toString() ?? '';
+          final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
+          return RoomLuckyProWinOverlay(
+            key: ValueKey('fanbi_$id'),
+            username: item['username']?.toString() ?? 'User',
+            avatarUrl: item['avatarUrl']?.toString(),
+            rewardCoins: (item['rewardCoins'] as num?)?.toInt() ?? 0,
+            stackOffsetY: stackY,
+            onFinished: () => _removeLuckyFanbi(id),
+          );
+        }),
+        ..._activeLuckyMultipliers.map((item) {
+          final id = item['id']?.toString() ?? '';
+          final svgaUrl = item['svgaUrl']?.toString() ?? '';
+          if (svgaUrl.isEmpty) return const SizedBox.shrink();
+          final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
+          return RoomBonusMultiplierSvgaOverlay(
+            key: ValueKey('mult_$id'),
+            svgaUrl: svgaUrl,
+            stackOffsetY: stackY,
+            onFinished: () => _removeLuckyMultiplier(id),
+          );
+        }),
+        ..._activeLuckyCountReached.map((item) {
+          final id = item['id']?.toString() ?? '';
+          final mediaUrl = item['mediaUrl']?.toString() ?? '';
+          if (mediaUrl.isEmpty) return const SizedBox.shrink();
+          return RoomLuckyCountMediaOverlay(
+            key: ValueKey('count_$id'),
+            mediaUrl: mediaUrl,
+            onFinished: () => _removeLuckyCountReached(id),
+          );
+        }),
+
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 52,
+          left: 0,
+          right: 0,
+          child: LuckyBagRoomOverlay(roomId: widget.room['id'].toString()),
+        ),
+      ],
+    );
   }
 
   double _seatGridHeightEstimate(BuildContext context) {
@@ -7441,60 +7516,62 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                                 28,
                           ),
                           child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              username,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.5,
-                                shadows: [
-                                  Shadow(
-                                    color: Colors.black87,
-                                    offset: Offset(1, 1),
-                                    blurRadius: 3,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            badgesAsync.when(
-                              data: (badges) {
-                                if (badges.isEmpty) {
-                                  return const SizedBox.shrink();
-                                }
-                                // One clipped line. A Wrap here spilled onto
-                                // a second row inside a banner that has no
-                                // height for it, which is what put badges on
-                                // top of the user's title.
-                                return SizedBox(
-                                  height: 16,
-                                  child: ClipRect(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        for (final badge in badges.take(4))
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              right: 4,
-                                            ),
-                                            child: UserBadgeChip(badge: badge),
-                                          ),
-                                      ],
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                username,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.5,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black87,
+                                      offset: Offset(1, 1),
+                                      blurRadius: 3,
                                     ),
-                                  ),
-                                );
-                              },
-                              loading: () => const SizedBox(height: 14),
-                              error: (_, __) => const SizedBox.shrink(),
-                            ),
-                          ],
-                        ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              badgesAsync.when(
+                                data: (badges) {
+                                  if (badges.isEmpty) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  // One clipped line. A Wrap here spilled onto
+                                  // a second row inside a banner that has no
+                                  // height for it, which is what put badges on
+                                  // top of the user's title.
+                                  return SizedBox(
+                                    height: 16,
+                                    child: ClipRect(
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        children: [
+                                          for (final badge in badges.take(4))
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 4,
+                                              ),
+                                              child: UserBadgeChip(
+                                                badge: badge,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                                loading: () => const SizedBox(height: 14),
+                                error: (_, __) => const SizedBox.shrink(),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -8194,9 +8271,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              e.toString().replaceFirst('Exception: ', ''),
-            ),
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -8262,10 +8337,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   Widget _buildHeader() {
     final room = Map<String, dynamic>.from(_roomData ?? widget.room);
     // Full title — ellipsis only when the layout actually runs out of space.
-    final roomTitle =
-        (widget.room['title'] ?? room['title'] ?? 'Room').toString();
-    final coverUrl =
-        (widget.room['image_url'] ?? room['image_url'])?.toString();
+    final roomTitle = (widget.room['title'] ?? room['title'] ?? 'Room')
+        .toString();
+    final coverUrl = (widget.room['image_url'] ?? room['image_url'])
+        ?.toString();
     final host = _hostUserSnapshot();
     final hostId = host?['id']?.toString() ?? room['host_id']?.toString();
     final hostLevel =
@@ -8292,118 +8367,119 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     widthFactor: 0.88,
                     alignment: Alignment.centerLeft,
                     child: GestureDetector(
-                  onTap: () {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (context) =>
-                          RoomDetailsSheet(room: _roomData ?? widget.room),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(2, 2, 4, 2),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.48),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        // Cover leading (left corner of the pill).
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: coverUrl != null && coverUrl.isNotEmpty
-                                ? AppNetworkImage(
-                                    imageUrl: coverUrl,
-                                    fit: BoxFit.cover,
-                                    transformWidth: 128,
-                                    transformHeight: 128,
-                                  )
-                                : const ColoredBox(
-                                    color: Color(0xFF2A2A3A),
-                                    child: Icon(
-                                      Icons.meeting_room,
-                                      size: 18,
-                                      color: Colors.white70,
-                                    ),
-                                  ),
+                      onTap: () {
+                        showModalBottomSheet(
+                          context: context,
+                          isScrollControlled: true,
+                          backgroundColor: Colors.transparent,
+                          builder: (context) =>
+                              RoomDetailsSheet(room: _roomData ?? widget.room),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(2, 2, 4, 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.48),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                roomTitle,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                  height: 1.05,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                        child: Row(
+                          children: [
+                            // Cover leading (left corner of the pill).
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: coverUrl != null && coverUrl.isNotEmpty
+                                    ? AppNetworkImage(
+                                        imageUrl: coverUrl,
+                                        fit: BoxFit.cover,
+                                        transformWidth: 128,
+                                        transformHeight: 128,
+                                      )
+                                    : const ColoredBox(
+                                        color: Color(0xFF2A2A3A),
+                                        child: Icon(
+                                          Icons.meeting_room,
+                                          size: 18,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
                               ),
-                              Row(
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  _buildHeaderLevelDot(hostLevel),
-                                  const SizedBox(width: 3),
                                   Text(
-                                    'LV.$hostLevel',
+                                    roomTitle,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      height: 1.05,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.9,
-                                      ),
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.0,
-                                    ),
                                   ),
-                                  if (publicId.isNotEmpty) ...[
-                                    const SizedBox(width: 4),
-                                    Flexible(
-                                      child: Text(
-                                        'ID:$publicId',
+                                  Row(
+                                    children: [
+                                      _buildHeaderLevelDot(hostLevel),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        'LV.$hostLevel',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: Colors.white.withValues(
-                                            alpha: 0.85,
+                                            alpha: 0.9,
                                           ),
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.w600,
                                           height: 1.0,
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                      if (publicId.isNotEmpty) ...[
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            'ID:$publicId',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.85,
+                                              ),
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.0,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ],
                               ),
-                            ],
-                          ),
-                        ),
-                        if (hostId != null && hostId.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 2),
-                            child: _buildHeaderHostBadge(
-                              hostId,
-                              vipLevel:
-                                  (host?['vip_level'] as num?)?.toInt() ?? 0,
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
+                            if (hostId != null && hostId.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 2),
+                                child: _buildHeaderHostBadge(
+                                  hostId,
+                                  vipLevel:
+                                      (host?['vip_level'] as num?)?.toInt() ??
+                                      0,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -8481,10 +8557,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
-              colors: [
-                Colors.amber.shade300,
-                Colors.orange.shade700,
-              ],
+              colors: [Colors.amber.shade300, Colors.orange.shade700],
             ),
             border: Border.all(color: Colors.white54, width: 0.8),
           ),
@@ -8582,11 +8655,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       height: size,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
-      errorBuilder: (_, _, _) => Icon(
-        Icons.work_outline_rounded,
-        color: Colors.white,
-        size: size,
-      ),
+      errorBuilder: (_, _, _) =>
+          Icon(Icons.work_outline_rounded, color: Colors.white, size: size),
     );
   }
 
@@ -8824,7 +8894,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
     // 0.5px slack for sub-pixel flex rounding.
     final widthLimited = (cellWidth - 0.5) / maxBand;
-    if (widthLimited < _kSeatVisualBoost) return widthLimited.clamp(0.5, _kSeatVisualBoost);
+    if (widthLimited < _kSeatVisualBoost)
+      return widthLimited.clamp(0.5, _kSeatVisualBoost);
     return _kSeatVisualBoost;
   }
 
@@ -8964,134 +9035,136 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
         child: LayoutBuilder(
           builder: (context, constraints) {
-          const crossSpacing = 10.0;
-          const mainSpacingBase = 10.0;
-          final rows = layout.rows.length;
-          final cellWidth =
-              (constraints.maxWidth - (columns - 1) * crossSpacing) / columns;
-          // Width-cap boost before height math so band ≤ cell (fixes ~8.1px
-          // right overflow on ~400dp / 5-col boards).
-          final visualBoost = _seatVisualBoostForCell(cellWidth, layout);
-          // Boost natural height so LayoutBuilder/fitScale reserve room for
-          // larger avatars; when the box is tight, fitScale cancels the boost.
-          final naturalContentHeight =
-              _seatContentHeight(context, layout) * visualBoost;
-          final aspectRatio =
-              (cellWidth / naturalContentHeight).clamp(0.62, 0.92);
-          final preferredCellHeight =
-              (cellWidth / aspectRatio) < naturalContentHeight
-              ? naturalContentHeight
-              : cellWidth / aspectRatio;
+            const crossSpacing = 10.0;
+            const mainSpacingBase = 10.0;
+            final rows = layout.rows.length;
+            final cellWidth =
+                (constraints.maxWidth - (columns - 1) * crossSpacing) / columns;
+            // Width-cap boost before height math so band ≤ cell (fixes ~8.1px
+            // right overflow on ~400dp / 5-col boards).
+            final visualBoost = _seatVisualBoostForCell(cellWidth, layout);
+            // Boost natural height so LayoutBuilder/fitScale reserve room for
+            // larger avatars; when the box is tight, fitScale cancels the boost.
+            final naturalContentHeight =
+                _seatContentHeight(context, layout) * visualBoost;
+            final aspectRatio = (cellWidth / naturalContentHeight).clamp(
+              0.62,
+              0.92,
+            );
+            final preferredCellHeight =
+                (cellWidth / aspectRatio) < naturalContentHeight
+                ? naturalContentHeight
+                : cellWidth / aspectRatio;
 
-          // Shrink uniformly when the natural grid exceeds the seat frame
-          // (e.g. 15/20 mics, or YouTube taking vertical space).
-          final naturalGridHeight = rows <= 0
-              ? 0.0
-              : rows * preferredCellHeight +
-                    (rows - 1) * mainSpacingBase;
-          final maxH = constraints.maxHeight;
-          var fitScale = 1.0;
-          if (maxH.isFinite &&
-              maxH > 0 &&
-              naturalGridHeight > maxH &&
-              naturalGridHeight > 0) {
-            // Exact ratio so the grid never overflows the seat frame.
-            fitScale = maxH / naturalGridHeight;
-          }
-          final cellHeight = preferredCellHeight * fitScale;
-          final mainSpacing = mainSpacingBase * fitScale;
-          final avatarBand =
-              _seatBandHeight(layout) * fitScale * visualBoost;
-          final cpLineW = 72.0 * fitScale * visualBoost;
-          final cpLineH = 48.0 * fitScale * visualBoost;
+            // Shrink uniformly when the natural grid exceeds the seat frame
+            // (e.g. 15/20 mics, or YouTube taking vertical space).
+            final naturalGridHeight = rows <= 0
+                ? 0.0
+                : rows * preferredCellHeight + (rows - 1) * mainSpacingBase;
+            final maxH = constraints.maxHeight;
+            var fitScale = 1.0;
+            if (maxH.isFinite &&
+                maxH > 0 &&
+                naturalGridHeight > maxH &&
+                naturalGridHeight > 0) {
+              // Exact ratio so the grid never overflows the seat frame.
+              fitScale = maxH / naturalGridHeight;
+            }
+            final cellHeight = preferredCellHeight * fitScale;
+            final mainSpacing = mainSpacingBase * fitScale;
+            final avatarBand = _seatBandHeight(layout) * fitScale * visualBoost;
+            final cpLineW = 72.0 * fitScale * visualBoost;
+            final cpLineH = 48.0 * fitScale * visualBoost;
 
-          var seatIndex = 0;
-          final rowWidgets = <Widget>[];
-          final cpOverlays = <Widget>[];
+            var seatIndex = 0;
+            final rowWidgets = <Widget>[];
+            final cpOverlays = <Widget>[];
 
-          for (var r = 0; r < layout.rows.length; r++) {
-            final seatsInRow = layout.rows[r];
-            final rowChildren = <Widget>[];
+            for (var r = 0; r < layout.rows.length; r++) {
+              final seatsInRow = layout.rows[r];
+              final rowChildren = <Widget>[];
 
-            for (var c = 0; c < seatsInRow; c++) {
-              final index = seatIndex++;
-              if (c > 0) {
-                rowChildren.add(SizedBox(width: crossSpacing));
-              }
-              rowChildren.add(
-                SizedBox(
-                  width: cellWidth,
-                  height: cellHeight,
-                  child: index < _seats.length
-                      ? _buildSeatTile(
-                          index,
-                          pkActive:
-                              pkActive &&
-                              (pkSolo
-                                  ? (index == 0 || index == 1)
-                                  : index < 10),
-                          pkSolo: pkSolo,
-                          pkContributions: pkContributions,
-                          isOwnerSeat: layout.ownerSeatIndex == index,
-                          // Shrink avatar/label/pill with the row so dense
-                          // layouts (15/20) stay inside the seat frame.
-                          // visualBoost is width-capped so band ≤ cellWidth.
-                          seatScale: _seatScaleFor(layout, index) *
-                              fitScale *
-                              visualBoost,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              );
-
-              if (c < seatsInRow - 1 &&
-                  index + 1 < micCount &&
-                  _areAdjacentSeatCp(index, index + 1)) {
-                final left =
-                    ((columns - seatsInRow) * (cellWidth + crossSpacing)) / 2 +
-                    c * (cellWidth + crossSpacing) +
-                    cellWidth +
-                    crossSpacing / 2 -
-                    cpLineW / 2;
-                cpOverlays.add(
-                  Positioned(
-                    left: left,
-                    top:
-                        r * (cellHeight + mainSpacing) +
-                        avatarBand / 2 -
-                        cpLineH / 2,
-                    width: cpLineW,
-                    height: cpLineH,
-                    child: const IgnorePointer(child: _SeatCpLineSvga()),
+              for (var c = 0; c < seatsInRow; c++) {
+                final index = seatIndex++;
+                if (c > 0) {
+                  rowChildren.add(SizedBox(width: crossSpacing));
+                }
+                rowChildren.add(
+                  SizedBox(
+                    width: cellWidth,
+                    height: cellHeight,
+                    child: index < _seats.length
+                        ? _buildSeatTile(
+                            index,
+                            pkActive:
+                                pkActive &&
+                                (pkSolo
+                                    ? (index == 0 || index == 1)
+                                    : index < 10),
+                            pkSolo: pkSolo,
+                            pkContributions: pkContributions,
+                            isOwnerSeat: layout.ownerSeatIndex == index,
+                            // Shrink avatar/label/pill with the row so dense
+                            // layouts (15/20) stay inside the seat frame.
+                            // visualBoost is width-capped so band ≤ cellWidth.
+                            seatScale:
+                                _seatScaleFor(layout, index) *
+                                fitScale *
+                                visualBoost,
+                          )
+                        : const SizedBox.shrink(),
                   ),
                 );
+
+                if (c < seatsInRow - 1 &&
+                    index + 1 < micCount &&
+                    _areAdjacentSeatCp(index, index + 1)) {
+                  final left =
+                      ((columns - seatsInRow) * (cellWidth + crossSpacing)) /
+                          2 +
+                      c * (cellWidth + crossSpacing) +
+                      cellWidth +
+                      crossSpacing / 2 -
+                      cpLineW / 2;
+                  cpOverlays.add(
+                    Positioned(
+                      left: left,
+                      top:
+                          r * (cellHeight + mainSpacing) +
+                          avatarBand / 2 -
+                          cpLineH / 2,
+                      width: cpLineW,
+                      height: cpLineH,
+                      child: const IgnorePointer(child: _SeatCpLineSvga()),
+                    ),
+                  );
+                }
               }
+
+              if (r > 0) {
+                rowWidgets.add(SizedBox(height: mainSpacing));
+              }
+              rowWidgets.add(
+                SizedBox(
+                  height: cellHeight,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: rowChildren,
+                  ),
+                ),
+              );
             }
 
-            if (r > 0) {
-              rowWidgets.add(SizedBox(height: mainSpacing));
-            }
-            rowWidgets.add(
-              SizedBox(
-                height: cellHeight,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: rowChildren,
-                ),
+            return Align(
+              alignment: Alignment.topCenter,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Column(mainAxisSize: MainAxisSize.min, children: rowWidgets),
+                  ...cpOverlays,
+                ],
               ),
             );
-          }
-
-          return Align(
-            alignment: Alignment.topCenter,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Column(mainAxisSize: MainAxisSize.min, children: rowWidgets),
-                ...cpOverlays,
-              ],
-            ),
-          );
           },
         ),
       ),
@@ -9145,343 +9218,346 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return Align(
       alignment: Alignment.topCenter,
       child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: band,
-          height: band,
-          child: OverflowBox(
-            maxWidth: soundWave,
-            maxHeight: soundWave,
-            alignment: Alignment.center,
-            child: Stack(
-              clipBehavior: Clip.none,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: band,
+            height: band,
+            child: OverflowBox(
+              maxWidth: soundWave,
+              maxHeight: soundWave,
               alignment: Alignment.center,
-              children: [
-                if (user != null)
-                  ValueListenableBuilder<int>(
-                    valueListenable: _soundLevelsVersion,
-                    builder: (context, _, __) {
-                      final uid = user['id']?.toString() ?? '';
-                      final pulsing = _hasSharedAudioSeatPulse(uid);
-                      final micOpen = seat['is_muted'] != true;
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  if (user != null)
+                    ValueListenableBuilder<int>(
+                      valueListenable: _soundLevelsVersion,
+                      builder: (context, _, __) {
+                        final uid = user['id']?.toString() ?? '';
+                        final pulsing = _hasSharedAudioSeatPulse(uid);
+                        final micOpen = seat['is_muted'] != true;
 
-                      if (!micOpen && !pulsing) {
-                        return const SizedBox.shrink();
-                      }
-                      final level = _seatSoundLevelForUser(uid);
-                      return IgnorePointer(
-                        child: _SeatSoundWaves(
-                          isActive: _isSeatSpeaking(uid) || pulsing,
-                          soundLevel: level,
-                          forceLoud: pulsing,
-                          micOpen: micOpen,
-                          size: soundWave,
-                        ),
-                      );
-                    },
-                  ),
-                SizedBox(
-                  width: band,
-                  height: band,
-                  child: Stack(
-                    key: _seatKeys[index],
-                    alignment: Alignment.center,
-                    clipBehavior: Clip.none,
-                    children: [
-                      if (user == null)
-                        SizedBox(
-                          width: isOwnerSeat ? emptyOwnerOuter : emptyCircle,
-                          height: isOwnerSeat ? emptyOwnerOuter : emptyCircle,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            clipBehavior: Clip.none,
-                            children: [
-                              if (seat['is_locked'] == true)
-                                Container(
-                                  width: emptyCircle,
-                                  height: emptyCircle,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Colors.white.withValues(alpha: 0.32),
-                                    border: Border.all(
+                        if (!micOpen && !pulsing) {
+                          return const SizedBox.shrink();
+                        }
+                        final level = _seatSoundLevelForUser(uid);
+                        return IgnorePointer(
+                          child: _SeatSoundWaves(
+                            isActive: _isSeatSpeaking(uid) || pulsing,
+                            soundLevel: level,
+                            forceLoud: pulsing,
+                            micOpen: micOpen,
+                            size: soundWave,
+                          ),
+                        );
+                      },
+                    ),
+                  SizedBox(
+                    width: band,
+                    height: band,
+                    child: Stack(
+                      key: _seatKeys[index],
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (user == null)
+                          SizedBox(
+                            width: isOwnerSeat ? emptyOwnerOuter : emptyCircle,
+                            height: isOwnerSeat ? emptyOwnerOuter : emptyCircle,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              clipBehavior: Clip.none,
+                              children: [
+                                if (seat['is_locked'] == true)
+                                  Container(
+                                    width: emptyCircle,
+                                    height: emptyCircle,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
                                       color: Colors.white.withValues(
-                                        alpha: 0.22,
+                                        alpha: 0.32,
                                       ),
-                                      width: 1.0,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.12,
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.22,
                                         ),
-                                        blurRadius: 5,
-                                        offset: const Offset(0, 2),
+                                        width: 1.0,
                                       ),
-                                    ],
-                                  ),
-                                  child: Icon(
-                                    Icons.lock_rounded,
-                                    color: Colors.amber.shade700,
-                                    size: lockIcon,
-                                  ),
-                                )
-                              else if (isOwnerSeat)
-                                Transform.scale(
-                                  scale: 1.22,
-                                  child: Image.asset(
-                                    'assets/room/owner_chair_crown.webp',
-                                    width: emptyCircle,
-                                    height: emptyCircle,
-                                    fit: BoxFit.contain,
-                                    filterQuality: FilterQuality.high,
-                                    errorBuilder: (_, __, ___) => Icon(
-                                      Icons.event_seat_rounded,
-                                      color: Colors.white,
-                                      size: chairFallback,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                          blurRadius: 5,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                )
-                              else
-                                // Asset already draws the dark circular seat.
-                                ClipOval(
-                                  child: Image.asset(
-                                    'assets/room/seat_empty_chair.webp',
-                                    width: emptyCircle,
-                                    height: emptyCircle,
-                                    fit: BoxFit.cover,
-                                    filterQuality: FilterQuality.high,
-                                    gaplessPlayback: true,
-                                    errorBuilder: (_, __, ___) => Icon(
-                                      Icons.event_seat_rounded,
-                                      color: const Color(0xFFB0B4BE),
-                                      size: chairFallback,
+                                    child: Icon(
+                                      Icons.lock_rounded,
+                                      color: Colors.amber.shade700,
+                                      size: lockIcon,
                                     ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (user != null && pkTeamColor != null)
-                        Container(
-                          width: band,
-                          height: band,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: pkTeamColor, width: 3),
-                            boxShadow: [
-                              BoxShadow(
-                                color: pkTeamColor.withValues(alpha: 0.45),
-                                blurRadius: 10,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                        ),
-                      GestureDetector(
-                        onTap: () {
-                          if (user != null) {
-                            _handleOccupiedSeatTap(index);
-                          } else {
-                            _handleSeatTap(index);
-                          }
-                        },
-                        onLongPress: user == null
-                            ? null
-                            : () => _showOccupiedSeatMiniProfile(index),
-                        child: Container(
-                          width: avatarSize,
-                          height: avatarSize,
-                          decoration: BoxDecoration(
-                            color: user != null
-                                ? Colors.transparent
-                                : Colors.white.withValues(alpha: 0.05),
-                            shape: BoxShape.circle,
-                            boxShadow: user != null
-                                ? [
-                                    const BoxShadow(
-                                      color: Colors.black45,
-                                      blurRadius: 4,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: ClipOval(
-                            child: user != null
-                                ? _buildSeatAvatar(
-                                    user['avatar_url'] as String?,
                                   )
-                                : Container(),
-                          ),
-                        ),
-                      ),
-                      if (user != null)
-                        Consumer(
-                          builder: (context, ref, child) {
-                            final userId = user['id'];
-                            if (userId == null) return const SizedBox.shrink();
-
-                            final frameAsync = ref.watch(
-                              userEquippedFrameProvider(userId),
-                            );
-
-                            return frameAsync.when(
-                              data: (frame) {
-                                if (frame == null) {
-                                  return const SizedBox.shrink();
-                                }
-                                final imageUrl = frame['image_url']?.toString();
-                                final svgaUrl = frame['svga_url']?.toString();
-
-                                if ((imageUrl == null || imageUrl.isEmpty) &&
-                                    (svgaUrl == null || svgaUrl.isEmpty)) {
-                                  return const SizedBox.shrink();
-                                }
-                                // Cover Frame belongs on Hot listing cards only.
-                                // Never paint it as a seat profile ring.
-                                if (_isRoomCoverFrameAsset(imageUrl) ||
-                                    _isRoomCoverFrameAsset(svgaUrl)) {
-                                  return const SizedBox.shrink();
-                                }
-
-                                return IgnorePointer(
-                                  // OverflowBox lets the frame exceed [band];
-                                  // without it Stack max-constraints squash
-                                  // frameSize down to the avatar band.
-                                  child: OverflowBox(
-                                    maxWidth: frameSize,
-                                    maxHeight: frameSize,
-                                    alignment: Alignment.center,
-                                    child: SizedBox(
-                                      width: frameSize,
-                                      height: frameSize,
-                                      child: DeferredSeatFrame(
-                                        imageUrl: imageUrl,
-                                        svgaUrl: svgaUrl,
-                                        memCacheWidth:
-                                            (frameSize * 2.5).round().clamp(
-                                              160,
-                                              320,
-                                            ),
+                                else if (isOwnerSeat)
+                                  Transform.scale(
+                                    scale: 1.22,
+                                    child: Image.asset(
+                                      'assets/room/owner_chair_crown.webp',
+                                      width: emptyCircle,
+                                      height: emptyCircle,
+                                      fit: BoxFit.contain,
+                                      filterQuality: FilterQuality.high,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.event_seat_rounded,
+                                        color: Colors.white,
+                                        size: chairFallback,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  // Asset already draws the dark circular seat.
+                                  ClipOval(
+                                    child: Image.asset(
+                                      'assets/room/seat_empty_chair.webp',
+                                      width: emptyCircle,
+                                      height: emptyCircle,
+                                      fit: BoxFit.cover,
+                                      filterQuality: FilterQuality.high,
+                                      gaplessPlayback: true,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.event_seat_rounded,
+                                        color: const Color(0xFFB0B4BE),
+                                        size: chairFallback,
                                       ),
                                     ),
                                   ),
-                                );
-                              },
-                              loading: () => const SizedBox.shrink(),
-                              error: (_, _) => const SizedBox.shrink(),
-                            );
+                              ],
+                            ),
+                          ),
+                        if (user != null && pkTeamColor != null)
+                          Container(
+                            width: band,
+                            height: band,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: pkTeamColor, width: 3),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: pkTeamColor.withValues(alpha: 0.45),
+                                  blurRadius: 10,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                          ),
+                        GestureDetector(
+                          onTap: () {
+                            if (user != null) {
+                              _handleOccupiedSeatTap(index);
+                            } else {
+                              _handleSeatTap(index);
+                            }
                           },
-                        ),
-                      if (user != null)
-                        Positioned(
-                          bottom: -1,
-                          right: -1,
-                          child: ValueListenableBuilder<int>(
-                            valueListenable: _soundLevelsVersion,
-                            builder: (context, _, __) => _buildSeatMicIndicator(
-                              seat['is_muted'] == true,
+                          onLongPress: user == null
+                              ? null
+                              : () => _showOccupiedSeatMiniProfile(index),
+                          child: Container(
+                            width: avatarSize,
+                            height: avatarSize,
+                            decoration: BoxDecoration(
+                              color: user != null
+                                  ? Colors.transparent
+                                  : Colors.white.withValues(alpha: 0.05),
+                              shape: BoxShape.circle,
+                              boxShadow: user != null
+                                  ? [
+                                      const BoxShadow(
+                                        color: Colors.black45,
+                                        blurRadius: 4,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: ClipOval(
+                              child: user != null
+                                  ? _buildSeatAvatar(
+                                      user['avatar_url'] as String?,
+                                    )
+                                  : Container(),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 1),
-        // Occupied: index chip + name. Empty: centered Sit / Locked (no chip).
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: user != null
-              ? Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    seatIndexBadge,
-                    const SizedBox(width: 3),
-                    if (_seatRoleTag(user['id']?.toString(), seatScale)
-                        case final tag?)
-                      tag,
-                    Flexible(
-                      child: Text(
-                        underLabel,
-                        textAlign: TextAlign.start,
-                        style: TextStyle(
-                          color: underLabelColor,
-                          // Lower floor so dense fitScale can shrink labels.
-                          fontSize: (9 * seatScale).clamp(6.5, 10.0),
-                          height: 1.0,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                        if (user != null)
+                          Consumer(
+                            builder: (context, ref, child) {
+                              final userId = user['id'];
+                              if (userId == null)
+                                return const SizedBox.shrink();
+
+                              final frameAsync = ref.watch(
+                                userEquippedFrameProvider(userId),
+                              );
+
+                              return frameAsync.when(
+                                data: (frame) {
+                                  if (frame == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final imageUrl = frame['image_url']
+                                      ?.toString();
+                                  final svgaUrl = frame['svga_url']?.toString();
+
+                                  if ((imageUrl == null || imageUrl.isEmpty) &&
+                                      (svgaUrl == null || svgaUrl.isEmpty)) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  // Cover Frame belongs on Hot listing cards only.
+                                  // Never paint it as a seat profile ring.
+                                  if (_isRoomCoverFrameAsset(imageUrl) ||
+                                      _isRoomCoverFrameAsset(svgaUrl)) {
+                                    return const SizedBox.shrink();
+                                  }
+
+                                  return IgnorePointer(
+                                    // OverflowBox lets the frame exceed [band];
+                                    // without it Stack max-constraints squash
+                                    // frameSize down to the avatar band.
+                                    child: OverflowBox(
+                                      maxWidth: frameSize,
+                                      maxHeight: frameSize,
+                                      alignment: Alignment.center,
+                                      child: SizedBox(
+                                        width: frameSize,
+                                        height: frameSize,
+                                        child: DeferredSeatFrame(
+                                          imageUrl: imageUrl,
+                                          svgaUrl: svgaUrl,
+                                          memCacheWidth: (frameSize * 2.5)
+                                              .round()
+                                              .clamp(160, 320),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                                loading: () => const SizedBox.shrink(),
+                                error: (_, _) => const SizedBox.shrink(),
+                              );
+                            },
+                          ),
+                        if (user != null)
+                          Positioned(
+                            bottom: -1,
+                            right: -1,
+                            child: ValueListenableBuilder<int>(
+                              valueListenable: _soundLevelsVersion,
+                              builder: (context, _, __) =>
+                                  _buildSeatMicIndicator(
+                                    seat['is_muted'] == true,
+                                  ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
-                )
-              : Text(
-                  underLabel,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: underLabelColor,
-                    fontSize: (10 * seatScale).clamp(7.0, 11.0),
-                    height: 1.05,
-                    fontWeight: FontWeight.w600,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-        ),
-        // Heart + received total; empty (0) stays compact, non-zero keeps a steady floor.
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Container(
-            constraints: BoxConstraints(
-              minWidth: receivedTotal == 0
-                  ? (16 * seatScale).clamp(14.0, 20.0)
-                  : (26 * seatScale).clamp(24.0, 32.0),
-            ),
-            padding: EdgeInsets.symmetric(
-              horizontal: receivedTotal == 0
-                  ? (2.5 * seatScale).clamp(2.0, 4.0)
-                  : (4.5 * seatScale).clamp(3.5, 6.5),
-              vertical: (1.5 * seatScale).clamp(1.0, 2.5),
-            ),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.12),
-                width: 0.5,
+                ],
               ),
             ),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.favorite_rounded,
-                  color: const Color(0xFFFF4D8D),
-                  size: (10 * seatScale).clamp(8.0, 12.0),
-                ),
-                SizedBox(width: (2.5 * seatScale).clamp(2.0, 3.5)),
-                Text(
-                  _formatSeatReceivedTotal(receivedTotal),
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: (8.5 * seatScale).clamp(7.5, 10.0),
-                    height: 1.0,
-                    fontWeight: FontWeight.w700,
+          ),
+          const SizedBox(height: 1),
+          // Occupied: index chip + name. Empty: centered Sit / Locked (no chip).
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1),
+            child: user != null
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      seatIndexBadge,
+                      const SizedBox(width: 3),
+                      if (_seatRoleTag(user['id']?.toString(), seatScale)
+                          case final tag?)
+                        tag,
+                      Flexible(
+                        child: Text(
+                          underLabel,
+                          textAlign: TextAlign.start,
+                          style: TextStyle(
+                            color: underLabelColor,
+                            // Lower floor so dense fitScale can shrink labels.
+                            fontSize: (9 * seatScale).clamp(6.5, 10.0),
+                            height: 1.0,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(
+                    underLabel,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: underLabelColor,
+                      fontSize: (10 * seatScale).clamp(7.0, 11.0),
+                      height: 1.05,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
+          ),
+          // Heart + received total; empty (0) stays compact, non-zero keeps a steady floor.
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Container(
+              constraints: BoxConstraints(
+                minWidth: receivedTotal == 0
+                    ? (16 * seatScale).clamp(14.0, 20.0)
+                    : (26 * seatScale).clamp(24.0, 32.0),
+              ),
+              padding: EdgeInsets.symmetric(
+                horizontal: receivedTotal == 0
+                    ? (2.5 * seatScale).clamp(2.0, 4.0)
+                    : (4.5 * seatScale).clamp(3.5, 6.5),
+                vertical: (1.5 * seatScale).clamp(1.0, 2.5),
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  width: 0.5,
                 ),
-              ],
+              ),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.favorite_rounded,
+                    color: const Color(0xFFFF4D8D),
+                    size: (10 * seatScale).clamp(8.0, 12.0),
+                  ),
+                  SizedBox(width: (2.5 * seatScale).clamp(2.0, 3.5)),
+                  Text(
+                    _formatSeatReceivedTotal(receivedTotal),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: (8.5 * seatScale).clamp(7.5, 10.0),
+                      height: 1.0,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }
@@ -9753,11 +9829,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final label = Text(
       title,
       textAlign: TextAlign.center,
-      style: TextStyle(
-        color: fg,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-      ),
+      style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w500),
     );
     // Seat sheet actions: no icons, text dead-center.
     if (centered) {
@@ -9779,11 +9851,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       leading: Icon(icon, color: fg, size: 22),
       title: Text(
         title,
-        style: TextStyle(
-          color: fg,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-        ),
+        style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w500),
       ),
       onTap: onTap,
     );
@@ -9922,7 +9990,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // Covers the first-ever grant (permission was only just given) and is a
     // no-op when the tap-time prepare already ran.
     if (wantOpenMic) {
-      OrbitVoiceSessionService.prepareToSpeak(roomId: widget.room['id']?.toString());
+      OrbitVoiceSessionService.prepareToSpeak(
+        roomId: widget.room['id']?.toString(),
+      );
     }
     devLog(
       '[SEAT] sitDown openMic=$wantOpenMic '
@@ -11319,8 +11389,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       resolvedIcon = svgaUrl;
       resolvedFullScreen = true;
     }
-    if (resolvedIcon.isEmpty &&
-        !(resolvedFullScreen && svgaUrl.isNotEmpty)) {
+    if (resolvedIcon.isEmpty && !(resolvedFullScreen && svgaUrl.isNotEmpty)) {
       return;
     }
 
@@ -11356,8 +11425,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       for (final id in targetIds) {
         if (_seatIndexForUser(id) != null) seatedTargets.add(id);
       }
-      final flyTargets =
-          seatedTargets.isNotEmpty ? seatedTargets : targetIds;
+      final flyTargets = seatedTargets.isNotEmpty ? seatedTargets : targetIds;
       _giftFlightController.enqueue(
         GiftFlightRequest(
           dedupeKey: dedupeKey,
@@ -11633,7 +11701,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final isLucky =
         meta['is_lucky_gift'] == true || meta['is_lucky_pro_gift'] == true;
     if (!isLucky) return false;
-    if (meta['lucky_bonus_won'] == true || meta['lucky_pro_bonus_won'] == true) {
+    if (meta['lucky_bonus_won'] == true ||
+        meta['lucky_pro_bonus_won'] == true) {
       return false;
     }
     if (meta['lucky_engine']?.toString() != 'gateway') return false;
@@ -11658,10 +11727,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     return true;
   }
 
-  void _releaseLuckyGiftComment(
-    String giftLogId, {
-    Map<String, dynamic>? win,
-  }) {
+  void _releaseLuckyGiftComment(String giftLogId, {Map<String, dynamic>? win}) {
     final pending = _pendingLuckyGiftComments.remove(giftLogId);
     if (pending == null) return;
     pending.timer.cancel();
@@ -11894,10 +11960,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final data = entry.data;
     final tap = strips.tapForVariant(isLuckyPro: data.isLuckyPro);
     final win = strips.winForVariant(isLuckyPro: data.isLuckyPro);
-    final stripUrl =
-        tap.isNotEmpty ? tap : (data.bonusCoins > 0 ? win : tap);
-    final winUrl =
-        data.bonusCoins > 0 && tap.isNotEmpty && win.isNotEmpty ? win : null;
+    final stripUrl = tap.isNotEmpty ? tap : (data.bonusCoins > 0 ? win : tap);
+    final winUrl = data.bonusCoins > 0 && tap.isNotEmpty && win.isNotEmpty
+        ? win
+        : null;
     return RoomBonusPattiOverlay(
       key: ValueKey('bonus_patti_${data.senderId}'),
       data: data,
@@ -11949,18 +12015,19 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (sendToAll) return true;
     final name = receiverUsername?.trim().toLowerCase() ?? '';
     if (name.startsWith('all')) return true;
-    final ids =
-        (targetIds ?? const <String>[])
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .toSet();
+    final ids = (targetIds ?? const <String>[])
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toSet();
     if (ids.length <= 1) return false;
     final seated = <String>{};
     for (final seat in _seats) {
       final uid = seat['user_id']?.toString().trim() ?? '';
       if (uid.isNotEmpty) seated.add(uid);
     }
-    return seated.isNotEmpty && seated.every(ids.contains) && ids.length >= seated.length;
+    return seated.isNotEmpty &&
+        seated.every(ids.contains) &&
+        ids.length >= seated.length;
   }
 
   /// Under the sender name: receiver name, or "All seat" when gifting every seat.
@@ -11969,10 +12036,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     List<String>? targetIds,
     bool sendToAll = false,
   }) {
-    final ids =
-        (targetIds ?? const <String>[])
-            .where((e) => e.trim().isNotEmpty)
-            .toList();
+    final ids = (targetIds ?? const <String>[])
+        .where((e) => e.trim().isNotEmpty)
+        .toList();
     if (_bonusPattiIsAllSeats(
       sendToAll: sendToAll,
       receiverUsername: receiverUsername,
@@ -12026,8 +12092,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
     final one = meta['target_id']?.toString().trim() ?? '';
     if (ids.isEmpty && one.isNotEmpty) ids.add(one);
-    final sendToAll =
-        meta['send_to_all'] == true || meta['sendToAll'] == true;
+    final sendToAll = meta['send_to_all'] == true || meta['sendToAll'] == true;
 
     final label = _bonusPattiSendToLabel(
       receiverUsername: receiver,
@@ -12378,12 +12443,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         for (final m in list) {
           final id = m['id']?.toString() ?? m['user_id']?.toString();
           if (id != senderId) continue;
-          username = m['username']?.toString() ??
+          username =
+              m['username']?.toString() ??
               (m['user'] is Map
                   ? (m['user'] as Map)['username']?.toString()
                   : null) ??
               username;
-          avatarUrl = m['avatar_url']?.toString() ??
+          avatarUrl =
+              m['avatar_url']?.toString() ??
               (m['user'] is Map
                   ? (m['user'] as Map)['avatar_url']?.toString()
                   : null);
@@ -12592,7 +12659,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         : ((metadata['lucky_bonus_coins'] as num?)?.toInt() ?? 0);
     if (coins <= 0) return null;
 
-    final whoRaw = metadata['sender_username']?.toString().trim() ??
+    final whoRaw =
+        metadata['sender_username']?.toString().trim() ??
         (message['user'] is Map
             ? (message['user']['username']?.toString().trim() ?? '')
             : '');
@@ -12875,9 +12943,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       case 'gift':
         // "Reward"/Gift tab: gifts + lucky/global win announcements.
         filteredMessages = _messages
-            .where(
-              (m) => m['type'] == 'gift' || _isWinAnnouncementMessage(m),
-            )
+            .where((m) => m['type'] == 'gift' || _isWinAnnouncementMessage(m))
             .toList();
         break;
       default:
@@ -12912,7 +12978,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             // should open that person — previously the name was inert and
             // there was no way to reach their profile from the notice.
             final entryUserId = msg['user_id']?.toString() ?? '';
-            final maxBubbleW = MediaQuery.sizeOf(context).width *
+            final maxBubbleW =
+                MediaQuery.sizeOf(context).width *
                 ((isSkLiveWelcome || isEntryNotice) ? 0.62 : 0.78);
             return Align(
               alignment: Alignment.centerLeft,
@@ -12930,9 +12997,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(
-                        alpha: (isSkLiveWelcome || isEntryNotice)
-                            ? 0.42
-                            : 0.28,
+                        alpha: (isSkLiveWelcome || isEntryNotice) ? 0.42 : 0.28,
                       ),
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -12951,10 +13016,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         fontStyle: (isSkLiveWelcome || isEntryNotice)
                             ? FontStyle.italic
                             : FontStyle.normal,
-                        letterSpacing:
-                            (isSkLiveWelcome || isEntryNotice) ? 0.2 : 0,
-                        height:
-                            (isSkLiveWelcome || isEntryNotice) ? 1.35 : 1.25,
+                        letterSpacing: (isSkLiveWelcome || isEntryNotice)
+                            ? 0.2
+                            : 0,
+                        height: (isSkLiveWelcome || isEntryNotice)
+                            ? 1.35
+                            : 1.25,
                       ),
                     ),
                   ),
@@ -13337,10 +13404,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             : null,
         onTap: userId.isEmpty
             ? null
-            : () => _showUserMiniProfile(
-                userId,
-                username: resolvedUsername,
-              ),
+            : () => _showUserMiniProfile(userId, username: resolvedUsername),
       ),
     );
   }
@@ -13416,8 +13480,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   /// Space the seat column keeps for the bottom bar. Matches closed (~42)
   /// vs comment (~58) toolbar height — never the keyboard height.
-  static double _roomToolbarSlotHeight(bool chatOpen) =>
-      chatOpen ? 62.0 : 42.0;
+  static double _roomToolbarSlotHeight(bool chatOpen) => chatOpen ? 62.0 : 42.0;
 
   Widget _buildBottomToolbar(int unreadDmCount) {
     return ValueListenableBuilder<bool>(
@@ -13446,9 +13509,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         showExpandedChat ? 6 : 6,
         showExpandedChat ? 6 : 2,
         showExpandedChat ? 6 : 10,
-        showExpandedChat
-            ? 8
-            : 4 + MediaQuery.paddingOf(context).bottom * 0.12,
+        showExpandedChat ? 8 : 4 + MediaQuery.paddingOf(context).bottom * 0.12,
       ),
       child: showExpandedChat
           ? _buildExpandedRoomChatBar()
@@ -13541,7 +13602,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     // Opaque strip so chat behind the lifted bar cannot bleed through
     // the "Say Hi" field.
     return ColoredBox(
-      color: const Color(0xF2141418),
+      color: _isRoomHost ? const Color(0xFFFFF8F2) : const Color(0xF2141418),
       child: bar,
     );
   }
@@ -13577,6 +13638,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
     _isRoomChatExpanded = true;
     _chatBarOpen.value = true;
+    if (_isRoomHost) unawaited(_loadFlyingConfig());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _chatFocusNode.requestFocus();
     });
@@ -13585,11 +13647,172 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   void _collapseRoomChat() {
     _chatFocusNode.unfocus();
     _isRoomChatExpanded = false;
+    _globalFlyingMode = false;
     _chatBarOpen.value = false;
   }
 
-  Widget _buildExpandedRoomChatBar() {
+  Widget _buildFlyingModeTabs() {
+    final l10n = context.l10n;
+    Widget tab(String label, bool selected, VoidCallback onTap) {
+      return GestureDetector(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected
+                  ? const Color(0xFFC45A2A)
+                  : const Color(0xFF8A8178),
+              fontSize: 15,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+    }
+
     return Row(
+      children: [
+        tab(l10n.flying_roomMessage, !_globalFlyingMode, () {
+          if (!_globalFlyingMode) return;
+          setState(() => _globalFlyingMode = false);
+        }),
+        const SizedBox(width: 8),
+        tab(l10n.flying_globalMessage, _globalFlyingMode, () {
+          if (_globalFlyingMode) return;
+          setState(() => _globalFlyingMode = true);
+        }),
+      ],
+    );
+  }
+
+  Widget _buildHostFlyingComposer() {
+    final price = _flyingConfig.priceCoins;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildFlyingModeTabs(),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.fromLTRB(14, 0, 6, 0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _messageController,
+                        focusNode: _chatFocusNode,
+                        autofocus: true,
+                        maxLines: 1,
+                        maxLength: _globalFlyingMode
+                            ? _flyingConfig.maxChars
+                            : null,
+                        textAlignVertical: TextAlignVertical.center,
+                        cursorColor: const Color(0xFFC45A2A),
+                        style: const TextStyle(
+                          color: Color(0xFF2A2420),
+                          fontSize: 15,
+                          height: 1.25,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: context.l10n.flying_saySomething,
+                          hintStyle: const TextStyle(
+                            color: Color(0xFFB0A8A0),
+                            fontSize: 15,
+                          ),
+                          border: InputBorder.none,
+                          isDense: true,
+                          counterText: '',
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                        ),
+                        onSubmitted: (_) => _sendMessage(),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _showRoomImageSourceSheet,
+                      child: const SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Icon(
+                          Iconsax.gallery,
+                          color: Color(0xFF8A8178),
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: _flyingSending ? null : _sendMessage,
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD9D3CC),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: _flyingSending
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF5C534C),
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.send_rounded,
+                            color: Color(0xFF5C534C),
+                            size: 18,
+                          ),
+                          if (_globalFlyingMode && price > 0) ...[
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.monetization_on,
+                              color: Color(0xFFE0A100),
+                              size: 16,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              '$price',
+                              style: const TextStyle(
+                                color: Color(0xFF5C534C),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExpandedRoomChatBar() {
+    if (_isRoomHost) return _buildHostFlyingComposer();
+    final showFlyingTabs = false;
+    final row = Row(
       children: [
         GestureDetector(
           onTap: _collapseRoomChat,
@@ -13633,50 +13856,100 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       fontSize: 15,
                       height: 1.25,
                     ),
-                    decoration: const InputDecoration(
-                      hintText: 'Say Hi',
-                      hintStyle: TextStyle(
+                    maxLength: _globalFlyingMode
+                        ? _flyingConfig.maxChars
+                        : null,
+                    decoration: InputDecoration(
+                      hintText: _globalFlyingMode
+                          ? context.l10n.flying_saySomething
+                          : 'Say Hi',
+                      hintStyle: const TextStyle(
                         color: Colors.white60,
                         fontSize: 15,
                         height: 1.25,
                       ),
                       border: InputBorder.none,
                       isDense: true,
-                      contentPadding: EdgeInsets.symmetric(vertical: 10),
+                      counterText: '',
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
                     ),
                     onSubmitted: (_) => _sendMessage(),
                   ),
                 ),
-                GestureDetector(
-                  onTap: _showRoomImageSourceSheet,
-                  child: const SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Icon(Iconsax.gallery, color: Colors.white, size: 20),
+                if (!_globalFlyingMode)
+                  GestureDetector(
+                    onTap: _showRoomImageSourceSheet,
+                    child: const SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Icon(
+                        Iconsax.gallery,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
         ),
         const SizedBox(width: 6),
         GestureDetector(
-          onTap: _sendMessage,
+          onTap: _flyingSending ? null : _sendMessage,
           child: Container(
-            width: 40,
             height: 40,
-            decoration: const BoxDecoration(
+            constraints: const BoxConstraints(minWidth: 40),
+            padding: EdgeInsets.symmetric(
+              horizontal: _globalFlyingMode && _flyingConfig.priceCoins > 0
+                  ? 10
+                  : 0,
+            ),
+            decoration: BoxDecoration(
               color: Colors.yellowAccent,
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(20),
             ),
-            child: const Icon(
-              Icons.arrow_upward,
-              color: Colors.black,
-              size: 20,
-            ),
+            child: _flyingSending
+                ? const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.black,
+                      ),
+                    ),
+                  )
+                : _globalFlyingMode && _flyingConfig.priceCoins > 0
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.arrow_upward,
+                        color: Colors.black,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${_flyingConfig.priceCoins}',
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  )
+                : const Icon(Icons.arrow_upward, color: Colors.black, size: 20),
           ),
         ),
       ],
+    );
+    if (!showFlyingTabs) return row;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [_buildFlyingModeTabs(), const SizedBox(height: 6), row],
     );
   }
 
@@ -13702,9 +13975,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               ),
               child: Container(
                 decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(22),
-                  ),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
@@ -13835,13 +14106,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                               ? Icons.noise_aware_rounded
                               : Icons.hearing_disabled_rounded,
                           denoiseOn ? 'Denoiser' : 'Denoiser off',
-                          color: denoiseOn
-                              ? const Color(0xFF1B8A5A)
-                              : inkMuted,
+                          color: denoiseOn ? const Color(0xFF1B8A5A) : inkMuted,
                           onTap: () async {
                             final next = !denoiseOn;
-                            await OrbitVoiceSessionService
-                                .setNoiseCancellation(next);
+                            await OrbitVoiceSessionService.setNoiseCancellation(
+                              next,
+                            );
                             if (!context.mounted) return;
                             setSheet(() {});
                             ScaffoldMessenger.of(this.context).showSnackBar(
@@ -14034,8 +14304,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   Future<void> _showCoverFrameSheet() async {
-    final cover =
-        (_roomData?['image_url'] ?? widget.room['image_url'])?.toString();
+    final cover = (_roomData?['image_url'] ?? widget.room['image_url'])
+        ?.toString();
     // Cover frame is a full route, so the room can auto-minimize and dispose
     // while this page is still open. Refresh through the container, not ref.
     final container = ProviderScope.containerOf(context, listen: false);
@@ -14902,22 +15172,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               ),
             ),
             child: iconOrPath is IconData
-                ? Center(
-                    child: Icon(
-                      iconOrPath,
-                      color: ink,
-                      size: 22,
-                    ),
-                  )
+                ? Center(child: Icon(iconOrPath, color: ink, size: 22))
                 : Image.asset(
                     iconOrPath as String,
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.medium,
-                    errorBuilder: (context, error, stackTrace) => const Icon(
-                      Icons.sports_esports,
-                      color: ink,
-                      size: 20,
-                    ),
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Icon(Icons.sports_esports, color: ink, size: 20),
                   ),
           ),
           const SizedBox(height: 3),
@@ -14975,11 +15236,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         child: CircularProgressIndicator(strokeWidth: 1.5),
                       ),
                     ),
-                    errorWidget: (context, url, error) => const Icon(
-                      Icons.gamepad,
-                      color: ink,
-                      size: 15,
-                    ),
+                    errorWidget: (context, url, error) =>
+                        const Icon(Icons.gamepad, color: ink, size: 15),
                   )
                 : Padding(
                     padding: const EdgeInsets.all(5),
@@ -15018,8 +15276,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   Widget _buildRepeatGiftFloatingButton() {
     final session = _repeatGiftSession!;
-    final luckyTap =
-        session.isLuckyGift || session.isLuckyProGift;
+    final luckyTap = session.isLuckyGift || session.isLuckyProGift;
     return RoomGiftComboButton(
       giftIcon: session.giftIcon,
       count: _repeatComboCount < 1 ? 1 : _repeatComboCount,
@@ -15222,372 +15479,383 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       backgroundColor: Colors.transparent,
       builder: (context) => GameOverlayScope(
         child: Container(
-        height: MediaQuery.of(context).size.height * (pct / 100.0),
-        decoration: const BoxDecoration(
-          color: Colors.black,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            Expanded(
-              child: InAppWebView(
-                initialUrlRequest: URLRequest(url: WebUri(url)),
-                initialUserScripts: () {
-                  final scripts = <UserScript>[];
-                  if (tulasi && !landscape) {
-                    scripts.add(
-                      UserScript(
-                        source: tulasiPortraitOrientationSpoofJs,
-                        injectionTime:
-                            UserScriptInjectionTime.AT_DOCUMENT_START,
-                      ),
-                    );
-                  }
-                  if (baishun) {
-                    scripts.add(
-                      UserScript(
-                        source: baishunNativeBridgeBootstrapJs,
-                        injectionTime:
-                            UserScriptInjectionTime.AT_DOCUMENT_START,
-                      ),
-                    );
-                  }
-                  if (scripts.isEmpty) return null;
-                  return UnmodifiableListView<UserScript>(scripts);
-                }(),
-                initialSettings: InAppWebViewSettings(
-                  transparentBackground: true,
-                  supportZoom: false,
-                  mediaPlaybackRequiresUserGesture: false,
-                  allowsInlineMediaPlayback: true,
-                  javaScriptEnabled: true,
-                  // Hybrid composition merges Flutter's raster thread into the
-                  // Android UI thread, so every room frame behind the sheet
-                  // stole time from the game. Texture layer keeps them apart.
-                  useHybridComposition: false,
-                  domStorageEnabled: true,
-                  useShouldOverrideUrlLoading: true,
-                  mixedContentMode: baishun
-                      ? MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW
-                      : MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
-                  useWideViewPort: tulasi || baishun,
-                  loadWithOverviewMode: tulasi || baishun,
-                  allowUniversalAccessFromFileURLs: baishun,
-                  allowFileAccessFromFileURLs: baishun,
-                ),
-                shouldOverrideUrlLoading: (controller, action) async {
-                  final navUrl = action.request.url?.toString() ?? '';
-                  final proto = tulasiProtocolFromUrl(navUrl);
-                  if (proto == TulasiWebProtocol.exit) {
-                    Navigator.pop(context);
-                    return NavigationActionPolicy.CANCEL;
-                  }
-                  if (proto == TulasiWebProtocol.recharge) {
-                    Navigator.pop(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const WalletScreen()),
-                    );
-                    return NavigationActionPolicy.CANCEL;
-                  }
-                  if (tulasi && launchUri != null) {
-                    final patched = reattachTulasiLaunchQuery(
-                      navUrl,
-                      launchUri,
-                    );
-                    if (patched != null) {
-                      await controller.loadUrl(
-                        urlRequest: URLRequest(url: WebUri(patched)),
+          height: MediaQuery.of(context).size.height * (pct / 100.0),
+          decoration: const BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              const SizedBox(height: 8),
+              Expanded(
+                child: InAppWebView(
+                  initialUrlRequest: URLRequest(url: WebUri(url)),
+                  initialUserScripts: () {
+                    final scripts = <UserScript>[];
+                    if (tulasi && !landscape) {
+                      scripts.add(
+                        UserScript(
+                          source: tulasiPortraitOrientationSpoofJs,
+                          injectionTime:
+                              UserScriptInjectionTime.AT_DOCUMENT_START,
+                        ),
                       );
+                    }
+                    if (baishun) {
+                      scripts.add(
+                        UserScript(
+                          source: baishunNativeBridgeBootstrapJs,
+                          injectionTime:
+                              UserScriptInjectionTime.AT_DOCUMENT_START,
+                        ),
+                      );
+                    }
+                    if (scripts.isEmpty) return null;
+                    return UnmodifiableListView<UserScript>(scripts);
+                  }(),
+                  initialSettings: InAppWebViewSettings(
+                    transparentBackground: true,
+                    supportZoom: false,
+                    mediaPlaybackRequiresUserGesture: false,
+                    allowsInlineMediaPlayback: true,
+                    javaScriptEnabled: true,
+                    // Hybrid composition merges Flutter's raster thread into the
+                    // Android UI thread, so every room frame behind the sheet
+                    // stole time from the game. Texture layer keeps them apart.
+                    useHybridComposition: false,
+                    domStorageEnabled: true,
+                    useShouldOverrideUrlLoading: true,
+                    mixedContentMode: baishun
+                        ? MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW
+                        : MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
+                    useWideViewPort: tulasi || baishun,
+                    loadWithOverviewMode: tulasi || baishun,
+                    allowUniversalAccessFromFileURLs: baishun,
+                    allowFileAccessFromFileURLs: baishun,
+                  ),
+                  shouldOverrideUrlLoading: (controller, action) async {
+                    final navUrl = action.request.url?.toString() ?? '';
+                    final proto = tulasiProtocolFromUrl(navUrl);
+                    if (proto == TulasiWebProtocol.exit) {
+                      Navigator.pop(context);
                       return NavigationActionPolicy.CANCEL;
                     }
-                  }
-                  return NavigationActionPolicy.ALLOW;
-                },
-                onWebViewCreated: (controller) {
-                  baishunController = controller;
-                  if (baishun) {
-                    unawaited(
-                      wireBaishunWebView(
-                        controller: controller,
-                        context: context,
-                        roomId: roomId,
-                        gameMode: '3',
-                        onDestroy: () {
-                          if (Navigator.canPop(context)) Navigator.pop(context);
-                        },
-                        onGameLoaded: () {},
-                        onRecharge: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const WalletScreen(),
-                            ),
-                          );
-                          final userId = await baishunUserIdForWallet();
-                          if (userId != null &&
-                              userId.isNotEmpty &&
-                              baishunController != null) {
-                            await notifyBaishunWalletUpdate(
-                              baishunController!,
-                              userId: userId,
-                            );
-                          }
-                        },
-                      ),
-                    );
-                  }
-                  final expectedHost = Uri.tryParse(url)?.host ?? '';
-                  Future<bool> _originAllowed() async {
-                    try {
-                      final u = await controller.getUrl();
-                      final host = u?.host ?? '';
-                      if (host.isEmpty) return false;
-                      if (expectedHost.isNotEmpty &&
-                          (host == expectedHost ||
-                              host.endsWith('.$expectedHost'))) {
-                        return true;
-                      }
-                      const allow = <String>{
-                        'sk-live-games.vercel.app',
-                        'skliveparty.online',
-                        'www.skliveparty.online',
-                        'localhost',
-                        'tulasigame.com',
-                        'gamesp.tulasigame.com',
-                      };
-                      return allow.any(
-                        (h) => host == h || host.endsWith('.$h'),
-                      );
-                    } catch (_) {
-                      return false;
-                    }
-                  }
-
-                  controller.addJavaScriptHandler(
-                    handlerName: 'closeGame',
-                    callback: (args) async {
-                      if (!await _originAllowed()) return;
-                      debugPrint('[WebView] closeGame called from web!');
-                      Navigator.pop(context);
-                    },
-                  );
-
-                  controller.addJavaScriptHandler(
-                    handlerName: 'openWallet',
-                    callback: (args) async {
-                      if (!await _originAllowed()) return;
-                      debugPrint('[WebView] openWallet called from web!');
+                    if (proto == TulasiWebProtocol.recharge) {
                       Navigator.pop(context);
                       Navigator.push(
                         context,
-                        MaterialPageRoute(
-                          builder: (context) => const WalletScreen(),
-                        ),
+                        MaterialPageRoute(builder: (_) => const WalletScreen()),
                       );
-                    },
-                  );
-
-                  controller.addJavaScriptHandler(
-                    handlerName: 'reportGameWin',
-                    callback: (args) async {
-                      if (!await _originAllowed()) {
-                        debugPrint(
-                          '[WebView] reportGameWin blocked: bad origin',
-                        );
-                        return;
-                      }
-                      if (args.isEmpty) return;
-                      final gameSlug = args.isNotEmpty
-                          ? args[0]?.toString()
-                          : null;
-                      final gameName = args.length > 1
-                          ? args[1]?.toString()
-                          : null;
-                      final winCoins = args.length > 2
-                          ? (args[2] is num
-                                ? (args[2] as num).toInt()
-                                : int.tryParse(args[2]?.toString() ?? '') ?? 0)
-                          : 0;
-                      final multiplier = args.length > 3
-                          ? (args[3] is num
-                                ? (args[3] as num).toDouble()
-                                : double.tryParse(args[3]?.toString() ?? '') ??
-                                      1)
-                          : 1;
-                      final betAmount = args.length > 4
-                          ? (args[4] is num
-                                ? (args[4] as num).toInt()
-                                : int.tryParse(args[4]?.toString() ?? '') ?? 0)
-                          : 0;
-
-                      if (winCoins <= 0) return;
-
-                      final profile = ref.read(userProfileProvider).value;
-                      final username =
-                          profile?['username']?.toString() ?? 'User';
-                      final avatarUrl = profile?['avatar_url']?.toString();
-                      final userId =
-                          profile?['id']?.toString() ??
-                          Supabase.instance.client.auth.currentUser?.id;
-
-                      if (userId != null) {
-                        unawaited(() async {
-                          try {
-                            await Future<void>.delayed(
-                              const Duration(milliseconds: 650),
-                            );
-                            await Supabase.instance.client
-                                .from('users')
-                                .select('coins')
-                                .eq('id', userId)
-                                .maybeSingle();
-                            ref.invalidate(userProfileProvider);
-                          } catch (e) {
-                            debugPrint('[WebView] balance refresh: $e');
-                            ref.invalidate(userProfileProvider);
-                          }
-                          if (!mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '+${NumberFormatter.format(winCoins)} coins added',
-                              ),
-                              duration: const Duration(seconds: 2),
-                              behavior: SnackBarBehavior.floating,
-                              backgroundColor: const Color(0xFF2E7D32),
-                            ),
-                          );
-                        }());
-                      }
-
-                      final multInt = multiplier
-                          .round()
-                          .clamp(1, 999999)
-                          .toInt();
-                      final tier = multInt >= 450
-                          ? 'x500'
-                          : multInt >= 225
-                          ? 'x250'
-                          : 'x$multInt';
-                      final eventId = RoomLiveBroadcast.newEventId();
-                      final source =
-                          (gameName != null && gameName.trim().isNotEmpty)
-                          ? gameName.trim()
-                          : 'Game';
-
-                      if (AppConstants.enableGlobalWinSvgaBroadcast) {
-                        final announcement = GlobalWinAnnouncement(
-                          id: eventId,
-                          userId: userId,
-                          username: username,
-                          avatarUrl: avatarUrl,
-                          sourceLabel: source,
-                          rewardCoins: winCoins,
-                          bonusMultiplier: multInt,
-                          multiplierTier: tier,
-                          variant: 'game',
-                          roomId: widget.room['id']?.toString(),
-                          createdAt: DateTime.now().toUtc(),
-                        );
-                        ref
-                            .read(globalWinBroadcastControllerProvider.notifier)
-                            .enqueueWin(announcement, dedupeKey: eventId);
-                        if (AppConstants.useRealtimeGateway) {
-                          unawaited(
-                            RoomRealtimeSocket.instance.winNotify({
-                              'id': eventId,
-                              'event_id': eventId,
-                              'user_id': userId,
-                              'username': username,
-                              'avatar_url': avatarUrl,
-                              'source_label': source,
-                              'reward_coins': winCoins,
-                              'bonus_multiplier': multInt,
-                              'multiplier_tier': tier,
-                              'variant': 'game',
-                              'room_id': widget.room['id']?.toString(),
-                            }),
-                          );
-                        }
-                      }
-
-                      try {
-                        await Supabase.instance.client.rpc(
-                          'broadcast_room_win',
-                          params: {
-                            'p_room_id': widget.room['id'],
-                            'p_game_slug': gameSlug ?? 'game',
-                            'p_game_name': gameName ?? 'Game',
-                            'p_win_coins': winCoins,
-                            'p_multiplier': multiplier,
-                            'p_bet_amount': betAmount,
-                          },
-                        );
-                      } catch (e) {
-                        debugPrint('[WebView] reportGameWin error: $e');
-                      }
-                    },
-                  );
-                },
-                onLoadStart: (controller, url) {
-                  debugPrint('[WebView] Loading: $url');
-                },
-                onLoadStop: (controller, url) async {
-                  debugPrint('[WebView] Loaded: $url');
-                  if (tulasi) {
-                    if (launchUri != null) {
+                      return NavigationActionPolicy.CANCEL;
+                    }
+                    if (tulasi && launchUri != null) {
                       final patched = reattachTulasiLaunchQuery(
-                        url?.toString() ?? '',
+                        navUrl,
                         launchUri,
                       );
                       if (patched != null) {
                         await controller.loadUrl(
                           urlRequest: URLRequest(url: WebUri(patched)),
                         );
-                        return;
+                        return NavigationActionPolicy.CANCEL;
                       }
                     }
-                    if (!landscape) {
-                      await controller.evaluateJavascript(
-                        source: tulasiPinGameContentTopJs,
-                      );
-                      Future<void>.delayed(
-                        const Duration(milliseconds: 400),
-                        () {
-                          controller.evaluateJavascript(
-                            source: tulasiPinGameContentTopJs,
-                          );
-                        },
+                    return NavigationActionPolicy.ALLOW;
+                  },
+                  onWebViewCreated: (controller) {
+                    baishunController = controller;
+                    if (baishun) {
+                      unawaited(
+                        wireBaishunWebView(
+                          controller: controller,
+                          context: context,
+                          roomId: roomId,
+                          gameMode: '3',
+                          onDestroy: () {
+                            if (Navigator.canPop(context))
+                              Navigator.pop(context);
+                          },
+                          onGameLoaded: () {},
+                          onRecharge: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const WalletScreen(),
+                              ),
+                            );
+                            final userId = await baishunUserIdForWallet();
+                            if (userId != null &&
+                                userId.isNotEmpty &&
+                                baishunController != null) {
+                              await notifyBaishunWalletUpdate(
+                                baishunController!,
+                                userId: userId,
+                              );
+                            }
+                          },
+                        ),
                       );
                     }
-                    return;
-                  }
-                  if (baishun) return;
-                  final accessToken =
-                      Supabase.instance.client.auth.currentSession?.accessToken;
-                  if (accessToken == null || accessToken.isEmpty) return;
-                  final host = url?.host ?? '';
-                  const allow = <String>{
-                    'sk-live-games.vercel.app',
-                    'skliveparty.online',
-                    'www.skliveparty.online',
-                    'localhost',
-                  };
-                  final ok = allow.any(
-                    (h) => host == h || host.endsWith('.$h'),
-                  );
-                  if (!ok) return;
-                  final payload = jsonEncode({
-                    'access_token': accessToken,
-                    'gateway': AppConstants.realtimeGatewayUrl,
-                  });
-                  try {
-                    await controller.evaluateJavascript(
-                      source:
-                          '''
+                    final expectedHost = Uri.tryParse(url)?.host ?? '';
+                    Future<bool> _originAllowed() async {
+                      try {
+                        final u = await controller.getUrl();
+                        final host = u?.host ?? '';
+                        if (host.isEmpty) return false;
+                        if (expectedHost.isNotEmpty &&
+                            (host == expectedHost ||
+                                host.endsWith('.$expectedHost'))) {
+                          return true;
+                        }
+                        const allow = <String>{
+                          'sk-live-games.vercel.app',
+                          'skliveparty.online',
+                          'www.skliveparty.online',
+                          'localhost',
+                          'tulasigame.com',
+                          'gamesp.tulasigame.com',
+                        };
+                        return allow.any(
+                          (h) => host == h || host.endsWith('.$h'),
+                        );
+                      } catch (_) {
+                        return false;
+                      }
+                    }
+
+                    controller.addJavaScriptHandler(
+                      handlerName: 'closeGame',
+                      callback: (args) async {
+                        if (!await _originAllowed()) return;
+                        debugPrint('[WebView] closeGame called from web!');
+                        Navigator.pop(context);
+                      },
+                    );
+
+                    controller.addJavaScriptHandler(
+                      handlerName: 'openWallet',
+                      callback: (args) async {
+                        if (!await _originAllowed()) return;
+                        debugPrint('[WebView] openWallet called from web!');
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const WalletScreen(),
+                          ),
+                        );
+                      },
+                    );
+
+                    controller.addJavaScriptHandler(
+                      handlerName: 'reportGameWin',
+                      callback: (args) async {
+                        if (!await _originAllowed()) {
+                          debugPrint(
+                            '[WebView] reportGameWin blocked: bad origin',
+                          );
+                          return;
+                        }
+                        if (args.isEmpty) return;
+                        final gameSlug = args.isNotEmpty
+                            ? args[0]?.toString()
+                            : null;
+                        final gameName = args.length > 1
+                            ? args[1]?.toString()
+                            : null;
+                        final winCoins = args.length > 2
+                            ? (args[2] is num
+                                  ? (args[2] as num).toInt()
+                                  : int.tryParse(args[2]?.toString() ?? '') ??
+                                        0)
+                            : 0;
+                        final multiplier = args.length > 3
+                            ? (args[3] is num
+                                  ? (args[3] as num).toDouble()
+                                  : double.tryParse(
+                                          args[3]?.toString() ?? '',
+                                        ) ??
+                                        1)
+                            : 1;
+                        final betAmount = args.length > 4
+                            ? (args[4] is num
+                                  ? (args[4] as num).toInt()
+                                  : int.tryParse(args[4]?.toString() ?? '') ??
+                                        0)
+                            : 0;
+
+                        if (winCoins <= 0) return;
+
+                        final profile = ref.read(userProfileProvider).value;
+                        final username =
+                            profile?['username']?.toString() ?? 'User';
+                        final avatarUrl = profile?['avatar_url']?.toString();
+                        final userId =
+                            profile?['id']?.toString() ??
+                            Supabase.instance.client.auth.currentUser?.id;
+
+                        if (userId != null) {
+                          unawaited(() async {
+                            try {
+                              await Future<void>.delayed(
+                                const Duration(milliseconds: 650),
+                              );
+                              await Supabase.instance.client
+                                  .from('users')
+                                  .select('coins')
+                                  .eq('id', userId)
+                                  .maybeSingle();
+                              ref.invalidate(userProfileProvider);
+                            } catch (e) {
+                              debugPrint('[WebView] balance refresh: $e');
+                              ref.invalidate(userProfileProvider);
+                            }
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '+${NumberFormatter.format(winCoins)} coins added',
+                                ),
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
+                                backgroundColor: const Color(0xFF2E7D32),
+                              ),
+                            );
+                          }());
+                        }
+
+                        final multInt = multiplier
+                            .round()
+                            .clamp(1, 999999)
+                            .toInt();
+                        final tier = multInt >= 450
+                            ? 'x500'
+                            : multInt >= 225
+                            ? 'x250'
+                            : 'x$multInt';
+                        final eventId = RoomLiveBroadcast.newEventId();
+                        final source =
+                            (gameName != null && gameName.trim().isNotEmpty)
+                            ? gameName.trim()
+                            : 'Game';
+
+                        if (AppConstants.enableGlobalWinSvgaBroadcast) {
+                          final announcement = GlobalWinAnnouncement(
+                            id: eventId,
+                            userId: userId,
+                            username: username,
+                            avatarUrl: avatarUrl,
+                            sourceLabel: source,
+                            rewardCoins: winCoins,
+                            bonusMultiplier: multInt,
+                            multiplierTier: tier,
+                            variant: 'game',
+                            roomId: widget.room['id']?.toString(),
+                            createdAt: DateTime.now().toUtc(),
+                          );
+                          ref
+                              .read(
+                                globalWinBroadcastControllerProvider.notifier,
+                              )
+                              .enqueueWin(announcement, dedupeKey: eventId);
+                          if (AppConstants.useRealtimeGateway) {
+                            unawaited(
+                              RoomRealtimeSocket.instance.winNotify({
+                                'id': eventId,
+                                'event_id': eventId,
+                                'user_id': userId,
+                                'username': username,
+                                'avatar_url': avatarUrl,
+                                'source_label': source,
+                                'reward_coins': winCoins,
+                                'bonus_multiplier': multInt,
+                                'multiplier_tier': tier,
+                                'variant': 'game',
+                                'room_id': widget.room['id']?.toString(),
+                              }),
+                            );
+                          }
+                        }
+
+                        try {
+                          await Supabase.instance.client.rpc(
+                            'broadcast_room_win',
+                            params: {
+                              'p_room_id': widget.room['id'],
+                              'p_game_slug': gameSlug ?? 'game',
+                              'p_game_name': gameName ?? 'Game',
+                              'p_win_coins': winCoins,
+                              'p_multiplier': multiplier,
+                              'p_bet_amount': betAmount,
+                            },
+                          );
+                        } catch (e) {
+                          debugPrint('[WebView] reportGameWin error: $e');
+                        }
+                      },
+                    );
+                  },
+                  onLoadStart: (controller, url) {
+                    debugPrint('[WebView] Loading: $url');
+                  },
+                  onLoadStop: (controller, url) async {
+                    debugPrint('[WebView] Loaded: $url');
+                    if (tulasi) {
+                      if (launchUri != null) {
+                        final patched = reattachTulasiLaunchQuery(
+                          url?.toString() ?? '',
+                          launchUri,
+                        );
+                        if (patched != null) {
+                          await controller.loadUrl(
+                            urlRequest: URLRequest(url: WebUri(patched)),
+                          );
+                          return;
+                        }
+                      }
+                      if (!landscape) {
+                        await controller.evaluateJavascript(
+                          source: tulasiPinGameContentTopJs,
+                        );
+                        Future<void>.delayed(
+                          const Duration(milliseconds: 400),
+                          () {
+                            controller.evaluateJavascript(
+                              source: tulasiPinGameContentTopJs,
+                            );
+                          },
+                        );
+                      }
+                      return;
+                    }
+                    if (baishun) return;
+                    final accessToken = Supabase
+                        .instance
+                        .client
+                        .auth
+                        .currentSession
+                        ?.accessToken;
+                    if (accessToken == null || accessToken.isEmpty) return;
+                    final host = url?.host ?? '';
+                    const allow = <String>{
+                      'sk-live-games.vercel.app',
+                      'skliveparty.online',
+                      'www.skliveparty.online',
+                      'localhost',
+                    };
+                    final ok = allow.any(
+                      (h) => host == h || host.endsWith('.$h'),
+                    );
+                    if (!ok) return;
+                    final payload = jsonEncode({
+                      'access_token': accessToken,
+                      'gateway': AppConstants.realtimeGatewayUrl,
+                    });
+                    try {
+                      await controller.evaluateJavascript(
+                        source:
+                            '''
                         (function(){
                           try {
                             window.__SK_SESSION = $payload;
@@ -15595,19 +15863,19 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                           } catch (e) {}
                         })();
                       ''',
-                    );
-                  } catch (e) {
-                    debugPrint('[WebView] session inject failed: $e');
-                  }
-                },
-                onReceivedError: (controller, request, error) {
-                  debugPrint('[WebView] Error: ${error.description}');
-                },
+                      );
+                    } catch (e) {
+                      debugPrint('[WebView] session inject failed: $e');
+                    }
+                  },
+                  onReceivedError: (controller, request, error) {
+                    debugPrint('[WebView] Error: ${error.description}');
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -15977,4 +16245,3 @@ class _RoomSectionState extends State<_RoomSection> {
     return _built!;
   }
 }
-

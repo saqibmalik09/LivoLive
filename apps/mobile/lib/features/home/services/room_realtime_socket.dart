@@ -17,6 +17,8 @@ typedef RoomGatewaySnapshotHandler =
 
 typedef GlobalWinGatewayHandler = void Function(Map<String, dynamic> data);
 typedef GlobalBigGiftGatewayHandler = void Function(Map<String, dynamic> data);
+typedef GlobalFlyingMessageGatewayHandler =
+    void Function(Map<String, dynamic> data);
 
 typedef DmGatewayEventHandler = void Function(Map<String, dynamic> envelope);
 
@@ -63,6 +65,7 @@ class RoomRealtimeSocket {
   RoomGatewaySnapshotHandler? onSnapshot;
   GlobalWinGatewayHandler? onGlobalWin;
   GlobalBigGiftGatewayHandler? onGlobalBigGift;
+  GlobalFlyingMessageGatewayHandler? onGlobalFlyingMessage;
   final List<DmGatewayEventHandler> _dmListeners = [];
   final List<DmGatewayReconnectHandler> _dmReconnectListeners = [];
 
@@ -285,6 +288,12 @@ class RoomRealtimeSocket {
         if (envelope == null) return;
         final data = _asMap(envelope['data']) ?? envelope;
         onGlobalBigGift?.call(data);
+      })
+      ..on('global:flying_message', (raw) {
+        final envelope = _asMap(raw);
+        if (envelope == null) return;
+        final data = _asMap(envelope['data']) ?? envelope;
+        onGlobalFlyingMessage?.call(data);
       })
       ..on('lucky:win', (raw) {
         final envelope = _asMap(raw);
@@ -528,7 +537,9 @@ class RoomRealtimeSocket {
       }
     }
 
-    unawaited(flight.then<void>((_) => clear(), onError: (Object _) => clear()));
+    unawaited(
+      flight.then<void>((_) => clear(), onError: (Object _) => clear()),
+    );
     return flight;
   }
 
@@ -731,7 +742,9 @@ class RoomRealtimeSocket {
 
   /// Asks the gateway to grant publish on the open LiveKit connection for a seat
   /// the user is about to take, so the publish needs no permission wait later.
-  Future<Map<String, dynamic>?> seatPrepare(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>?> seatPrepare(
+    Map<String, dynamic> payload,
+  ) async {
     final res = await _emitAck('seat:prepare', payload);
     if (res?['ok'] == true) {
       gatewayRevokesPublishOnLeave = res?['revokes_on_leave'] == true;
@@ -753,6 +766,10 @@ class RoomRealtimeSocket {
 
   Future<Map<String, dynamic>?> chatSend(Map<String, dynamic> payload) {
     return _emitAck('chat:send', payload);
+  }
+
+  Future<Map<String, dynamic>?> flyingSend(Map<String, dynamic> payload) {
+    return _emitAck('flying:send', payload);
   }
 
   Future<Map<String, dynamic>?> dmSend(Map<String, dynamic> payload) {
@@ -894,6 +911,7 @@ class RoomRealtimeSocket {
     onSnapshot = null;
     onGlobalWin = null;
     onGlobalBigGift = null;
+    onGlobalFlyingMessage = null;
     _pendingRoomId = null;
     _pendingUser = null;
     _joinedRoomId = null;

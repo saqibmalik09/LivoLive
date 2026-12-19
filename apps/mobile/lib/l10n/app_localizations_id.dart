@@ -1675,4 +1675,41 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get topBanner_enterRoomConfirm =>
       'Apakah Anda ingin masuk ke room ini?';
+
+  @override
+  String get flying_roomMessage => 'Pesan room';
+
+  @override
+  String get flying_globalMessage => 'Pesan terbang global';
+
+  @override
+  String get flying_saySomething => 'Tulis sesuatu';
+
+  @override
+  String get flying_sent => 'Pesan terbang terkirim';
+
+  @override
+  String get flying_hostOnly =>
+      'Hanya host room yang dapat mengirim pesan terbang';
+
+  @override
+  String get flying_disabled => 'Pesan terbang sedang nonaktif';
+
+  @override
+  String get flying_notConfigured => 'Banner terbang belum diatur';
+
+  @override
+  String get flying_insufficient => 'Koin tidak cukup';
+
+  @override
+  String get flying_wait => 'Tunggu sebelum mengirim pesan terbang lagi';
+
+  @override
+  String get flying_tooLong => 'Pesan terlalu panjang';
+
+  @override
+  String get flying_banned => 'Akun ini tidak dapat mengirim pesan terbang';
+
+  @override
+  String get flying_failed => 'Pesan terbang gagal dikirim';
 }

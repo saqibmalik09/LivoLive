@@ -660,5 +660,17 @@
   "blacklist_noRoom": "ليس لديك غرفة بعد",
   "chat_blockedCannotMessage": "لا يمكنك إرسال أو استقبال رسائل في هذه المحادثة.",
   "topBanner_leaveRoomConfirm": "هل أنت متأكد أنك تريد مغادرة هذه الغرفة؟",
-  "topBanner_enterRoomConfirm": "هل تريد الدخول إلى هذه الغرفة؟"
+  "topBanner_enterRoomConfirm": "هل تريد الدخول إلى هذه الغرفة؟",
+  "flying_roomMessage": "رسالة الغرفة",
+  "flying_globalMessage": "رسالة طائرة عامة",
+  "flying_saySomething": "اكتب شيئاً",
+  "flying_sent": "تم إرسال الرسالة الطائرة",
+  "flying_hostOnly": "يمكن لمضيف الغرفة فقط إرسال رسالة طائرة",
+  "flying_disabled": "الرسالة الطائرة متوقفة",
+  "flying_notConfigured": "شريط الرسالة الطائرة غير جاهز بعد",
+  "flying_insufficient": "العملات غير كافية",
+  "flying_wait": "انتظر قبل إرسال رسالة طائرة أخرى",
+  "flying_tooLong": "الرسالة طويلة جداً",
+  "flying_banned": "هذا الحساب لا يمكنه إرسال رسالة طائرة",
+  "flying_failed": "تعذر إرسال الرسالة الطائرة"
 }

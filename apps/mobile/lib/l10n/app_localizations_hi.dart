@@ -1666,4 +1666,40 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get topBanner_enterRoomConfirm => 'क्या आप इस रूम में जाना चाहते हैं?';
+
+  @override
+  String get flying_roomMessage => 'रूम संदेश';
+
+  @override
+  String get flying_globalMessage => 'ग्लोबल फ्लाइंग मैसेज';
+
+  @override
+  String get flying_saySomething => 'कुछ लिखें';
+
+  @override
+  String get flying_sent => 'फ्लाइंग मैसेज भेज दिया गया';
+
+  @override
+  String get flying_hostOnly => 'फ्लाइंग मैसेज केवल रूम होस्ट भेज सकता है';
+
+  @override
+  String get flying_disabled => 'फ्लाइंग मैसेज बंद है';
+
+  @override
+  String get flying_notConfigured => 'फ्लाइंग बैनर अभी सेट नहीं है';
+
+  @override
+  String get flying_insufficient => 'कॉइन पर्याप्त नहीं हैं';
+
+  @override
+  String get flying_wait => 'अगला फ्लाइंग मैसेज भेजने से पहले प्रतीक्षा करें';
+
+  @override
+  String get flying_tooLong => 'संदेश बहुत लंबा है';
+
+  @override
+  String get flying_banned => 'यह खाता फ्लाइंग मैसेज नहीं भेज सकता';
+
+  @override
+  String get flying_failed => 'फ्लाइंग मैसेज नहीं भेजा जा सका';
 }

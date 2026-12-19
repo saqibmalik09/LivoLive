@@ -649,5 +649,17 @@
   "event_noRewardLastPeriod": "Nenhuma recompensa disponível para o último período de atividade.",
   "home_noRankedRoom": "Nenhuma sala classificada disponível no momento",
   "topBanner_leaveRoomConfirm": "Tem certeza de que deseja sair desta sala?",
-  "topBanner_enterRoomConfirm": "Deseja entrar nesta sala?"
+  "topBanner_enterRoomConfirm": "Deseja entrar nesta sala?",
+  "flying_roomMessage": "Mensagem da sala",
+  "flying_globalMessage": "Mensagem voadora global",
+  "flying_saySomething": "Escreva algo",
+  "flying_sent": "Mensagem voadora enviada",
+  "flying_hostOnly": "Somente o host da sala pode enviar uma mensagem voadora",
+  "flying_disabled": "A mensagem voadora está desativada",
+  "flying_notConfigured": "O banner voador ainda não foi configurado",
+  "flying_insufficient": "Moedas insuficientes",
+  "flying_wait": "Aguarde antes de enviar outra mensagem voadora",
+  "flying_tooLong": "A mensagem é longa demais",
+  "flying_banned": "Esta conta não pode enviar uma mensagem voadora",
+  "flying_failed": "Não foi possível enviar a mensagem voadora"
 }

@@ -33,6 +33,7 @@ import 'package:sk_live/core/theme/app_theme.dart';
 import 'package:sk_live/core/util/app_constants.dart';
 import 'package:sk_live/core/util/svga_cache.dart';
 import 'package:sk_live/core/widgets/big_gift_patti_broadcast_host.dart';
+import 'package:sk_live/core/widgets/global_flying_message_host.dart';
 import 'package:sk_live/core/widgets/dm_gateway_host.dart';
 import 'package:sk_live/core/widgets/force_update_wrapper.dart';
 import 'package:sk_live/core/widgets/global_patti_route_gate.dart';
@@ -225,10 +226,12 @@ class SkLiveApp extends ConsumerWidget {
                   child: LuckyBagWorldBroadcastHost(
                     child: GlobalWinBroadcastHost(
                       child: BigGiftPattiBroadcastHost(
-                        child: DmGatewayHost(
-                          child: MaintenanceGate(
-                            child: ForceUpdateWrapper(
-                              child: child ?? const SizedBox(),
+                        child: GlobalFlyingMessageHost(
+                          child: DmGatewayHost(
+                            child: MaintenanceGate(
+                              child: ForceUpdateWrapper(
+                                child: child ?? const SizedBox(),
+                              ),
                             ),
                           ),
                         ),

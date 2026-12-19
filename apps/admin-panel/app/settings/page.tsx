@@ -287,6 +287,15 @@ export default function SettingsPage() {
         />
 
         <SettingsCard
+          title="Global Flying Message"
+          description="Host flying banner across rooms. Upload image or SVGA, set coin price, replace anytime."
+          icon={Bell}
+          href="/settings/global-flying-message"
+          color="text-amber-300"
+          bg="from-amber-500/20"
+        />
+
+        <SettingsCard
           title="Mid-Feed Banners"
           description="After first 4 room cards on Hot — exact size 1080×320px (separate from top banners)."
           icon={ImageIcon}

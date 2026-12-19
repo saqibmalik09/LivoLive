@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum PattiKind { globalWin, bigGift, entrance }
+enum PattiKind { globalWin, bigGift, entrance, flyingMessage }
 
 class PattiPlaybackGate extends Notifier<PattiKind?> {
   static const _holdTimeout = Duration(seconds: 20);
