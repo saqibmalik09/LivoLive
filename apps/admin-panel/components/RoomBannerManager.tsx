@@ -47,6 +47,12 @@ export function RoomBannerManager({ initialRooms }: { initialRooms: AdminRoomRow
   }
   async function handleUpload(file: File | undefined, kind: "banner" | "bg") {
     if (!file) return;
+    const isGif =
+      file.type === "image/gif" || file.name.toLowerCase().endsWith(".gif");
+    if (kind === "banner" && isGif && file.size > 8 * 1024 * 1024) {
+      alert("GIF must be under 8 MB so the listing banner stays light.");
+      return;
+    }
     setUploading(kind);
     const fd = new FormData();
     fd.append("file", file);
@@ -259,7 +265,7 @@ export function RoomBannerManager({ initialRooms }: { initialRooms: AdminRoomRow
                 <input
                   ref={bannerInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp,image/gif,.gif"
                   className="hidden"
                   onChange={(e) => handleUpload(e.target.files?.[0], "banner")}
                 />

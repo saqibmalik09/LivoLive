@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -176,27 +177,43 @@ class UploadService {
     bool profileIsAvatar = true,
   }) async {
     try {
+      // Android often returns a content URI with a null path. Bytes keep the
+      // original GIF; ImagePicker would flatten it to JPEG.
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['gif'],
-        withData: false,
+        withData: true,
       );
       if (result == null || result.files.isEmpty) return null;
 
-      final path = result.files.single.path;
-      if (path == null || path.isEmpty) return null;
+      final picked = result.files.single;
+      final path = picked.path;
+      Uint8List? bytes = picked.bytes;
+      if ((bytes == null || bytes.isEmpty) && path != null && path.isNotEmpty) {
+        bytes = await File(path).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) return null;
 
       final user = _supabase.auth.currentUser;
       if (user == null) throw 'User not authenticated';
 
-      final file = File(path);
-      final len = await file.length();
       // Keep listing / avatar GIFs bounded (animation + bandwidth).
-      if (len > 8 * 1024 * 1024) {
+      if (bytes.length > 8 * 1024 * 1024) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('GIF must be under 8 MB'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        return null;
+      }
+      if (!_isGifBytes(bytes)) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please pick an animated GIF'),
               backgroundColor: Colors.orange,
             ),
           );
@@ -209,9 +226,9 @@ class UploadService {
 
       await _supabase.storage
           .from(bucket)
-          .upload(
+          .uploadBinary(
             filePath,
-            file,
+            bytes,
             fileOptions: const FileOptions(
               cacheControl: '3600',
               upsert: true,
@@ -239,6 +256,16 @@ class UploadService {
       }
       return null;
     }
+  }
+
+  static bool _isGifBytes(Uint8List bytes) {
+    if (bytes.length < 6) return false;
+    return bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38 &&
+        (bytes[4] == 0x37 || bytes[4] == 0x39) &&
+        bytes[5] == 0x61;
   }
 
   Future<String?> pickRoomBackground(BuildContext context) async {

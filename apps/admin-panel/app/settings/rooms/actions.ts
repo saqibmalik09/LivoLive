@@ -87,8 +87,15 @@ export async function uploadRoomBannerImage(formData: FormData) {
     }
     const originalName = fileEntry instanceof File && fileEntry.name ? fileEntry.name : "room.png";
     const fileType = fileEntry instanceof File ? fileEntry.type : "";
-    const ext = originalName.split(".").pop()?.toLowerCase() || "png";
-    const contentType = fileType || `image/${ext === "jpg" ? "jpeg" : ext}`;
+    const namedExt = originalName.split(".").pop()?.toLowerCase() || "png";
+    const isGif = namedExt === "gif" || fileType.toLowerCase().includes("gif");
+    const ext = isGif ? "gif" : namedExt;
+    const contentType = isGif
+      ? "image/gif"
+      : fileType || `image/${ext === "jpg" ? "jpeg" : ext}`;
+    if (isGif && fileEntry.size > 8 * 1024 * 1024) {
+      throw new Error("GIF must be under 8 MB");
+    }
     const buffer = Buffer.from(await fileEntry.arrayBuffer());
     const safeBase = originalName
       .replace(/\s+/g, "_")

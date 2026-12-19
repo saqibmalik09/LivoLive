@@ -176,7 +176,11 @@ export async function uploadHomeBannerImage(formData: FormData) {
       fileEntry instanceof File && fileEntry.name ? fileEntry.name : "banner.png";
     const fileType = fileEntry instanceof File ? fileEntry.type : "";
     const ext = resolveRankingAssetExtension(originalName, fileType);
-    const contentType = resolveRankingAssetContentType(fileEntry, originalName);
+    const contentType =
+      ext === "gif" ? "image/gif" : resolveRankingAssetContentType(fileEntry, originalName);
+    if (ext === "gif" && fileEntry.size > 8 * 1024 * 1024) {
+      throw new Error("GIF must be under 8 MB");
+    }
     const buffer = Buffer.from(await fileEntry.arrayBuffer());
     const safeBase = originalName
       .replace(/\s+/g, "_")

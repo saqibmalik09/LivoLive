@@ -57,5 +57,7 @@ export function resolveRankingAssetExtension(fileName: string, fileType = ""): s
   const ext = fileName.split(".").pop()?.toLowerCase();
   const allowed = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "svga"]);
   if (ext && allowed.has(ext)) return ext;
+  // Keep animated GIF bytes addressable as .gif so the app skips WebP resize.
+  if (fileType.toLowerCase().includes("gif")) return "gif";
   return "png";
 }

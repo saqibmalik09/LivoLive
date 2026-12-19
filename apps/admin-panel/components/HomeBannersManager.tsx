@@ -80,6 +80,14 @@ export function HomeBannersManager({
     if (!file || !editing) return;
     setUploading(true);
     setSizeWarning(null);
+    const isGif =
+      file.type === "image/gif" || file.name.toLowerCase().endsWith(".gif");
+    if (isGif && file.size > 8 * 1024 * 1024) {
+      alert("GIF must be under 8 MB so the listing banner stays light.");
+      setUploading(false);
+      e.target.value = "";
+      return;
+    }
     try {
       const { width, height } = await readImageSize(file);
       const issue = promoBannerSizeIssue(width, height, placement);
@@ -216,10 +224,10 @@ export function HomeBannersManager({
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <p className="text-sm text-white/50 max-w-2xl">
           {isProfile
-            ? `Profile tab promo carousel. Design at ${sizeSpec.label}.`
+            ? `Profile tab promo carousel. Design at ${sizeSpec.label}. PNG, JPEG, WebP, or animated GIF.`
             : isMid
-              ? `Shown after the first 2 room cards. Design at ${sizeSpec.label}.`
-              : `Top auto-scrolling Hot banners. Design at ${sizeSpec.label}. Higher priority shows first.`}
+              ? `Shown after the first 2 room cards. Design at ${sizeSpec.label}. PNG, JPEG, WebP, or animated GIF.`
+              : `Top auto-scrolling Hot banners. Design at ${sizeSpec.label}. PNG, JPEG, WebP, or animated GIF. Higher priority shows first.`}
         </p>
         <button
           type="button"
@@ -258,7 +266,7 @@ export function HomeBannersManager({
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/jpg"
+                accept="image/png,image/jpeg,image/webp,image/jpg,image/gif,.gif"
                 className="hidden"
                 onChange={handleUpload}
               />

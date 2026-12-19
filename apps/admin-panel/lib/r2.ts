@@ -127,7 +127,12 @@ export async function uploadShopAssetToR2(opts: {
   const uploaded = await uploadToR2(opts);
   const thumbs: string[] = [];
 
-  if (!isRasterContentType(opts.contentType, opts.key)) {
+  const isGif =
+    opts.contentType.toLowerCase().includes("gif") ||
+    opts.key.toLowerCase().endsWith(".gif");
+  // Animated GIF must stay the original file. Static WebP thumbs freeze it,
+  // and the app loads the master URL for .gif covers and banners.
+  if (!isRasterContentType(opts.contentType, opts.key) || isGif) {
     return { ...uploaded, thumbs };
   }
 

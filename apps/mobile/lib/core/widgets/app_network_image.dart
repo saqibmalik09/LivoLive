@@ -230,7 +230,8 @@ ImageProvider<Object> _decodedProvider(
 /// Decoded room cover at [cacheWidth]. Same key the discovery card paints.
 ImageProvider<Object> roomCoverImageProvider(String imageUrl, int cacheWidth) {
   final url = roomCoverCacheKey(imageUrl, cacheWidth);
-  final isGif = MediaUrlUtil.isGifUrl(imageUrl);
+  final isGif =
+      MediaUrlUtil.isGifUrl(imageUrl) || MediaUrlUtil.isGifUrl(url);
   return _decodedProvider(
     url,
     cacheKey: url,
@@ -299,17 +300,20 @@ void retainImageGroup(
   final next = <_RetainedCover>[];
   for (final raw in urls) {
     final rewritten = SupabaseImageTransform.rewriteStorageHost(raw);
-    final transformed =
-        SupabaseImageTransform.url(
-          rewritten,
-          width: transformWidth,
-          height: transformHeight,
-        ) ??
-        rewritten;
+    // Same GIF rule as AppNetworkImage: transform / ResizeImage freezes frames.
+    final isGif = MediaUrlUtil.isGifUrl(rewritten);
+    final transformed = isGif
+        ? rewritten
+        : (SupabaseImageTransform.url(
+              rewritten,
+              width: transformWidth,
+              height: transformHeight,
+            ) ??
+            rewritten);
     final stream = _decodedProvider(
       transformed,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
+      memCacheWidth: isGif ? null : memCacheWidth,
+      memCacheHeight: isGif ? null : memCacheHeight,
     ).resolve(ImageConfiguration.empty);
     final listener = ImageStreamListener((info, _) {
       info.dispose();
