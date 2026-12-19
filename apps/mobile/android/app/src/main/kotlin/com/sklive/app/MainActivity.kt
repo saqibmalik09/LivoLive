@@ -17,7 +17,11 @@ class MainActivity : FlutterActivity() {
         // Overlay isolate only — must not replace mainEngine or bubble_removed
         // delivery to the main Dart isolate will be lost.
         RoomBubbleChannel.register(this, flutterEngine)
-        RoomBgmChannel.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        RoomBgmChannel.register(
+            applicationContext,
+            flutterEngine.dartExecutor.binaryMessenger,
+            flutterEngine,
+        )
         registerOverlayEngineBubbleChannel()
     }
 

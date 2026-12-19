@@ -9621,6 +9621,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 title: _isMuted
                     ? context.l10n.room_unmute
                     : context.l10n.room_mute,
+                centered: true,
+                onLight: true,
                 onTap: () {
                   Navigator.pop(context);
                   _toggleMic();
@@ -9629,6 +9631,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               _buildSeatOption(
                 icon: Iconsax.user,
                 title: context.l10n.room_viewProfile,
+                centered: true,
+                onLight: true,
                 onTap: () {
                   Navigator.pop(context);
                   final uid = seat['user_id'].toString();
@@ -9643,6 +9647,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 icon: Iconsax.logout,
                 title: context.l10n.room_leaveMic,
                 color: Colors.redAccent,
+                centered: true,
+                onLight: true,
                 onTap: () {
                   Navigator.pop(context);
                   _leaveSeat(index);
@@ -9753,7 +9759,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         fontWeight: FontWeight.w500,
       ),
     );
-    // Host/cohost empty-seat actions: no icons, text dead-center.
+    // Seat sheet actions: no icons, text dead-center.
     if (centered) {
       return Material(
         color: Colors.transparent,

@@ -171,9 +171,10 @@ internal class LiveBgmMixer {
                 } catch (_: Throwable) {
                     null
                 }
+                val filePath = uri.path
                 when {
                     pfd != null -> ex.setDataSource(pfd.fileDescriptor)
-                    scheme == "file" && !uri.path.isNullOrBlank() -> ex.setDataSource(uri.path)
+                    scheme == "file" && !filePath.isNullOrBlank() -> ex.setDataSource(filePath)
                     else -> ex.setDataSource(ctx, uri, null)
                 }
             }
@@ -491,7 +492,7 @@ internal class LiveBgmMixer {
             )
             if (min <= 0) return null
             val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .apply {
                     if (Build.VERSION.SDK_INT >= 29) {

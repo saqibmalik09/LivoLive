@@ -82,6 +82,7 @@ class RoomSharedAudioSyncController {
   bool _halted = false;
   bool _mixing = false;
   String? _lastMixError;
+  String? _localPlayPath;
   bool _nearEndArmed = true;
   bool _naturalCompleteFired = false;
   Timer? _positionTimer;
@@ -419,8 +420,19 @@ class RoomSharedAudioSyncController {
     }
   }
 
+  Future<bool> _waitMixerReady() async {
+    final deadline = DateTime.now().add(const Duration(milliseconds: 1500));
+    while (DateTime.now().isBefore(deadline)) {
+      if (!await RoomBgmMixer.instance.isActive()) return false;
+      if (await RoomBgmMixer.instance.position() > 0.02) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return RoomBgmMixer.instance.isActive();
+  }
+
   Future<void> _stopMixer() async {
     _mixing = false;
+    _localPlayPath = null;
     _stopPositionTimer();
     await RoomBgmMixer.instance.stop();
     await OrbitVoiceSessionService.setBgmMixActive(false);
@@ -444,6 +456,15 @@ class RoomSharedAudioSyncController {
       _lastMixError = 'Could not play this song';
       return false;
     }
+    final ready = await _waitMixerReady();
+    if (!ready) {
+      await RoomBgmMixer.instance.stop();
+      await OrbitVoiceSessionService.setBgmMixActive(false);
+      await _holdManagerBgmGrant(false);
+      _lastMixError = 'Could not play this song';
+      return false;
+    }
+    _localPlayPath = path;
     _mixing = true;
     _resetNaturalCompleteGuards();
     final dur = await RoomBgmMixer.instance.duration();
@@ -639,7 +660,14 @@ class RoomSharedAudioSyncController {
     final willPlay = !current.isPlaying;
     if (_mixing || isUploader) {
       if (willPlay) {
-        await RoomBgmMixer.instance.resume();
+        final live = await RoomBgmMixer.instance.isActive();
+        final path = _localPlayPath;
+        if (!live && path != null && path.isNotEmpty) {
+          final restarted = await _startMixer(path, seek: pos);
+          if (!restarted) return;
+        } else {
+          await RoomBgmMixer.instance.resume();
+        }
         _startHeartbeatTimer();
         _startPositionTimer();
       } else {

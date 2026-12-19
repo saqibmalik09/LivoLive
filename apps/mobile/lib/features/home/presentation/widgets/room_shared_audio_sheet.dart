@@ -100,22 +100,13 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     final error = await _queue.playForRoom(file);
     if (!mounted) return;
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error),
-          backgroundColor: error.contains('already playing')
-              ? Colors.orangeAccent
-              : Colors.redAccent,
-        ),
+      _showPlayMessage(
+        error,
+        error: !error.contains('already playing'),
       );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Now playing for room: ${file.name}'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    _showPlayMessage('Now playing for room: ${file.name}');
   }
 
   Future<void> _playQueueAt(int index) async {
@@ -124,32 +115,24 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     final error = await _queue.playQueueAt(index);
     if (!mounted) return;
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error),
-          backgroundColor: error.contains('already playing')
-              ? Colors.orangeAccent
-              : Colors.redAccent,
-        ),
+      _showPlayMessage(
+        error,
+        error: !error.contains('already playing'),
       );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Now playing for room: ${items[index].name}'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    _showPlayMessage('Now playing for room: ${items[index].name}');
   }
 
-  Future<void> _preview(DeviceAudioEntry file) async {
-    await _queue.togglePreview(file);
-    final label = _queue.activityLabel.value;
-    if (!mounted || label == null || !label.startsWith('Could not preview')) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(label), backgroundColor: Colors.redAccent),
+  void _showPlayMessage(String text, {bool error = false}) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: error ? Colors.redAccent : null,
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 
@@ -282,8 +265,6 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                     _queue.uploading,
                     _queue.uploadingName,
                     _queue.uploadingPath,
-                    _queue.previewingPath,
-                    _queue.previewPlaying,
                     _queue.activityLabel,
                     _sync.session,
                   ]),
@@ -427,8 +408,6 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     final isRoomTrack =
         current && session != null && session.title == file.name;
     final isLoading = _queue.isUploading(file);
-    final isPreviewing =
-        _queue.previewingPath.value == file.path && _queue.previewPlaying.value;
     final nextIdx = RoomSharedAudioQueueLogic.nextIndex(
       currentIndex: _queue.currentIndex.value,
       length: _queue.queue.value.length,
@@ -488,16 +467,6 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                tooltip: 'Preview',
-                onPressed: isLoading ? null : () => _preview(file),
-                icon: Icon(
-                  isPreviewing
-                      ? Icons.stop_circle_outlined
-                      : Icons.headphones_rounded,
-                  color: isPreviewing ? Colors.orange.shade800 : _inkMuted,
-                ),
-              ),
               IconButton(
                 tooltip: 'Play for room',
                 onPressed: isLoading ? null : () => _playQueueAt(index),
@@ -641,9 +610,8 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   Widget _buildLibraryTile(DeviceAudioEntry file) {
     final isLoading = _queue.isUploading(file);
     final inQueue = _queue.queue.value.contains(file);
-    final isPreviewing =
-        _queue.previewingPath.value == file.path && _queue.previewPlaying.value;
-    final canStart = _sync.canAdd && !_queue.uploading.value;
+    final canStart =
+        (_sync.canAdd || _sync.isUploader) && !_queue.uploading.value;
     final subtitle = [
       _formatDuration(file.durationMs),
       _formatSize(file.size),
@@ -698,16 +666,6 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: 'Preview',
-              onPressed: isLoading ? null : () => _preview(file),
-              icon: Icon(
-                isPreviewing
-                    ? Icons.stop_circle_outlined
-                    : Icons.headphones_rounded,
-                color: isPreviewing ? Colors.orange.shade800 : _inkMuted,
-              ),
-            ),
             IconButton(
               tooltip: inQueue ? 'In queue' : 'Add to queue',
               onPressed: inQueue ? null : () => _queue.addToQueue(file),

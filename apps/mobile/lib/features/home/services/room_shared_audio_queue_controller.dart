@@ -250,7 +250,7 @@ class RoomSharedAudioQueueController {
   Future<String?> playForRoom(DeviceAudioEntry file) async {
     final qi = queue.value.indexWhere((e) => e.path == file.path);
     if (qi >= 0) currentIndex.value = qi;
-    return _playFile(file, allowReplaceOwnTrack: false);
+    return _playFile(file, allowReplaceOwnTrack: _sync.isUploader);
   }
 
   Future<String?> playQueueAt(int index) async {
@@ -304,8 +304,9 @@ class RoomSharedAudioQueueController {
       activityLabel.value = null;
       return null;
     } catch (e) {
+      activityLabel.value = null;
       final raw = e.toString().replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
-      return 'Failed: $raw';
+      return raw;
     }
   }
 

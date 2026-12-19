@@ -32,8 +32,8 @@ class HomeRefRoomCard extends StatelessWidget {
 
   /// Slight overscale so CDN frames with padding still hug the cover.
   static const double listingFrameScale = 1.14;
-  /// Hot grid — larger so ornate frames read clearly on small cards.
-  static const double listingFrameScaleHot = listingFrameScale * 1.30;
+  /// Hot grid uses the same hug scale so the frame matches the card width.
+  static const double listingFrameScaleHot = listingFrameScale;
 
   static double scaleOf(BuildContext context) =>
       MediaQuery.sizeOf(context).width / designWidth;

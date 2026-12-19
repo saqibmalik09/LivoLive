@@ -4,8 +4,9 @@ import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/svga_player_muted.dart';
 
 /// Cover frame overlay for Hot / Party listing cards only (never seat avatars).
-/// Prefers a static image for scroll smoothness; plays SVGA when that is the
-/// only asset. [scale] overscales so CDN frames with inner padding hug the cover.
+/// Plays the SVGA when the room has one, so a listing preview cannot hide the
+/// cover. Falls back to the static image when there is no SVGA.
+/// [scale] overscales so CDN frames with inner padding hug the cover.
 class RoomListingCoverFrame extends StatelessWidget {
   const RoomListingCoverFrame({
     super.key,
@@ -86,27 +87,31 @@ class RoomListingCoverFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final svga = svgaUrl?.trim() ?? '';
     final image = frameUrl?.trim() ?? '';
-    // Prefer static image in the feed; SVGA only when there is no image.
-    final playSvga =
-        image.isEmpty && svga.isNotEmpty && MediaUrlUtil.isSvgaUrl(svga);
+    // SVGA sprites keep a transparent center. A listing PNG saved from a
+    // transparency preview is opaque and covers the room photo.
+    final playSvga = svga.isNotEmpty && MediaUrlUtil.isSvgaUrl(svga);
 
     if (!playSvga && image.isEmpty) return const SizedBox.shrink();
 
     Widget frame;
     if (playSvga) {
-      frame = SVGAPlayerMuted(resUrl: svga, fit: BoxFit.fill);
+      frame = SizedBox.expand(
+        child: SVGAPlayerMuted(resUrl: svga, fit: BoxFit.fill),
+      );
     } else {
-      frame = AppNetworkImage(
-        imageUrl: image,
-        fit: BoxFit.fill,
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        gaplessPlayback: true,
-        // Bound decode for feed cards — keeps Hot scroll smooth.
-        transformWidth: 512,
-        transformHeight: 512,
-        memCacheWidth: 512,
-        memCacheHeight: 512,
+      frame = SizedBox.expand(
+        child: AppNetworkImage(
+          imageUrl: image,
+          fit: BoxFit.fill,
+          fadeInDuration: Duration.zero,
+          fadeOutDuration: Duration.zero,
+          gaplessPlayback: true,
+          // Bound decode for feed cards — keeps Hot scroll smooth.
+          transformWidth: 512,
+          transformHeight: 512,
+          memCacheWidth: 512,
+          memCacheHeight: 512,
+        ),
       );
     }
 

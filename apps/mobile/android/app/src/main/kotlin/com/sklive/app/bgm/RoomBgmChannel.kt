@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -19,10 +20,12 @@ internal object RoomBgmChannel {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var attachedTo: Any? = null
     @Volatile private var appContext: Context? = null
+    @Volatile private var mainEngine: FlutterEngine? = null
     @Volatile private var eventSink: EventChannel.EventSink? = null
 
-    fun register(context: Context, messenger: BinaryMessenger) {
+    fun register(context: Context, messenger: BinaryMessenger, engine: FlutterEngine) {
         appContext = context.applicationContext
+        mainEngine = engine
         mixer.onEnded = { emit("ended") }
         mixer.onFailed = { emit("failed") }
         MethodChannel(messenger, METHOD).setMethodCallHandler { call, result ->
@@ -101,10 +104,23 @@ internal object RoomBgmChannel {
         }
     }
 
+    private fun webRtcPlugin(): FlutterWebRTCPlugin? {
+        val fromEngine = mainEngine?.plugins?.get(FlutterWebRTCPlugin::class.java)
+        if (fromEngine is FlutterWebRTCPlugin) return fromEngine
+        return FlutterWebRTCPlugin.sharedSingleton
+    }
+
     private fun attachProcessor(): Boolean {
         return try {
-            val plugin = FlutterWebRTCPlugin.sharedSingleton ?: return false
-            val controller = plugin.audioProcessingController ?: return false
+            if (attachedTo is com.cloudwebrtc.webrtc.audio.AudioProcessingController) {
+                return true
+            }
+            val plugin = webRtcPlugin() ?: return false
+            val controller = try {
+                plugin.audioProcessingController
+            } catch (_: Throwable) {
+                null
+            } ?: return false
             if (attachedTo !== controller) {
                 val previous = attachedTo
                 if (previous is com.cloudwebrtc.webrtc.audio.AudioProcessingController) {

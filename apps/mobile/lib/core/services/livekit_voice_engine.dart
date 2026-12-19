@@ -438,20 +438,38 @@ class LiveKitVoiceEngine implements VoiceEngine {
         return false;
       }
     }
-    final attached = await RoomBgmMixer.instance.attach();
-    if (!attached) {
-      _bgmHold = false;
-      return false;
-    }
+    // Hold first so a muted host can publish the capture track the mixer
+    // writes into. Attach after that track exists — WebRTC processing is
+    // otherwise missing and Play fails with no room audio.
     _bgmHold = true;
-    // Off-seat music must not carry the host voice, even if the UI mic is open.
     await RoomBgmMixer.instance.setMicMuted(!(_micIntent && canPublishNow));
     if (!hasLiveMicTrack) {
       final ok = await setMicEnabled(true);
       if (!ok) {
+        final deadline = DateTime.now().add(const Duration(seconds: 1));
+        while (!hasLiveMicTrack && DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+      if (!hasLiveMicTrack) {
         _bgmHold = false;
         return false;
       }
+    }
+    var attached = await RoomBgmMixer.instance.attach();
+    if (!attached) {
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (!attached && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        attached = await RoomBgmMixer.instance.attach();
+      }
+    }
+    if (!attached) {
+      _bgmHold = false;
+      if (!_micIntent || !canPublishNow) {
+        await setMicEnabled(false);
+      }
+      return false;
     }
     return true;
   }
