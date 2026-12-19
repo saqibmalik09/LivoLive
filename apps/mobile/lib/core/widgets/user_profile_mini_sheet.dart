@@ -67,24 +67,9 @@ class UserProfileMiniSheet {
   }) {
     if (userId.isEmpty) return Future.value();
 
-    // Warm profile + card media while the sheet animates open (cuts SVGA wait).
+    // Warm the profile while the sheet animates open.
     final container = ProviderScope.containerOf(context);
-    unawaited(
-      container.read(equippedProfileCardMediaProvider(userId).future).then(
-        prefetchVipCardMedia,
-      ),
-    );
-    unawaited(
-      container.read(publicUserProfileProvider(userId).future).then((user) {
-        final level = (user?['vip_level'] as num?)?.toInt() ?? 0;
-        if (level <= 0) return;
-        unawaited(
-          container
-              .read(vipCardMediaProvider(level).future)
-              .then(prefetchVipCardMedia),
-        );
-      }),
-    );
+    unawaited(container.read(publicUserProfileProvider(userId).future));
 
     return showModalBottomSheet<void>(
       context: context,
@@ -150,12 +135,6 @@ class _UserProfileMiniSheetBodyState
   @override
   void initState() {
     super.initState();
-    // Start card fetch immediately — do not wait for profile paint.
-    unawaited(
-      ref.read(equippedProfileCardMediaProvider(userId).future).then(
-        prefetchVipCardMedia,
-      ),
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(recordProfileVisit(widget.userId));
@@ -189,15 +168,10 @@ class _UserProfileMiniSheetBodyState
   Widget build(BuildContext context) {
     final userAsync = ref.watch(publicUserProfileProvider(userId));
 
-    final earlyCard =
-        ref.watch(equippedProfileCardMediaProvider(userId)).valueOrNull;
-
     return userAsync.when(
       skipLoadingOnReload: true,
       skipLoadingOnRefresh: true,
       loading: () => _OuterCard(
-        expectVipCard: earlyCard?.hasAny == true,
-        vipCard: earlyCard,
         child: const SizedBox(
           height: 160,
           child: Center(
@@ -254,32 +228,9 @@ class _UserProfileMiniSheetBodyState
         : null;
     final familyName = family?['name']?.toString().trim() ?? '';
 
-    // Equipped wins; while equipped is still loading, show pack card immediately
-    // so the sheet is not blocked on the inventory round-trip.
-    final equippedCard = ref.watch(equippedProfileCardMediaProvider(userId));
-    final packCard = vipLevel > 0
-        ? ref.watch(vipCardMediaProvider(vipLevel))
-        : const AsyncValue<VipCardMedia?>.data(null);
-    final VipCardMedia? vipCard;
-    if (equippedCard.valueOrNull?.hasAny == true) {
-      vipCard = equippedCard.valueOrNull;
-    } else if (equippedCard.isLoading) {
-      vipCard = packCard.valueOrNull;
-    } else {
-      vipCard = packCard.valueOrNull;
-    }
-    if (vipCard != null) prefetchVipCardMedia(vipCard);
-
-    final hasVipCard = vipCard?.hasAny == true;
-    // VIP users never flash the plain cream card while media catches up.
-    final expectVipCard = vipLevel > 0 || hasVipCard;
-
     return _OuterCard(
-      expectVipCard: expectVipCard,
-      vipCard: vipCard,
       child: Padding(
-        // Extra top inset so avatar / name sit inside the VIP frame hole.
-        padding: EdgeInsets.fromLTRB(16, expectVipCard ? 36 : 22, 16, 14),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 14),
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Column(
@@ -492,20 +443,12 @@ class _OuterCard extends StatelessWidget {
   const _OuterCard({
     required this.child,
     this.topTrailing,
-    this.vipCard,
-    this.expectVipCard = false,
   });
 
   final Widget child;
   final Widget? topTrailing;
-  /// Equipped / VIP pack profile-card — full modal art with content on top.
-  final VipCardMedia? vipCard;
-  /// True when this user is VIP / has a card — never show the plain sheet fill.
-  final bool expectVipCard;
 
   static const _radius = BorderRadius.vertical(top: Radius.circular(28));
-  /// Room for crown / wings above the card — must stay visible (no top crop).
-  static const double _wingOverflow = 96;
 
   /// Same teal → mint → white as [RoomPrivateMessagesSheet].
   static const _cream = LinearGradient(
@@ -523,51 +466,31 @@ class _OuterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasVipArt = vipCard?.hasAny == true;
-    final useVipChrome = expectVipCard || hasVipArt;
-
-    return Padding(
-      // Leave headroom so wing/crown ornaments are not clipped by the sheet.
-      padding: EdgeInsets.only(top: useVipChrome ? _wingOverflow : 0),
-      child: SizedBox(
-        width: double.infinity,
-        child: Stack(
-          alignment: Alignment.topCenter,
-          clipBehavior: Clip.none,
-          children: [
-            // Same teal → mint → white fill as the messaging sheet.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  borderRadius: _radius,
-                  gradient: _cream,
-                ),
+    return SizedBox(
+      width: double.infinity,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                borderRadius: _radius,
+                gradient: _cream,
               ),
             ),
-            // VIP Card art — full sheet size behind profile contents.
-            if (hasVipArt)
-              Positioned(
-                top: -_wingOverflow,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  child: _VipCardArtFill(vipCard: vipCard!),
-                ),
-              ),
-            // Profile contents on top of the VIP card.
-            ClipRRect(
-              borderRadius: _radius,
-              child: child,
+          ),
+          ClipRRect(
+            borderRadius: _radius,
+            child: child,
+          ),
+          if (topTrailing != null)
+            Positioned(
+              top: 10,
+              right: 12,
+              child: topTrailing!,
             ),
-            if (topTrailing != null)
-              Positioned(
-                top: useVipChrome ? 14 : 10,
-                right: 12,
-                child: topTrailing!,
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

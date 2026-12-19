@@ -58,6 +58,7 @@ class _RoomCoverFrameSheetState extends ConsumerState<RoomCoverFrameSheet> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -190,6 +191,7 @@ class _RoomCoverFrameSheetState extends ConsumerState<RoomCoverFrameSheet> {
   Future<void> _purchaseAndEquip(_CoverFrameRow row) async {
     if (_busy) return;
     setState(() => _busy = true);
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final client = Supabase.instance.client;
       if (!row.owned) {
@@ -200,7 +202,7 @@ class _RoomCoverFrameSheetState extends ConsumerState<RoomCoverFrameSheet> {
         if (res is Map && res['success'] != true) {
           throw Exception(res['message'] ?? 'Purchase failed');
         }
-        ref.invalidate(userProfileProvider);
+        container.invalidate(userProfileProvider);
       }
 
       final uid = client.auth.currentUser?.id;
@@ -234,7 +236,11 @@ class _RoomCoverFrameSheetState extends ConsumerState<RoomCoverFrameSheet> {
         throw Exception(apply['message'] ?? 'Equip failed');
       }
 
-      widget.onChanged?.call();
+      try {
+        widget.onChanged?.call();
+      } catch (e) {
+        debugPrint('[CoverFrame] onChanged failed: $e');
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -267,7 +273,11 @@ class _RoomCoverFrameSheetState extends ConsumerState<RoomCoverFrameSheet> {
       if (res is Map && res['success'] != true) {
         throw Exception(res['message'] ?? 'Clear failed');
       }
-      widget.onChanged?.call();
+      try {
+        widget.onChanged?.call();
+      } catch (e) {
+        debugPrint('[CoverFrame] onChanged failed: $e');
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

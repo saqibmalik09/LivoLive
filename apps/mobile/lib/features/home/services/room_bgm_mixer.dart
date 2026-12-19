@@ -87,10 +87,14 @@ class RoomBgmMixer {
     } catch (_) {}
   }
 
-  Future<void> setMicMuted(bool muted) async {
+  Future<bool> setMicMuted(bool muted) async {
     try {
       await _methods.invokeMethod<void>('setMicMuted', {'muted': muted});
-    } catch (_) {}
+      return true;
+    } catch (e) {
+      debugPrint('[RoomBgm] setMicMuted failed: $e');
+      return false;
+    }
   }
 
   Future<void> setLoop(bool loop) async {

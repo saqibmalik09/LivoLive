@@ -378,6 +378,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
   ) async {
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
+    final container = ProviderScope.containerOf(context, listen: false);
 
     try {
       if (currentlyEquipped) {
@@ -460,10 +461,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
         }
       }
 
-      if (mounted) {
-        await refreshUserInventoryCaches(ref, widget.userId);
-        ref.invalidate(publicUserProfileProvider(widget.userId));
+      await refreshUserInventoryCaches(container, widget.userId);
+      container.invalidate(publicUserProfileProvider(widget.userId));
 
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(

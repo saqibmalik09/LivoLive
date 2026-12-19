@@ -65,6 +65,10 @@ class OrbitVoiceSessionService {
   static bool get canPublishNow => _e.canPublishNow;
   static bool get hasMicPublication => _e.hasMicPublication;
   static bool get hasLiveMicTrack => _e.hasLiveMicTrack;
+  static bool get bgmMixHolding {
+    final engine = _e;
+    return engine is LiveKitVoiceEngine && engine.bgmMixHolding;
+  }
   static bool get speakerOn => _e.speakerOn;
   static double get remoteVolume => _e.remoteVolume;
   static bool get remoteAudioMuted => _e.remoteAudioMuted;

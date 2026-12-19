@@ -2105,14 +2105,19 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           final seatChanged = prevMy != _mySeatIndex;
           final muteChanged = prevMuted != _isMuted;
           if (_useOrbitVoice) {
+            final mutedLeak =
+                _isMuted &&
+                OrbitVoiceSessionService.hasLiveMicTrack &&
+                !OrbitVoiceSessionService.bgmMixHolding;
             final inSync =
                 OrbitVoiceSessionService.isConnected &&
                 _orbitCanPublish &&
-                _isLocalPublishing == !_isMuted;
+                _isLocalPublishing == !_isMuted &&
+                !mutedLeak;
             if (!seatChanged && inSync) {
               debugPrint('[ORBIT] snapshot heal skip — already in sync');
             } else if (!seatChanged &&
-                muteChanged &&
+                (muteChanged || mutedLeak) &&
                 OrbitVoiceSessionService.isConnected &&
                 _orbitCanPublish) {
               unawaited(
@@ -2124,11 +2129,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               );
             } else if (seatChanged ||
                 muteChanged ||
+                mutedLeak ||
                 (!_isLocalPublishing && !_isMuted)) {
               _scheduleVoiceHeal(
                 seatChanged
                     ? 'gateway_seat_changed'
-                    : (muteChanged
+                    : (muteChanged || mutedLeak
                           ? 'gateway_mute_changed'
                           : 'gateway_republish'),
               );
@@ -3195,8 +3201,19 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF1A1A2E),
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF0FAE9A),
+              Color(0xFF5FCBBA),
+              Color(0xFFC9EEE4),
+              Color(0xFFEEF9F5),
+              Color(0xFFFFFFFF),
+            ],
+            stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -3205,7 +3222,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             Text(
               username,
               style: const TextStyle(
-                color: Colors.white,
+                color: Color(0xFF0F3D38),
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
               ),
@@ -3220,7 +3237,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       Navigator.pop(context);
                       _openPrivateChat(userId, username, avatarUrl: avatarUrl);
                     },
-              color: isSelf ? Colors.white24 : null,
+              color: isSelf ? const Color(0x660F3D38) : null,
             ),
             _buildSeatOption(
               icon: Iconsax.user,
@@ -5022,10 +5039,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       }
       return;
     }
+    final mutedLeak =
+        _isMuted &&
+        OrbitVoiceSessionService.hasLiveMicTrack &&
+        !OrbitVoiceSessionService.bgmMixHolding;
     if (_useOrbitVoice &&
         OrbitVoiceSessionService.isConnected &&
         _orbitCanPublish &&
         _isLocalPublishing == !_isMuted &&
+        !mutedLeak &&
         (_isMuted || OrbitVoiceSessionService.hasLiveMicTrack)) {
       debugPrint('[ORBIT] heal skip ($reason) — already in sync');
       unawaited(
@@ -5873,6 +5895,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     } else {
       _localUnmuteGuardUntil = null;
       _localMuteGuardUntil = DateTime.now().add(const Duration(seconds: 8));
+      // Stop the published voice before the seat ack. Waiting for the
+      // gateway left the mic live, and a seat-sit unmute still in flight
+      // could reopen it after this tap.
+      OrbitVoiceSessionService.setMicIntent(false);
+      await _stopLocalPublishTracked();
     }
 
     final broadcastOk = await _broadcastSeatAction(
@@ -5924,7 +5951,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     if (!newMuteState) {
       unawaited(_startSpeaking(true));
-    } else {
+    } else if (OrbitVoiceSessionService.hasLiveMicTrack &&
+        !OrbitVoiceSessionService.bgmMixHolding) {
       await _stopLocalPublishTracked();
     }
 
@@ -9502,16 +9530,24 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     if (!mounted) return;
 
-    // Empty-seat host/cohost sheet: white surface + centered labels.
-    final emptySeatSheet = !isOccupied;
-
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
-        decoration: BoxDecoration(
-          color: emptySeatSheet ? Colors.white : const Color(0xFF1A1A2E),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF0FAE9A),
+              Color(0xFF5FCBBA),
+              Color(0xFFC9EEE4),
+              Color(0xFFEEF9F5),
+              Color(0xFFFFFFFF),
+            ],
+            stops: [0.0, 0.12, 0.32, 0.58, 1.0],
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -9705,9 +9741,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     VoidCallback? onTap,
     Color? color,
     bool centered = false,
-    bool onLight = false,
+    bool onLight = true,
   }) {
-    final fg = color ?? (onLight ? const Color(0xFF1A1A1A) : Colors.white);
+    final fg = color ?? (onLight ? const Color(0xFF0F3D38) : Colors.white);
     final label = Text(
       title,
       textAlign: TextAlign.center,
@@ -9951,7 +9987,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             !_isMuted &&
             _mySeatIndex == index) {
           final ok = await OrbitVoiceSessionService.setMicEnabled(true);
-          if (ok && mounted && !_isMuted && _mySeatIndex == index) {
+          if (!mounted || _isMuted || _mySeatIndex != index) {
+            await OrbitVoiceSessionService.setMicEnabled(false);
+            return;
+          }
+          if (ok) {
             _orbitCanPublish = true;
             _isLocalPublishing = true;
             setState(() {});
@@ -13990,15 +14030,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   Future<void> _showCoverFrameSheet() async {
     final cover =
         (_roomData?['image_url'] ?? widget.room['image_url'])?.toString();
+    // Cover frame is a full route, so the room can auto-minimize and dispose
+    // while this page is still open. Refresh through the container, not ref.
+    final container = ProviderScope.containerOf(context, listen: false);
     await RoomCoverFrameSheet.show(
       context,
       roomId: widget.room['id'].toString(),
       roomCoverUrl: cover,
       onChanged: () {
-        _fetchRoomDetails();
+        if (mounted) _fetchRoomDetails();
         // Push frame onto Hot list for this device on next paint.
         unawaited(
-          ref.read(discoveryRoomsPaginationProvider.notifier).refresh(),
+          container.read(discoveryRoomsPaginationProvider.notifier).refresh(),
         );
       },
     );

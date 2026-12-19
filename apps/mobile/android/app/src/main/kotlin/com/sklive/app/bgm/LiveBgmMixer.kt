@@ -141,10 +141,10 @@ internal class LiveBgmMixer {
         int16: Boolean,
     ) {
         val ch = channels.coerceAtLeast(1)
-        if (frames <= 0 || frames > MAX_PULL) return
         if (micMuted) {
-            if (int16) zero16(buffer, frames * ch) else zeroFloat(buffer, frames * ch)
+            if (int16) zero16(buffer, buffer.remaining() / 2) else zeroFloat(buffer, buffer.remaining() / 4)
         }
+        if (frames <= 0 || frames > MAX_PULL) return
         if (!running.get() || paused || !primed.get()) return
         if (pullRing(pull, frames, sampleRate.coerceAtLeast(8_000)) != frames) return
         mixedFrames += frames.toLong() * RING_HZ / sampleRate.coerceAtLeast(8_000)

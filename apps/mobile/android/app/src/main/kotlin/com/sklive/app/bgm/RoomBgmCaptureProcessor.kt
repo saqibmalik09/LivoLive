@@ -35,6 +35,14 @@ internal class RoomBgmCaptureProcessor(
             buffer.order(ByteOrder.nativeOrder())
             val bytes = buffer.remaining()
             if (bytes <= 0 || numFrames <= 0) return
+            // Mute must silence the whole capture frame even when the
+            // layout does not match the mixer. Music is mixed after this.
+            if (mixer.micMuted) {
+                zeroFrame(buffer)
+                buffer.position(pos)
+                buffer.limit(limit)
+                buffer.order(ByteOrder.nativeOrder())
+            }
             val channels = numChannels.coerceAtLeast(1)
             // JNI capture-post passes channel-0 PCM. Full-band 48 kHz is
             // 480 frames; some builds expose split bands (numBands * 160).
@@ -71,6 +79,18 @@ internal class RoomBgmCaptureProcessor(
         } finally {
             buffer.position(pos)
             buffer.limit(limit)
+        }
+    }
+
+    private fun zeroFrame(buffer: ByteBuffer) {
+        val n = buffer.remaining()
+        if (n <= 0) return
+        val zeros = ByteArray(minOf(n, 512))
+        var left = n
+        while (left > 0) {
+            val w = minOf(left, zeros.size)
+            buffer.put(zeros, 0, w)
+            left -= w
         }
     }
 

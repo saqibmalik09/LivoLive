@@ -483,13 +483,16 @@ void invalidateUserInventoryCaches(
   }
 }
 
-Future<void> refreshUserInventoryCaches(WidgetRef ref, String userId) async {
-  invalidateUserInventoryCaches(ref.invalidate, userId);
+Future<void> refreshUserInventoryCaches(
+  ProviderContainer container,
+  String userId,
+) async {
+  invalidateUserInventoryCaches(container.invalidate, userId);
 
   final frame = await fetchUserEquippedFrame(userId);
   final entrance = await fetchUserBestEntranceAssets(userId);
   final backpack = await fetchUserFullInventory(userId);
-  final badges = await fetchUserBadges(ref.watch, userId);
+  final badges = await fetchUserBadges(container.read, userId);
 
   await Future.wait([
     HiveCacheService.saveEquipped(userId, {
@@ -515,13 +518,13 @@ Future<void> refreshUserInventoryCaches(WidgetRef ref, String userId) async {
   ]);
 
   final futures = <Future<void>>[
-    ref.refresh(userFullInventoryProvider(userId).future).then((_) {}),
-    ref.refresh(userEquippedFrameProvider(userId).future).then((_) {}),
-    ref.refresh(userBestEntranceProvider(userId).future).then((_) {}),
-    ref.refresh(userBadgesProvider(userId).future).then((_) {}),
+    container.refresh(userFullInventoryProvider(userId).future).then((_) {}),
+    container.refresh(userEquippedFrameProvider(userId).future).then((_) {}),
+    container.refresh(userBestEntranceProvider(userId).future).then((_) {}),
+    container.refresh(userBadgesProvider(userId).future).then((_) {}),
   ];
   if (supabase.auth.currentUser?.id == userId) {
-    futures.add(ref.refresh(userProfileProvider.future).then((_) {}));
+    futures.add(container.refresh(userProfileProvider.future).then((_) {}));
   }
   await Future.wait(futures);
 }

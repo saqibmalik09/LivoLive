@@ -28,6 +28,7 @@ class LiveKitVoiceEngine implements VoiceEngine {
   double _remoteVolume = 1.0;
   bool _micIntent = false;
   bool _bgmHold = false;
+  Future<void> _micChain = Future<void>.value();
   bool _denoisePref = false;
   OrbitRoomAudioMode _audioMode = OrbitRoomAudioMode.talk;
 
@@ -179,6 +180,10 @@ class LiveKitVoiceEngine implements VoiceEngine {
     final pub = _room?.localParticipant?.audioTrackPublications.firstOrNull;
     return pub != null && pub.track != null && !pub.muted;
   }
+
+  /// Music mix keeps the publication up while the mic is muted, so a live
+  /// track is expected until the song stops.
+  bool get bgmMixHolding => _bgmHold;
 
   @override
   bool get speakerOn => _speakerOn;
@@ -388,9 +393,11 @@ class LiveKitVoiceEngine implements VoiceEngine {
 
   /// Keep the mic publication alive while a song is mixed into it. Mute
   /// then only zeros voice in the mixer so viewers still hear the track.
+  /// If the capture processor cannot attach, hold stays off and mute uses
+  /// the normal LiveKit path so listeners cannot keep hearing the host.
   Future<bool> setBgmMixActive(bool active) async {
-    _bgmHold = active;
     if (!active) {
+      _bgmHold = false;
       await RoomBgmMixer.instance.setMicMuted(false);
       if (!_micIntent) {
         await setMicEnabled(false);
@@ -401,7 +408,12 @@ class LiveKitVoiceEngine implements VoiceEngine {
       _bgmHold = false;
       return false;
     }
-    await RoomBgmMixer.instance.attach();
+    final attached = await RoomBgmMixer.instance.attach();
+    if (!attached) {
+      _bgmHold = false;
+      return false;
+    }
+    _bgmHold = true;
     await RoomBgmMixer.instance.setMicMuted(!_micIntent);
     if (!hasLiveMicTrack) {
       final ok = await setMicEnabled(true);
@@ -414,12 +426,23 @@ class LiveKitVoiceEngine implements VoiceEngine {
   }
 
   @override
-  Future<bool> setMicEnabled(bool enabled) async {
+  Future<bool> setMicEnabled(bool enabled) {
+    // Seat-sit unmutes and the mic button can overlap. Run them in order so
+    // a mute that starts while unmute is in flight still wins.
+    final run = _micChain.then((_) => _setMicEnabledUnlocked(enabled));
+    _micChain = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  Future<bool> _setMicEnabledUnlocked(bool enabled) async {
     final local = _room?.localParticipant;
     if (local == null) return false;
     if (!enabled && _bgmHold) {
-      await RoomBgmMixer.instance.setMicMuted(true);
-      return true;
+      final silenced = await _silenceVoiceKeepingMusic();
+      if (silenced) return true;
+      // Processor is not on the capture path. Drop the hold and mute the
+      // published track so listeners stop hearing the host.
+      _bgmHold = false;
     }
     if (enabled && _bgmHold) {
       await RoomBgmMixer.instance.setMicMuted(!_micIntent);
@@ -445,11 +468,23 @@ class LiveKitVoiceEngine implements VoiceEngine {
       // audio session on every mute/unmute — that churn yanked voice between
       // speaker and earpiece.
       await _setMicOnLocal(local, enabled);
-      return hasLiveMicTrack == enabled;
+      if (!enabled && hasLiveMicTrack) {
+        await _setMicOnLocal(local, false);
+      }
+      return enabled ? hasLiveMicTrack : !hasLiveMicTrack || _bgmHold;
     } catch (e) {
       debugPrint('[LK] setMicEnabled($enabled): $e');
       return false;
     }
+  }
+
+  /// Voice off, song still mixed into the live publication. False when the
+  /// capture processor is missing, so the caller mutes the track instead.
+  Future<bool> _silenceVoiceKeepingMusic() async {
+    final attached = await RoomBgmMixer.instance.attach();
+    if (!attached) return false;
+    final muted = await RoomBgmMixer.instance.setMicMuted(true);
+    return muted;
   }
 
 
