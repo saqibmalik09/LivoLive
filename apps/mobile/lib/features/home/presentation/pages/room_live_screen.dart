@@ -557,6 +557,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   final List<Map<String, dynamic>> _activeLuckyFanbis = [];
   final List<Map<String, dynamic>> _activeLuckyMultipliers = [];
+  final List<Map<String, dynamic>> _queuedLuckyMultipliers = [];
   final List<Map<String, dynamic>> _activeLuckyCountReached = [];
   final ValueNotifier<bool> _youtubeCoveredByFx = ValueNotifier<bool>(false);
   final OverlayPortalController _luckyWinPortal = OverlayPortalController();
@@ -6935,6 +6936,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         setState(() {
           _activeLuckyFanbis.clear();
           _activeLuckyMultipliers.clear();
+          _queuedLuckyMultipliers.clear();
           _activeLuckyCountReached.clear();
           _bonusPattis.clear();
         });
@@ -7061,8 +7063,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   void _updateRoomFxVsYoutube() {
     if (!mounted) return;
-    final cover =
-        _hasLuckyWinFx || _fullScreenGiftShowing || _isEntranceAnimating;
+    // Lucky Reward stays below the host YouTube player, so the video can
+    // keep playing. Full-screen gifts and entrances still cover it.
+    final cover = _fullScreenGiftShowing || _isEntranceAnimating;
     if (_youtubeCoveredByFx.value != cover) {
       _youtubeCoveredByFx.value = cover;
     }
@@ -7096,11 +7099,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         final multiplier = (item['multiplier'] as num?)?.toInt() ?? 0;
         if (multiplier <= 0) return const SizedBox.shrink();
         final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
+        final youtubeTop = _youtubeSync.isPlayerVisible
+            ? _headerBlockHeight(context)
+            : 0.0;
         return RoomBonusMultiplierSvgaOverlay(
           key: ValueKey('mult_$id'),
           multiplier: multiplier,
           rewardCoins: (item['rewardCoins'] as num?)?.toInt() ?? 0,
           stackOffsetY: stackY,
+          minTop: youtubeTop,
+          finishSoon: item['finishSoon'] == true,
           onFinished: () => _removeLuckyMultiplier(id),
         );
       }),
@@ -10927,6 +10935,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _fullScreenGiftShowing = false;
     _activeLuckyFanbis.clear();
     _activeLuckyMultipliers.clear();
+    _queuedLuckyMultipliers.clear();
     _activeLuckyCountReached.clear();
     _luckyBackupWinsBySender.clear();
     _seenLuckyCountWinKeys.clear();
@@ -12041,8 +12050,15 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         _activeLuckyFanbis.add(fanbi);
       }
       if (multiplier != null) {
-        multiplier['stackY'] = stackY;
-        _activeLuckyMultipliers.add(multiplier);
+        multiplier['stackY'] = 0;
+        if (_activeLuckyMultipliers.isEmpty) {
+          _activeLuckyMultipliers.add(multiplier);
+        } else {
+          _activeLuckyMultipliers.first['finishSoon'] = true;
+          if (_queuedLuckyMultipliers.length < 2) {
+            _queuedLuckyMultipliers.add(multiplier);
+          }
+        }
       }
     });
   }
@@ -12058,6 +12074,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (!mounted || id.isEmpty) return;
     setState(() {
       _activeLuckyMultipliers.removeWhere((e) => e['id']?.toString() == id);
+      if (_activeLuckyMultipliers.isEmpty &&
+          _queuedLuckyMultipliers.isNotEmpty) {
+        _activeLuckyMultipliers.add(_queuedLuckyMultipliers.removeAt(0));
+      }
     });
   }
 

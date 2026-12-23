@@ -5,11 +5,16 @@ import 'package:flutter_svga/flutter_svga.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 
 /// Backup-win return animation. The bundled SVGA fills `test-a` with the
-/// returned coins and `test-b` with the multiplier, for example x100.
+/// returned coins and `test-b` with Lucky Reward.
 class RoomBonusMultiplierSvgaOverlay extends StatefulWidget {
   final int multiplier;
   final int rewardCoins;
   final double stackOffsetY;
+  /// Top of the area this animation may paint in. Used so it stays below
+  /// a host YouTube player instead of covering it.
+  final double minTop;
+  /// Another backup win is waiting, so this one should leave quickly.
+  final bool finishSoon;
   final VoidCallback onFinished;
 
   const RoomBonusMultiplierSvgaOverlay({
@@ -17,6 +22,8 @@ class RoomBonusMultiplierSvgaOverlay extends StatefulWidget {
     required this.multiplier,
     required this.rewardCoins,
     this.stackOffsetY = 0,
+    this.minTop = 0,
+    this.finishSoon = false,
     required this.onFinished,
   });
 
@@ -39,10 +46,14 @@ class _RoomBonusMultiplierSvgaOverlayState
   bool _finished = false;
   bool _started = false;
   Timer? _loadWatchdog;
+  bool _hurrying = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.finishSoon) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _hurryOut());
+    }
     _controller = AnimationController(vsync: this, duration: _duration);
     _fade = TweenSequence<double>([
       TweenSequenceItem(
@@ -74,7 +85,7 @@ class _RoomBonusMultiplierSvgaOverlayState
   void _onMovieLoaded(MovieEntity movie) {
     movie.dynamicItem.reset();
     movie.dynamicItem.setText(_slotText('${widget.rewardCoins}', 22), 'test-a');
-    movie.dynamicItem.setText(_slotText('x${widget.multiplier}', 28), 'test-b');
+    movie.dynamicItem.setText(_slotText('Lucky Reward', 16), 'test-b');
   }
 
   TextPainter _slotText(String text, double fontSize) {
@@ -107,6 +118,29 @@ class _RoomBonusMultiplierSvgaOverlayState
     _controller.forward(from: 0);
   }
 
+  @override
+  void didUpdateWidget(RoomBonusMultiplierSvgaOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.finishSoon && !oldWidget.finishSoon) _hurryOut();
+  }
+
+  void _hurryOut() {
+    if (!mounted || _finished || _hurrying) return;
+    _hurrying = true;
+    _loadWatchdog?.cancel();
+    if (!_started) {
+      _finishOnce();
+      return;
+    }
+    unawaited(
+      _controller.animateTo(
+        1,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeIn,
+      ),
+    );
+  }
+
   void _finishOnce() {
     if (_finished) return;
     _finished = true;
@@ -125,11 +159,17 @@ class _RoomBonusMultiplierSvgaOverlayState
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final stripH = ((size.width * 0.94).clamp(300.0, 420.0)) / (720 / 220);
-    final boxW = (size.width * 0.92).clamp(240.0, size.width);
-    final boxH = (size.height * 0.42).clamp(220.0, size.height * 0.48);
+    final topGuard = widget.minTop.clamp(0.0, size.height * 0.55);
+    final availH = (size.height - topGuard).clamp(160.0, size.height);
+    final boxW = (size.width * 0.80).clamp(210.0, size.width);
+    final boxH = (availH * 0.46).clamp(150.0, size.height * 0.34);
     final lift = stripH * 0.55 + 8;
 
-    return Positioned.fill(
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: topGuard,
+      bottom: 0,
       child: IgnorePointer(
         child: ClipRect(
           child: Opacity(
