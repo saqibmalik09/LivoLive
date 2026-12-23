@@ -9,6 +9,8 @@ class RoomMicEmojiOverlayRequest {
     required this.imageUrl,
     this.svgaUrl,
     this.dedupeKey,
+    this.extraKeys = const [],
+    this.echo = false,
     required this.resolveCenter,
   });
 
@@ -16,6 +18,9 @@ class RoomMicEmojiOverlayRequest {
   final String imageUrl;
   final String? svgaUrl;
   final String? dedupeKey;
+  final List<String> extraKeys;
+  /// Gateway / postgres copies of a send that may already be on screen.
+  final bool echo;
   final Offset Function(int seatIndex) resolveCenter;
 }
 
@@ -56,6 +61,11 @@ class RoomMicEmojiOverlayManagerState extends State<RoomMicEmojiOverlayManager>
     with TickerProviderStateMixin {
   final List<_ActiveOverlay> _active = [];
   final Set<String> _playedKeys = {};
+  final Map<String, DateTime> _recentPrints = {};
+  int _overlaySeq = 0;
+
+  static const _echoWindow = Duration(milliseconds: 1800);
+  static const _maxSeatResolveAttempts = 8;
 
   @override
   void initState() {
@@ -90,16 +100,81 @@ class RoomMicEmojiOverlayManagerState extends State<RoomMicEmojiOverlayManager>
     if (mounted) setState(() {});
   }
 
+  List<String> _keysOf(RoomMicEmojiOverlayRequest request) {
+    final keys = <String>[];
+    final primary = request.dedupeKey?.trim() ?? '';
+    if (primary.isNotEmpty) keys.add(primary);
+    for (final key in request.extraKeys) {
+      final trimmed = key.trim();
+      if (trimmed.isNotEmpty && !keys.contains(trimmed)) keys.add(trimmed);
+    }
+    return keys;
+  }
+
+  String _fingerprint(RoomMicEmojiOverlayRequest request) {
+    final svga = request.svgaUrl?.trim() ?? '';
+    return '${request.seatIndex}|${request.imageUrl.trim()}|$svga';
+  }
+
+  bool _seenRecently(String fingerprint) {
+    final at = _recentPrints[fingerprint];
+    if (at == null) return false;
+    return DateTime.now().difference(at) < _echoWindow;
+  }
+
+  void _rememberPrint(String fingerprint) {
+    final now = DateTime.now();
+    _recentPrints[fingerprint] = now;
+    _recentPrints.removeWhere(
+      (_, at) => now.difference(at) >= _echoWindow,
+    );
+    if (_recentPrints.length > 40) {
+      _recentPrints.remove(_recentPrints.keys.first);
+    }
+  }
+
   void play(RoomMicEmojiOverlayRequest request) {
-    if (request.dedupeKey != null && request.dedupeKey!.isNotEmpty) {
-      if (_playedKeys.contains(request.dedupeKey)) return;
-      markPlayed(request.dedupeKey!);
+    _schedulePlay(request, 0);
+  }
+
+  void _schedulePlay(RoomMicEmojiOverlayRequest request, int attempt) {
+    final keys = _keysOf(request);
+    if (keys.any(_playedKeys.contains)) return;
+
+    final fingerprint = _fingerprint(request);
+    // Echoes share the seat art of a play that already started. A fresh tap
+    // must still run, including a retry after the seat was not laid out yet
+    // and postgres already showed the same emoji.
+    if ((request.echo || attempt > 0) && _seenRecently(fingerprint)) {
+      for (final key in keys) {
+        markPlayed(key);
+      }
+      return;
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (keys.any(_playedKeys.contains)) return;
+
       final center = request.resolveCenter(request.seatIndex);
-      if (center == Offset.zero) return;
+      if (center == Offset.zero) {
+        if (attempt < _maxSeatResolveAttempts) {
+          _schedulePlay(request, attempt + 1);
+        }
+        return;
+      }
+
+      if ((request.echo || attempt > 0) && _seenRecently(fingerprint)) {
+        for (final key in keys) {
+          markPlayed(key);
+        }
+        return;
+      }
+
+      for (final key in keys) {
+        markPlayed(key);
+      }
+      _rememberPrint(fingerprint);
 
       final controller = AnimationController(
         vsync: this,
@@ -133,6 +208,7 @@ class RoomMicEmojiOverlayManagerState extends State<RoomMicEmojiOverlayManager>
       ]).animate(controller);
 
       final overlay = _ActiveOverlay(
+        id: ++_overlaySeq,
         center: center,
         imageUrl: request.imageUrl,
         svgaUrl: request.svgaUrl,
@@ -157,7 +233,9 @@ class RoomMicEmojiOverlayManagerState extends State<RoomMicEmojiOverlayManager>
       clipBehavior: Clip.none,
       children: [
         widget.child,
-        ..._active.map((item) => _OverlayBubble(item: item)),
+        ..._active.map(
+          (item) => _OverlayBubble(key: ValueKey(item.id), item: item),
+        ),
       ],
     );
   }
@@ -165,6 +243,7 @@ class RoomMicEmojiOverlayManagerState extends State<RoomMicEmojiOverlayManager>
 
 class _ActiveOverlay {
   _ActiveOverlay({
+    required this.id,
     required this.center,
     required this.imageUrl,
     required this.svgaUrl,
@@ -173,6 +252,7 @@ class _ActiveOverlay {
     required this.opacity,
   });
 
+  final int id;
   final Offset center;
   final String imageUrl;
   final String? svgaUrl;
@@ -182,7 +262,7 @@ class _ActiveOverlay {
 }
 
 class _OverlayBubble extends StatelessWidget {
-  const _OverlayBubble({required this.item});
+  const _OverlayBubble({super.key, required this.item});
 
   final _ActiveOverlay item;
 
@@ -208,11 +288,13 @@ class _OverlayBubble extends StatelessWidget {
                   height: size,
                   child: useSvga
                       ? RaveSVGAPlayer(
+                          key: ValueKey(svga),
                           resUrl: svga,
                           repeat: false,
                           fit: BoxFit.contain,
                         )
                       : CachedNetworkImage(
+                          key: ValueKey(item.imageUrl),
                           imageUrl: item.imageUrl,
                           fit: BoxFit.contain,
                           errorWidget: (_, __, ___) =>

@@ -17,6 +17,7 @@ import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/follow_relationship_button.dart';
 import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
+import 'package:sk_live/core/widgets/user_app_role_titles.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_member_identity.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -70,6 +71,7 @@ class UserProfileMiniSheet {
     // Warm the profile while the sheet animates open.
     final container = ProviderScope.containerOf(context);
     unawaited(container.read(publicUserProfileProvider(userId).future));
+    unawaited(container.read(userAppRoleTitlesProvider(userId).future));
 
     return showModalBottomSheet<void>(
       context: context,
@@ -282,12 +284,13 @@ class _UserProfileMiniSheetBodyState
                   _IdCopyRow(id: shortId),
                 ],
               ),
+              UserAppRoleTitles(userId: userId, compact: true),
               const SizedBox(height: 10),
               ProfileTitlesMedalsRow(
                 userId: userId,
                 compact: true,
                 includeLevelBadges: true,
-                includeTitles: false,
+                includeTitles: true,
                 includeMedals: false,
               ),
               const SizedBox(height: 12),

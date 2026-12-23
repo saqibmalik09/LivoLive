@@ -1,19 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svga/flutter_svga.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 
+/// Backup-win return animation. The bundled SVGA fills `test-a` with the
+/// returned coins and `test-b` with the multiplier, for example x100.
 class RoomBonusMultiplierSvgaOverlay extends StatefulWidget {
-  final String svgaUrl;
+  final int multiplier;
+  final int rewardCoins;
   final double stackOffsetY;
   final VoidCallback onFinished;
 
   const RoomBonusMultiplierSvgaOverlay({
     super.key,
-    required this.svgaUrl,
+    required this.multiplier,
+    required this.rewardCoins,
     this.stackOffsetY = 0,
     required this.onFinished,
   });
+
+  static const asset = 'assets/room/effects/luckky_reback.svga';
 
   @override
   State<RoomBonusMultiplierSvgaOverlay> createState() =>
@@ -29,7 +36,6 @@ class _RoomBonusMultiplierSvgaOverlayState
       GlobalKey<RaveSVGAPlayerState>();
   late final AnimationController _controller;
   late final Animation<double> _fade;
-  late final Animation<Offset> _slide;
   bool _finished = false;
   bool _started = false;
   Timer? _loadWatchdog;
@@ -55,31 +61,40 @@ class _RoomBonusMultiplierSvgaOverlayState
         weight: 18,
       ),
     ]).animate(_controller);
-    _slide = TweenSequence<Offset>([
-      TweenSequenceItem(
-        tween: Tween(
-          begin: const Offset(0.12, 0.18),
-          end: Offset.zero,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 16,
-      ),
-      TweenSequenceItem(tween: ConstantTween(Offset.zero), weight: 66),
-      TweenSequenceItem(
-        tween: Tween(
-          begin: Offset.zero,
-          end: const Offset(-0.04, -0.05),
-        ).chain(CurveTween(curve: Curves.easeIn)),
-        weight: 18,
-      ),
-    ]).animate(_controller);
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) _finishOnce();
     });
-    _loadWatchdog = Timer(const Duration(seconds: 3), () {
+    _loadWatchdog = Timer(const Duration(seconds: 8), () {
       if (!mounted || _started) return;
-      debugPrint('[BonusMultOverlay] SVGA load timeout — dismissing');
+      debugPrint('[LuckyReback] SVGA load timeout — dismissing');
       _finishOnce();
     });
+  }
+
+  void _onMovieLoaded(MovieEntity movie) {
+    movie.dynamicItem.reset();
+    movie.dynamicItem.setText(_slotText('${widget.rewardCoins}', 22), 'test-a');
+    movie.dynamicItem.setText(_slotText('x${widget.multiplier}', 28), 'test-b');
+  }
+
+  TextPainter _slotText(String text, double fontSize) {
+    return TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          height: 1,
+          shadows: const [
+            Shadow(color: Color(0xE6000000), offset: Offset(0, 1), blurRadius: 3),
+          ],
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
   }
 
   void _onLoaded() {
@@ -109,33 +124,34 @@ class _RoomBonusMultiplierSvgaOverlayState
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final boxH = (size.height * 0.48).clamp(320.0, 460.0);
+    final stripH = ((size.width * 0.94).clamp(300.0, 420.0)) / (720 / 220);
+    final boxW = (size.width * 0.92).clamp(240.0, size.width);
+    final boxH = (size.height * 0.42).clamp(220.0, size.height * 0.48);
+    final lift = stripH * 0.55 + 8;
 
     return Positioned.fill(
       child: IgnorePointer(
-        child: Opacity(
-          opacity: _started ? 1 : 0,
-          child: Transform.translate(
-            offset: Offset(0, widget.stackOffsetY - size.height * 0.06),
-            child: Center(
-              child: FadeTransition(
-                opacity: _fade,
-                child: SlideTransition(
-                  position: _slide,
+        child: ClipRect(
+          child: Opacity(
+            opacity: _started ? 1 : 0,
+            child: Align(
+              alignment: Alignment.center,
+              child: Transform.translate(
+                offset: Offset(0, widget.stackOffsetY - lift),
+                child: FadeTransition(
+                  opacity: _fade,
                   child: SizedBox(
-                    width: size.width,
+                    width: boxW,
                     height: boxH,
-                    child: Transform.scale(
-                      scale: 1.15,
-                      child: RaveSVGAPlayer(
-                        key: _svgaKey,
-                        resUrl: widget.svgaUrl,
-                        fit: BoxFit.contain,
-                        repeat: false,
-                        autoPlay: false,
-                        onLoaded: _onLoaded,
-                        onFinished: _finishOnce,
-                      ),
+                    child: RaveSVGAPlayer(
+                      key: _svgaKey,
+                      resUrl: RoomBonusMultiplierSvgaOverlay.asset,
+                      fit: BoxFit.contain,
+                      repeat: false,
+                      autoPlay: false,
+                      onMovieLoaded: _onMovieLoaded,
+                      onLoaded: _onLoaded,
+                      onFinished: _finishOnce,
                     ),
                   ),
                 ),

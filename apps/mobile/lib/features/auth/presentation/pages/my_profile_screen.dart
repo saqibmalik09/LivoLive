@@ -9,6 +9,7 @@ import 'package:sk_live/core/providers/navigation_provider.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/providers/staff_provider.dart';
+import 'package:sk_live/core/providers/owner_room_reward_provider.dart';
 import 'package:sk_live/core/providers/weekly_room_reward_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/features/auth/presentation/pages/account_management_screen.dart';
@@ -36,7 +37,7 @@ import 'package:sk_live/core/providers/locale_provider.dart';
 import 'package:sk_live/features/auth/presentation/pages/language_screen.dart';
 import 'package:sk_live/features/auth/presentation/pages/blacklist_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/mic_reward_page.dart';
-import 'package:sk_live/features/home/presentation/pages/room_reward_page.dart';
+import 'package:sk_live/features/home/presentation/widgets/owner_room_reward/owner_room_reward_gift_sheet.dart';
 import 'package:sk_live/features/invite_earn/presentation/pages/invite_earn_screen.dart';
 import 'package:sk_live/features/task/presentation/pages/task_screen.dart';
 import 'package:sk_live/features/real_name/presentation/pages/real_name_guidelines_screen.dart';
@@ -55,6 +56,13 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen>
   bool _isAgencyAdmin = false;
   bool _isHost = false;
   bool _isStaff = false;
+
+  static bool _staffCanOpenCenter(String? role) =>
+      role == 'super_bd' ||
+      role == 'county_admin' ||
+      role == 'bd' ||
+      role == 'assistant' ||
+      role == 'customer_service';
   String? _staffRoleLabel;
   String? _staffRole;
   bool _rolesInFlight = false;
@@ -144,10 +152,7 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen>
       final role = gate['staff_role']?.toString();
       if (role != null && role.isNotEmpty) {
         staffRole = role == 'bd_admin' ? 'county_admin' : role;
-        isStaff =
-            staffRole == 'super_bd' ||
-            staffRole == 'county_admin' ||
-            staffRole == 'bd';
+        isStaff = _staffCanOpenCenter(staffRole);
         switch (staffRole) {
           case 'super_bd':
             staffLabel = 'Super Admin';
@@ -181,10 +186,7 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen>
             staffRole = fallbackRole == 'bd_admin'
                 ? 'county_admin'
                 : fallbackRole;
-            isStaff =
-                staffRole == 'super_bd' ||
-                staffRole == 'county_admin' ||
-                staffRole == 'bd';
+            isStaff = _staffCanOpenCenter(staffRole);
             switch (staffRole) {
               case 'super_bd':
                 staffLabel = 'Super Admin';
@@ -470,15 +472,15 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen>
                         final roomId = hostedRoomId;
                         if (roomId == null || roomId.isEmpty) return;
                         ref.invalidate(
-                          weeklyRoomRewardProgressProvider(roomId),
+                          ownerRoomRewardProgressProvider(roomId),
                         );
-                        RoomRewardPage.open(context, roomId: roomId);
+                        OwnerRoomRewardGiftSheet.show(context, roomId: roomId);
                       },
                       onMicReward: () {
                         ref.invalidate(micDailyRewardProgressProvider);
                         MicRewardPage.open(context);
                       },
-                      extraItems: [
+                      roleItems: [
                         if (_isStaff)
                           MyProfileGridItem(
                             icon: Iconsax.hierarchy,
@@ -534,6 +536,8 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen>
                             label: context.l10n.profile_merchantPanel,
                             onTap: () => context.push(AppRouter.merchant),
                           ),
+                      ],
+                      extraItems: [
                         MyProfileGridItem(
                           icon: Iconsax.people,
                           asset:

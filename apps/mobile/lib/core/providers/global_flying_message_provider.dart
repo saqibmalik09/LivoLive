@@ -80,7 +80,10 @@ class GlobalFlyingMessageStore {
       map = Map<String, dynamic>.from(raw);
     } else if (raw is String && raw.trim().isNotEmpty) {
       try {
-        final decoded = jsonDecode(raw);
+        Object? decoded = jsonDecode(raw);
+        if (decoded is String && decoded.trim().isNotEmpty) {
+          decoded = jsonDecode(decoded);
+        }
         if (decoded is Map) map = Map<String, dynamic>.from(decoded);
       } catch (_) {}
     }

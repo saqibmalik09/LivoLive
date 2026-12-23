@@ -28,9 +28,13 @@ class RoomMicEmojiSheet extends ConsumerStatefulWidget {
 
 class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
   String? _sendingEmojiId;
+  bool _sendLocked = false;
 
   Future<void> _send(RoomMicEmoji emoji) async {
-    if (_sendingEmojiId != null) return;
+    // setState is async, so a second tap in the same frame used to start
+    // another send and play a second emoji before the sheet rebuilt.
+    if (_sendLocked || _sendingEmojiId != null) return;
+    _sendLocked = true;
     setState(() => _sendingEmojiId = emoji.id);
 
     // Local event id so seat FX + peer fan-out start immediately; RPC
@@ -140,7 +144,10 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
                       final emoji = emojis[index];
                       final sending = _sendingEmojiId == emoji.id;
                       return GestureDetector(
-                        onTap: sending ? null : () => _send(emoji),
+                        key: ValueKey(emoji.id),
+                        onTap: (_sendLocked || sending)
+                            ? null
+                            : () => _send(emoji),
                         behavior: HitTestBehavior.opaque,
                         child: Container(
                           decoration: BoxDecoration(
@@ -157,6 +164,7 @@ class _RoomMicEmojiSheetState extends ConsumerState<RoomMicEmojiSheet> {
                             alignment: Alignment.center,
                             children: [
                               CachedNetworkImage(
+                                key: ValueKey(emoji.imageUrl),
                                 imageUrl: emoji.imageUrl,
                                 fit: BoxFit.contain,
                                 width: double.infinity,

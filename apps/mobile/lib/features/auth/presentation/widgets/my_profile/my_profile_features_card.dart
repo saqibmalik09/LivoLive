@@ -42,6 +42,7 @@ class MyProfileFeaturesCard extends StatelessWidget {
     this.onWeeklyRoomReward,
     this.showWeeklyRoomReward = false,
     this.onMicReward,
+    this.roleItems = const <MyProfileGridItem>[],
     this.extraItems = const <MyProfileGridItem>[],
   });
 
@@ -70,6 +71,9 @@ class MyProfileFeaturesCard extends StatelessWidget {
   final VoidCallback? onWeeklyRoomReward;
   final bool showWeeklyRoomReward;
   final VoidCallback? onMicReward;
+
+  /// Role boxes, shown in the grid only when that role exists.
+  final List<MyProfileGridItem> roleItems;
 
   /// Appended after the built-in features, in the order given.
   final List<MyProfileGridItem> extraItems;
@@ -111,7 +115,7 @@ class MyProfileFeaturesCard extends StatelessWidget {
           hostCenterAsset: _hostCenterAsset,
           weeklyRoomRewardAsset: _weeklyRoomRewardAsset,
           micRewardAsset: _micRewardAsset,
-          extraItems: const <MyProfileGridItem>[],
+          extraItems: roleItems,
         ),
         if (listItems(context).isNotEmpty) ...[
           SizedBox(height: 29 * MediaQuery.sizeOf(context).width / 750),

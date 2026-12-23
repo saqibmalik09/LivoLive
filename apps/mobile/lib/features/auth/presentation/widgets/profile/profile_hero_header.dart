@@ -9,6 +9,7 @@ import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/special_id_badge.dart';
 import 'package:sk_live/core/util/display_user_id.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/user_app_role_titles.dart';
 import 'package:sk_live/features/auth/presentation/widgets/profile/profile_badges_row.dart';
 import 'package:sk_live/features/auth/presentation/widgets/profile/profile_screen_theme.dart';
 
@@ -174,6 +175,7 @@ class ProfileHeroHeader extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
 
+              UserAppRoleTitles(userId: userId, alignStart: true),
               ProfileBadgesRow(userId: userId, padHorizontal: false),
             ],
           ),

@@ -807,13 +807,25 @@ async function reportActivity(roomId, isOnMic) {
   ]);
 }
 async function loadSeatGiftTotals(roomId) {
+  // Seat hearts use charm credit: full gift coins for normal gifts, receiver
+  // share for lucky gifts. host_amount is the diamond cut and is a different number.
   const { rows: rows } = await query(
-    `SELECT e.host_id AS user_id, COALESCE(SUM(e.host_amount), 0)::int AS total\n     FROM earning_logs e\n     INNER JOIN gift_logs g ON g.id = e.gift_log_id\n     WHERE g.room_id = $1 AND e.host_amount > 0\n     GROUP BY e.host_id`,
+    `SELECT receiver_id AS user_id,
+            COALESCE(SUM(
+              CASE
+                WHEN COALESCE(charm_amount, 0) > 0 THEN charm_amount
+                ELSE COALESCE(amount, 0)
+              END
+            ), 0)::bigint AS total
+     FROM gift_logs
+     WHERE room_id = $1::uuid AND receiver_id IS NOT NULL
+     GROUP BY receiver_id`,
     [roomId],
   );
   const out = {};
   for (const r of rows) {
-    if (r.user_id) out[r.user_id] = Number(r.total) || 0;
+    const total = Number(r.total) || 0;
+    if (r.user_id && total > 0) out[r.user_id] = total;
   }
   return out;
 }
@@ -851,6 +863,8 @@ async function sendGlobalFlyingMessage({
   if (!result || typeof result !== "object") {
     throw new Error("Flying message failed");
   }
+  if (result.success === "true") result.success = true;
+  if (result.success === "false") result.success = false;
   return result;
 }
 

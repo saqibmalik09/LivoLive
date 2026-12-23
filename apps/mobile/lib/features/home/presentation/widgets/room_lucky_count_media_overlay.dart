@@ -104,8 +104,13 @@ class _RoomLuckyCountMediaOverlayState extends State<RoomLuckyCountMediaOverlay>
     final size = MediaQuery.sizeOf(context);
     final url = MediaUrlUtil.nullableMediaUrl(widget.mediaUrl) ?? widget.mediaUrl;
 
-    final boxH = (size.height * 0.22).clamp(140.0, 200.0);
-    final boxW = size.width * 0.78;
+    // Lucky strip sits on the vertical center. Keep this milestone just above
+    // that strip, fully inside the screen, so the art cannot spill off the
+    // edges the way the old win blast did.
+    final stripH = ((size.width * 0.94).clamp(300.0, 420.0)) / (720 / 220);
+    final boxW = (size.width * 0.92).clamp(240.0, size.width);
+    final boxH = (size.height * 0.42).clamp(220.0, size.height * 0.48);
+    final lift = stripH * 0.55 + 8;
 
     Widget media;
     if (MediaUrlUtil.isSvgUrl(url)) {
@@ -126,11 +131,17 @@ class _RoomLuckyCountMediaOverlayState extends State<RoomLuckyCountMediaOverlay>
 
     return Positioned.fill(
       child: IgnorePointer(
-        child: Center(
-          child: SizedBox(
-            width: boxW,
-            height: boxH,
-            child: media,
+        child: ClipRect(
+          child: Align(
+            alignment: Alignment.center,
+            child: Transform.translate(
+              offset: Offset(0, -lift),
+              child: SizedBox(
+                width: boxW,
+                height: boxH,
+                child: media,
+              ),
+            ),
           ),
         ),
       ),

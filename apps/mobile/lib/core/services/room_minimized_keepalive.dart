@@ -25,6 +25,7 @@ class RoomMinimizedKeepAlive {
   static List<Map<String, dynamic>>? _chatMessages;
   static Set<String>? _chatMessageKeys;
   static Set<String>? _chatSeenBroadcastIds;
+  static DateTime? _chatVisibleSince;
 
   static int _orbitHealOwnerToken = 0;
   static int? _myOrbitHealToken;
@@ -66,6 +67,7 @@ class RoomMinimizedKeepAlive {
     required List<Map<String, dynamic>> messages,
     required Set<String> messageKeys,
     required Set<String> seenBroadcastIds,
+    DateTime? chatVisibleSince,
   }) {
     final id = roomId.trim();
     if (id.isEmpty) return;
@@ -75,6 +77,7 @@ class RoomMinimizedKeepAlive {
     ];
     _chatMessageKeys = Set<String>.from(messageKeys);
     _chatSeenBroadcastIds = Set<String>.from(seenBroadcastIds);
+    _chatVisibleSince = chatVisibleSince?.toUtc();
     debugPrint(
       '[KeepAlive] chat saved room=$id msgs=${_chatMessages!.length}',
     );
@@ -86,6 +89,7 @@ class RoomMinimizedKeepAlive {
     List<Map<String, dynamic>> messages,
     Set<String> messageKeys,
     Set<String> seenBroadcastIds,
+    DateTime? chatVisibleSince,
   })?
   takeChatSession(String roomId) {
     final id = roomId.trim();
@@ -95,15 +99,18 @@ class RoomMinimizedKeepAlive {
     final messages = _chatMessages!;
     final keys = _chatMessageKeys ?? <String>{};
     final seen = _chatSeenBroadcastIds ?? <String>{};
+    final since = _chatVisibleSince;
     _chatRoomId = null;
     _chatMessages = null;
     _chatMessageKeys = null;
     _chatSeenBroadcastIds = null;
+    _chatVisibleSince = null;
     debugPrint('[KeepAlive] chat restored room=$id msgs=${messages.length}');
     return (
       messages: messages,
       messageKeys: keys,
       seenBroadcastIds: seen,
+      chatVisibleSince: since,
     );
   }
 
@@ -112,6 +119,7 @@ class RoomMinimizedKeepAlive {
     _chatMessages = null;
     _chatMessageKeys = null;
     _chatSeenBroadcastIds = null;
+    _chatVisibleSince = null;
   }
 
   static void claimOrbitTransportHeal() {

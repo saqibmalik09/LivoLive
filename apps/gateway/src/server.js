@@ -1020,6 +1020,37 @@ function bumpSeatEmit(socket) {
   socket.data.seatEmitGen = (socket.data.seatEmitGen || 0) + 1;
   return socket.data.seatEmitGen;
 }
+const seatGiftWarmFlight = new Map();
+async function resolveSeatGiftTotals(roomId) {
+  if (!roomId) return {};
+  if (await state.seatGiftTotalsCached(pubClient, roomId)) {
+    return state.getSeatGiftTotals(pubClient, roomId);
+  }
+  const pending = seatGiftWarmFlight.get(roomId);
+  if (pending) return pending;
+  const run = (async () => {
+    if (await state.seatGiftTotalsCached(pubClient, roomId)) {
+      return state.getSeatGiftTotals(pubClient, roomId);
+    }
+    let totals = {};
+    try {
+      totals = await db.loadSeatGiftTotals(roomId);
+    } catch (err) {
+      console.warn("[seat_gifts] rebuild failed:", err.message);
+      return {};
+    }
+    // A gift may have created the key while gift_logs was being summed.
+    if (await state.seatGiftTotalsCached(pubClient, roomId)) {
+      return state.getSeatGiftTotals(pubClient, roomId);
+    }
+    await state.setSeatGiftTotals(pubClient, roomId, totals);
+    return totals;
+  })().finally(() => {
+    seatGiftWarmFlight.delete(roomId);
+  });
+  seatGiftWarmFlight.set(roomId, run);
+  return run;
+}
 function emitCachedSeats(socket, roomId) {
   const gen = bumpSeatEmit(socket);
   void (async () => {
@@ -1028,7 +1059,7 @@ function emitCachedSeats(socket, roomId) {
       // fill in with the avatars, not after the full snapshot.
       const [seats, seatGiftTotals] = await Promise.all([
         state.getSeatsSnapshot(pubClient, roomId),
-        state.getSeatGiftTotals(pubClient, roomId).catch(() => null),
+        resolveSeatGiftTotals(roomId).catch(() => null),
       ]);
       // A cache miss returns null; an empty array is a real answer ("nobody is
       // seated") and is worth sending, so the seats render immediately instead
@@ -1062,7 +1093,7 @@ async function loadSnapshot(roomId) {
     state.getMetaSnapshot(pubClient, roomId),
     state.listPresence(pubClient, roomId),
     pubClient.get(`room:${roomId}:seq`),
-    state.getSeatGiftTotals(pubClient, roomId),
+    resolveSeatGiftTotals(roomId),
     state.getYoutubeState(pubClient, roomId),
     state.getSharedAudioState(pubClient, roomId),
   ]);
@@ -2503,7 +2534,7 @@ io.on("connection", (socket) => {
       if (isAnonUser(socket.data.userId)) {
         return ackErr(ack, "authenticated users only");
       }
-      const roomId = String(payload.roomId || "").trim();
+      const roomId = String(payload.roomId || payload.room_id || "").trim();
       const content = String(payload.content || "").trim();
       const eventId = String(payload.event_id || uuidv4()).trim();
       if (!roomId || !content) {
@@ -2518,7 +2549,7 @@ io.on("connection", (socket) => {
         content: content,
         eventId: eventId,
       });
-      if (!result.success) {
+      if (result.success !== true) {
         return ackErr(ack, result.message || "Send failed");
       }
       const envelope = emitGlobalFlyingMessage(
@@ -2547,6 +2578,13 @@ io.on("connection", (socket) => {
       ackErr(ack, err.message);
     }
   });
+  // Seat hearts show the credit send_gift already settled. A 5e6 ceiling here
+  // turned a 100M gift into 5M under the seat while chat kept the real amount.
+  function seatGiftDeltaAmount(raw) {
+    const n = Math.trunc(Number(raw) || 0);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return n > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : n;
+  }
   async function processGiftNotify(socket, payload = {}, ack) {
     try {
       if (isAnonUser(socket.data.userId)) {
@@ -2608,17 +2646,14 @@ io.on("connection", (socket) => {
               payload.seat_gift_delta.userId ||
               "",
           );
-          const amount = Math.min(
-            Math.max(Number(payload.seat_gift_delta.amount) || 0, 0),
-            5e6,
-          );
+          const amount = seatGiftDeltaAmount(payload.seat_gift_delta.amount);
           if (uid && amount > 0) deltas[uid] = (deltas[uid] || 0) + amount;
         } else {
           for (const [uidRaw, amountRaw] of Object.entries(
             payload.seat_gift_delta,
           )) {
             const uid = String(uidRaw || "");
-            const amount = Math.min(Math.max(Number(amountRaw) || 0, 0), 5e6);
+            const amount = seatGiftDeltaAmount(amountRaw);
             if (uid && amount > 0) deltas[uid] = (deltas[uid] || 0) + amount;
           }
         }
@@ -2627,7 +2662,7 @@ io.on("connection", (socket) => {
         for (const row of payload.seat_gift_deltas) {
           if (!row || typeof row !== "object") continue;
           const uid = String(row.user_id || row.userId || "");
-          const amount = Math.min(Math.max(Number(row.amount) || 0, 0), 5e6);
+          const amount = seatGiftDeltaAmount(row.amount);
           if (uid && amount > 0) deltas[uid] = (deltas[uid] || 0) + amount;
         }
       }
@@ -2638,14 +2673,18 @@ io.on("connection", (socket) => {
       ) {
         const meta = data.message.metadata || {};
         const targetId = String(meta.target_id || "");
-        const charm =
-          Number(meta.charm_credit ?? meta.charm_amount) ||
-          Number(meta.host_received ?? meta.host_share) ||
-          0;
+        const charm = seatGiftDeltaAmount(
+          meta.charm_credit ??
+            meta.charm_amount ??
+            meta.host_received ??
+            meta.host_share,
+        );
         if (targetId && charm > 0) deltas[targetId] = charm;
       }
       let seatGiftTotals = {};
       try {
+        // Rebuild first so a gift cannot create a v2 key that hides earlier gifts.
+        await resolveSeatGiftTotals(roomId);
         seatGiftTotals = await state.incrSeatGiftTotals(
           pubClient,
           roomId,
@@ -2885,7 +2924,7 @@ io.on("connection", (socket) => {
         console.log(`[gift] send duplicate op=${clientOpId} room=${roomId}`);
         let seatGiftTotals = {};
         try {
-          seatGiftTotals = await state.getSeatGiftTotals(pubClient, roomId);
+          seatGiftTotals = await resolveSeatGiftTotals(roomId);
         } catch (_) {}
         return ackOk(ack, {
           duplicate: true,

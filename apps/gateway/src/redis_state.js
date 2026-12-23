@@ -24,7 +24,8 @@ function metaKey(roomId) {
   return `room:${roomId}:meta`;
 }
 function seatGiftsKey(roomId) {
-  return `room:${roomId}:seat_gifts`;
+  // v2 ignores hashes written while each gift credit was capped at 5e6.
+  return `room:${roomId}:seat_gifts:v2`;
 }
 function youtubeStateKey(roomId) {
   return `room:${roomId}:youtube_state`;
@@ -130,17 +131,25 @@ async function incrSeatGiftTotals(redis, roomId, deltas) {
   await pipe.exec();
   return getSeatGiftTotals(redis, roomId);
 }
+async function seatGiftTotalsCached(redis, roomId) {
+  if (!roomId) return false;
+  return (await redis.exists(seatGiftsKey(roomId))) === 1;
+}
 async function setSeatGiftTotals(redis, roomId, totals) {
   if (!roomId || !totals || typeof totals !== "object") return;
   const key = seatGiftsKey(roomId);
   const entries = Object.entries(totals).filter(
-    ([id, n]) => id && Number(n) > 0,
+    ([id, n]) => id && id !== "_warm" && Number(n) > 0,
   );
-  if (!entries.length) return;
   const pipe = redis.pipeline();
   pipe.del(key);
-  for (const [userId, amount] of entries) {
-    pipe.hset(key, String(userId), String(Number(amount) || 0));
+  if (!entries.length) {
+    // Empty rooms still get a key so the next snapshot does not re-sum gift_logs.
+    pipe.hset(key, "_warm", "0");
+  } else {
+    for (const [userId, amount] of entries) {
+      pipe.hset(key, String(userId), String(Math.trunc(Number(amount) || 0)));
+    }
   }
   pipe.expire(key, SEAT_GIFTS_TTL_SEC);
   await pipe.exec();
@@ -357,6 +366,7 @@ module.exports = {
   getMetaSnapshot: getMetaSnapshot,
   incrSeatGiftTotals: incrSeatGiftTotals,
   setSeatGiftTotals: setSeatGiftTotals,
+  seatGiftTotalsCached: seatGiftTotalsCached,
   clearSeatGiftTotals: clearSeatGiftTotals,
   getSeatGiftTotals: getSeatGiftTotals,
   setYoutubeState: setYoutubeState,

@@ -6,6 +6,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/special_id_badge.dart';
 import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
+import 'package:sk_live/core/widgets/user_app_role_titles.dart';
 
 class MyProfileHeader extends ConsumerWidget {
   const MyProfileHeader({
@@ -139,7 +140,17 @@ class MyProfileHeader extends ConsumerWidget {
           SizedBox(height: 16 * s),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 39 * s),
-            child: ProfileTitlesMedalsRow(userId: userId!, compact: true),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                UserAppRoleTitles(
+                  userId: userId!,
+                  compact: true,
+                  alignStart: true,
+                ),
+                ProfileTitlesMedalsRow(userId: userId!, compact: true),
+              ],
+            ),
           ),
         ],
       ],

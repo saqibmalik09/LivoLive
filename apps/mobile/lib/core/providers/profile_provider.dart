@@ -897,6 +897,119 @@ Future<List<UserBadgeModel>> fetchUserBadges(
   }
 }
 
+/// Public application role titles for a profile: staff, agency, merchant, seller.
+/// Empty when the person is only a regular user.
+final userAppRoleTitlesProvider = FutureProvider.autoDispose
+    .family<List<String>, String>((ref, userId) async {
+      cacheFamilyEntry(ref);
+      if (userId.isEmpty) return const [];
+      try {
+        return await fetchUserAppRoleTitles(userId);
+      } catch (e) {
+        debugPrint('Error in userAppRoleTitlesProvider: $e');
+        return const [];
+      }
+    });
+
+Future<List<String>> fetchUserAppRoleTitles(String userId) async {
+  Future<dynamic> quiet(Future<dynamic> query) async {
+    try {
+      return await query;
+    } catch (e) {
+      debugPrint('fetchUserAppRoleTitles: $e');
+      return null;
+    }
+  }
+
+  final results = await Future.wait<dynamic>([
+    quiet(
+      supabase
+          .from('business_staff')
+          .select('role')
+          .eq('user_id', userId)
+          .eq('is_active', true)
+          .order('created_at', ascending: false),
+    ),
+    quiet(
+      supabase
+          .from('agencies')
+          .select('id')
+          .eq('owner_id', userId)
+          .limit(1)
+          .maybeSingle(),
+    ),
+    quiet(
+      supabase
+          .from('agency_members')
+          .select('role')
+          .eq('user_id', userId)
+          .limit(1)
+          .maybeSingle(),
+    ),
+    quiet(
+      supabase
+          .from('users')
+          .select('is_reseller, is_merchant')
+          .eq('id', userId)
+          .maybeSingle(),
+    ),
+  ]);
+
+  final titles = <String>[];
+  final seen = <String>{};
+  void add(String? title) {
+    final value = title?.trim() ?? '';
+    if (value.isEmpty || !seen.add(value)) return;
+    titles.add(value);
+  }
+
+  final staffRows = results[0];
+  if (staffRows is List) {
+    for (final row in staffRows) {
+      if (row is! Map) continue;
+      add(_staffRoleTitle(row['role']?.toString()));
+    }
+  }
+
+  if (results[1] != null) {
+    add('Agency Owner');
+  } else {
+    final member = results[2];
+    if (member is Map) {
+      final role = member['role']?.toString().trim().toLowerCase() ?? '';
+      add(role == 'admin' ? 'Agency Admin' : 'Host');
+    }
+  }
+
+  final user = results[3];
+  if (user is Map) {
+    if (user['is_merchant'] == true) add('Merchant');
+    if (user['is_reseller'] == true) add('Coin Seller');
+  }
+
+  return titles;
+}
+
+String? _staffRoleTitle(String? role) {
+  switch ((role ?? '').trim().toLowerCase()) {
+    case 'super_bd':
+    case 'super_admin':
+      return 'Super Admin';
+    case 'county_admin':
+    case 'bd_admin':
+      return 'County Admin';
+    case 'bd':
+      return 'BD';
+    case 'assistant':
+      return 'Assistant';
+    case 'customer_service':
+      return 'Customer Service';
+    default:
+      final raw = role?.trim() ?? '';
+      return raw.isEmpty ? null : raw;
+  }
+}
+
 final userBadgesProvider = FutureProvider.autoDispose
     .family<List<UserBadgeModel>, String>((ref, userId) async {
       cacheFamilyEntry(ref);

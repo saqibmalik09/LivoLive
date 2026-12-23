@@ -701,6 +701,7 @@ mixin _RoomLiveBroadcastMixin on ConsumerState<RoomLiveScreen> {
       imageUrl: imageUrl,
       svgaUrl: payload['svga_url']?.toString(),
       dedupeKey: eventId,
+      echo: true,
     );
 
     final userId =

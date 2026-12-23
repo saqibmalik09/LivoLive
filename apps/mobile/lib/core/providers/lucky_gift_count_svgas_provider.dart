@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
+import 'package:sk_live/core/util/svga_cache.dart';
 
 class LuckyGiftCountSvga {
   final String id;
@@ -45,7 +48,7 @@ final luckyGiftCountSvgasProvider =
             .eq('is_enabled', true)
             .order('gift_count');
 
-        return (rows as List)
+        final ready = (rows as List)
             .map(
               (e) => LuckyGiftCountSvga.fromJson(
                 Map<String, dynamic>.from(e as Map),
@@ -53,6 +56,14 @@ final luckyGiftCountSvgasProvider =
             )
             .where((e) => e.mediaUrl.isNotEmpty && e.giftCount > 0)
             .toList();
+        unawaited(
+          SvgaCache.preload(
+            ready
+                .map((e) => e.mediaUrl)
+                .where(MediaUrlUtil.isSvgaUrl),
+          ),
+        );
+        return ready;
       } catch (_) {
         return const [];
       }

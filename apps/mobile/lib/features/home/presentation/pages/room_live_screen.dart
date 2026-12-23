@@ -102,6 +102,7 @@ import 'package:sk_live/features/home/presentation/widgets/pk/pk_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/pk/pk_setting_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_members_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_chat_tabs.dart';
+import 'package:sk_live/features/home/presentation/widgets/room_side_float_rail.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_contribution_sheet.dart';
 import 'package:sk_live/features/home/presentation/pages/gift_center_screen.dart';
 import 'package:sk_live/core/providers/shop_provider.dart';
@@ -604,6 +605,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   bool _kickHandled = false;
   bool _roomSessionReleased = false;
   bool _resumingMinimizedSession = false;
+  /// Fresh join shows only chat from this moment. Minimize resume keeps the
+  /// original join time so the session transcript comes back.
+  DateTime? _chatVisibleSince;
 
   int _seatSessionGeneration = 0;
   bool _zegoLoginReady = false;
@@ -826,7 +830,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         _messages.addAll(saved.messages);
         _messageKeys.addAll(saved.messageKeys);
         _seenBroadcastEventIds.addAll(saved.seenBroadcastIds);
+        _chatVisibleSince = saved.chatVisibleSince;
       }
+      _chatVisibleSince ??= DateTime.now().toUtc();
+    } else {
+      // New entry, including re-entry after close: do not inherit old room chat.
+      _chatVisibleSince = DateTime.now().toUtc();
     }
 
     final resumedMedia = RoomMediaKeepAlive.takeForResume(
@@ -5115,18 +5124,33 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       '$selfName entered the room',
       aboutUserId: Supabase.instance.client.auth.currentUser?.id,
     );
-    unawaited(_fetchRecentChatHistory());
+    // Old room chat stays hidden on a fresh join. Live messages arrive after this.
   }
 
   Future<void> _fetchMessages() async {
     await _fetchRecentChatHistory();
   }
 
+  /// Later of this session's join time and an admin chat clear.
+  String? _chatHistoryLowerBound() {
+    DateTime? bound = _chatVisibleSince?.toUtc();
+    final clearedRaw = _roomData?['chat_cleared_at']?.toString();
+    final clearedAt = clearedRaw == null || clearedRaw.isEmpty
+        ? null
+        : DateTime.tryParse(clearedRaw)?.toUtc();
+    if (clearedAt != null && (bound == null || clearedAt.isAfter(bound))) {
+      bound = clearedAt;
+    }
+    return bound?.toIso8601String();
+  }
+
   /// Recent room chat from Postgres (bounded). Deduped via [_messageKeys].
+  /// Only messages at or after [_chatVisibleSince] are loaded, so a fresh
+  /// join never pulls the room's earlier transcript.
   Future<void> _fetchRecentChatHistory() async {
     final roomId = widget.room['id']?.toString();
     if (roomId == null || roomId.isEmpty) return;
-    final clearedAt = _roomData?['chat_cleared_at']?.toString();
+    final historyFrom = _chatHistoryLowerBound();
     try {
       // Filters must come before order/limit (PostgrestTransformBuilder).
       var filtered = Supabase.instance.client
@@ -5136,8 +5160,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             'user:users!room_messages_user_id_fkey(id, username, avatar_url)',
           )
           .eq('room_id', roomId);
-      if (clearedAt != null && clearedAt.isNotEmpty) {
-        filtered = filtered.gte('created_at', clearedAt);
+      if (historyFrom != null) {
+        filtered = filtered.gte('created_at', historyFrom);
       }
       final rows = await filtered
           .order('created_at', ascending: false)
@@ -5161,8 +5185,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             .from('room_messages')
             .select('id, user_id, content, type, created_at, metadata')
             .eq('room_id', roomId);
-        if (clearedAt != null && clearedAt.isNotEmpty) {
-          filtered = filtered.gte('created_at', clearedAt);
+        if (historyFrom != null) {
+          filtered = filtered.gte('created_at', historyFrom);
         }
         final rows = await filtered
             .order('created_at', ascending: false)
@@ -5650,14 +5674,33 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (message.contains('Please wait')) return l10n.flying_wait;
     if (message.contains('too long')) return l10n.flying_tooLong;
     if (message.contains('restricted')) return l10n.flying_banned;
-    if (message.isEmpty || message == 'offline' || message == 'timeout') {
+    if (message.contains('authenticated')) return l10n.flying_failed;
+    if (message.isEmpty ||
+        message == 'offline' ||
+        message == 'timeout' ||
+        message.contains('does not exist') ||
+        message.contains('permission denied') ||
+        message == 'Flying message failed' ||
+        message == 'Send failed') {
       return l10n.flying_failed;
     }
     return message;
   }
 
   Future<void> _sendGlobalFlyingMessage() async {
-    if (!_isRoomHost || _flyingSending) return;
+    if (_flyingSending) return;
+    if (!_isRoomHost) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.flying_hostOnly),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+    final cfg = await GlobalFlyingMessageStore.load(force: true);
+    if (!mounted) return;
+    setState(() => _flyingConfig = cfg);
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
     if (text.length > _flyingConfig.maxChars) {
@@ -6199,6 +6242,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         messages: _messages,
         messageKeys: _messageKeys,
         seenBroadcastIds: _seenBroadcastEventIds,
+        chatVisibleSince: _chatVisibleSince,
       );
       RoomMinimizedKeepAlive.start(
         roomId: widget.room['id'].toString(),
@@ -7049,12 +7093,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       }),
       ..._activeLuckyMultipliers.map((item) {
         final id = item['id']?.toString() ?? '';
-        final svgaUrl = item['svgaUrl']?.toString() ?? '';
-        if (svgaUrl.isEmpty) return const SizedBox.shrink();
+        final multiplier = (item['multiplier'] as num?)?.toInt() ?? 0;
+        if (multiplier <= 0) return const SizedBox.shrink();
         final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
         return RoomBonusMultiplierSvgaOverlay(
           key: ValueKey('mult_$id'),
-          svgaUrl: svgaUrl,
+          multiplier: multiplier,
+          rewardCoins: (item['rewardCoins'] as num?)?.toInt() ?? 0,
           stackOffsetY: stackY,
           onFinished: () => _removeLuckyMultiplier(id),
         );
@@ -7341,6 +7386,22 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             bottom: floatingBottom + 72,
             child: _buildMentionSuggestions(),
           ),
+
+        Positioned(
+          right: 12,
+          bottom: floatingBottom + 68,
+          child: ListenableBuilder(
+            listenable: Listenable.merge([_chatBarOpen, _gamesRev]),
+            builder: (context, _) {
+              if (_chatBarOpen.value) return const SizedBox.shrink();
+              return RoomSideFloatRail(
+                roomId: widget.room['id'].toString(),
+                activeGames: _activeGames,
+                onGameTap: _launchGameFromConfig,
+              );
+            },
+          ),
+        ),
 
         ListenableBuilder(
           listenable: _chatBarOpen,
@@ -10637,6 +10698,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     required String imageUrl,
     String? svgaUrl,
     String? dedupeKey,
+    List<String> extraKeys = const [],
+    bool echo = false,
   }) {
     if (imageUrl.isEmpty && (svgaUrl == null || svgaUrl.isEmpty)) return;
     if (ref.read(gameOverlayOpenProvider) > 0) return;
@@ -10647,6 +10710,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         imageUrl: imageUrl,
         svgaUrl: svgaUrl,
         dedupeKey: dedupeKey,
+        extraKeys: extraKeys,
+        echo: echo,
         resolveCenter: _getOffsetForSeatIndex,
       ),
     );
@@ -10664,8 +10729,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (seatIndex == null) return;
 
     final messageId = msg['id']?.toString() ?? '';
+    final eventId = metadata['event_id']?.toString() ?? '';
     if (messageId.isNotEmpty &&
         _micEmojiOverlayController.hasPlayed(messageId)) {
+      return;
+    }
+    if (eventId.isNotEmpty && _micEmojiOverlayController.hasPlayed(eventId)) {
+      _micEmojiOverlayController.markPlayed(messageId);
       return;
     }
 
@@ -10673,7 +10743,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       seatIndex: seatIndex,
       imageUrl: metadata['image_url']?.toString() ?? '',
       svgaUrl: metadata['svga_url']?.toString(),
-      dedupeKey: messageId.isNotEmpty ? messageId : null,
+      dedupeKey: messageId.isNotEmpty ? messageId : eventId,
+      extraKeys: [
+        if (eventId.isNotEmpty) eventId,
+        if (messageId.isNotEmpty) messageId,
+      ],
+      echo: true,
     );
   }
 
@@ -10733,9 +10808,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         onPersisted: (localEventId, serverMessageId) {
           if (serverMessageId.isNotEmpty) {
             _messageKeys.add('id:$serverMessageId');
+            // Postgres insert uses the server row id. Mark it so the
+            // reconcile path does not replay the emoji already shown.
+            _micEmojiOverlayController.markPlayed(serverMessageId);
+            _seenBroadcastEventIds.add(serverMessageId);
           }
           if (localEventId.isNotEmpty) {
             _messageKeys.add('evt:$localEventId');
+            _micEmojiOverlayController.markPlayed(localEventId);
           }
         },
       ),
@@ -12338,8 +12418,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final metadata = luckyMsg['metadata'];
     if (metadata is! Map) return;
     final meta = Map<String, dynamic>.from(metadata);
-    final luckyProWon = meta['lucky_pro_bonus_won'] == true;
-    final luckyWon = meta['lucky_bonus_won'] == true;
+    final luckyProWon = _truthyBool(meta['lucky_pro_bonus_won']);
+    final luckyWon = _truthyBool(meta['lucky_bonus_won']);
     if (!luckyProWon && !luckyWon) return;
 
     final rewardCoins = luckyProWon
@@ -12405,7 +12485,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     } catch (_) {
       return;
     }
-    if (!mounted || assets.isEmpty) return;
+    if (!mounted || assets.isEmpty) {
+      debugPrint(
+        '[LuckyCount] no dashboard media for win $currentBothCount ($variant)',
+      );
+      return;
+    }
     final hit = resolveLuckyBackupWinCountReached(
       assets: assets,
       variant: variant,
@@ -12414,8 +12499,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       previousBothCount: previousBothCount,
       currentBothCount: currentBothCount,
     );
-    if (hit == null || hit.mediaUrl.isEmpty) return;
+    if (hit == null || hit.mediaUrl.isEmpty) {
+      debugPrint(
+        '[LuckyCount] win $currentBothCount ($variant) crossed no milestone',
+      );
+      return;
+    }
     if (ref.read(gameOverlayOpenProvider) > 0) return;
+    debugPrint(
+      '[LuckyCount] play ${hit.giftCount} for $variant win $currentVariantCount',
+    );
     final id =
         'count_${senderId}_${hit.giftCount}_${DateTime.now().millisecondsSinceEpoch}';
     setState(() {
@@ -12566,7 +12659,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   void _maybeEnqueueLuckyWinFloats(Map<String, dynamic> luckyMsg) {
-    _noteLuckyBackupWinForCountMedia(luckyMsg);
     unawaited(_enqueueLuckyWinFloatsAsync(luckyMsg));
   }
 
@@ -12608,10 +12700,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       ref.invalidate(userProfileProvider);
     }
 
-    final flags = await LuckyRoomSvgaFlagsStore.load(force: false);
-    final fanbiEnabled = flags.fanbiEnabled;
-    final multiplierMasterEnabled = flags.multiplierEnabled;
-    if (!fanbiEnabled && !multiplierMasterEnabled) return;
+    // Count milestone media stays off. Each backup win plays the reback SVGA
+    // with the returned coins and the multiplier, for example x100.
     if (!mounted) return;
 
     final eventId = meta['event_id']?.toString();
@@ -12644,60 +12734,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       );
     }
 
-    Map<String, dynamic>? fanbi;
-    if (fanbiEnabled) {
-      fanbi = <String, dynamic>{
-        'id': '${baseId}_fanbi',
+    if (multiplier <= 0) multiplier = 1;
+    _spawnLuckyFloats(
+      baseId: '${baseId}_mult',
+      fanbi: null,
+      multiplier: {
+        'id': '${baseId}_x$multiplier',
         'baseId': baseId,
-        'kind': 'fanbi',
-        'username':
-            meta['sender_username']?.toString() ??
-            user['username']?.toString() ??
-            'User',
-        'avatarUrl':
-            meta['sender_avatar']?.toString() ?? user['avatar_url']?.toString(),
+        'kind': 'multiplier',
+        'multiplier': multiplier,
         'rewardCoins': rewardCoins,
-      };
-    }
-
-    Map<String, dynamic>? multiplierItem;
-    if (multiplierMasterEnabled) {
-      ref.invalidate(luckyBonusMultiplierSvgasProvider);
-      final assets = await ref.read(luckyBonusMultiplierSvgasProvider.future);
-      if (!mounted) return;
-      final variant = luckyProWon ? 'lucky_pro' : 'lucky';
-      final svgaUrl = resolveLuckyBonusMultiplierSvgaUrl(
-        assets: assets,
-        multiplier: multiplier,
-        variant: variant,
-      );
-      if (svgaUrl != null && svgaUrl.isNotEmpty && multiplier > 0) {
-        multiplierItem = {
-          'id': '${baseId}_x$multiplier',
-          'baseId': baseId,
-          'kind': 'multiplier',
-          'svgaUrl': svgaUrl,
-          'multiplier': multiplier,
-        };
-      }
-    }
-
-    if (!mounted) return;
-
-    if (fanbi != null) {
-      _spawnLuckyFloats(baseId: baseId, fanbi: fanbi, multiplier: null);
-    }
-
-    if (multiplierItem != null) {
-      Future<void>.delayed(const Duration(milliseconds: 900), () {
-        if (!mounted) return;
-        _spawnLuckyFloats(
-          baseId: '${baseId}_mult',
-          fanbi: null,
-          multiplier: multiplierItem,
-        );
-      });
-    }
+      },
+    );
   }
 
   Map<String, dynamic>? _buildLuckyWinMessageFromGift(
