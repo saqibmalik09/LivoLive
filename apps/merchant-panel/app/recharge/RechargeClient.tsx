@@ -8,6 +8,7 @@ import {
   searchSellersAction, rechargeAction,
   searchUsersAction, rechargeUserAction, openResellerAction,
 } from "./actions";
+import { publicMediaUrl } from "@/lib/media-url";
 
 type Target = {
   id: string;
@@ -309,7 +310,7 @@ function Row({
       <div className="w-10 h-10 rounded-xl overflow-hidden bg-white/10 shrink-0 flex items-center justify-center">
         {t.avatar_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={t.avatar_url} alt="" className="w-full h-full object-cover" />
+          <img src={publicMediaUrl(t.avatar_url)} alt="" className="w-full h-full object-cover" />
         ) : (
           <User size={16} className="text-white/30" />
         )}

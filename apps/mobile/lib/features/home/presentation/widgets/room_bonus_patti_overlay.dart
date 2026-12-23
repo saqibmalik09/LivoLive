@@ -331,13 +331,17 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                                 child: CachedNetworkImage(
                                   imageUrl:
                                       SupabaseImageTransform.url(
-                                        widget.data.giftIcon!,
+                                        MediaUrlUtil.publicAssetUrl(
+                                          widget.data.giftIcon!,
+                                        ),
                                         width: 128,
                                         height: 128,
                                         resize: 'contain',
                                         quality: 75,
                                       ) ??
-                                      widget.data.giftIcon!,
+                                      MediaUrlUtil.publicAssetUrl(
+                                        widget.data.giftIcon!,
+                                      ),
                                   cacheManager: AppImageCache.manager,
                                   fadeInDuration: Duration.zero,
                                   fit: BoxFit.contain,

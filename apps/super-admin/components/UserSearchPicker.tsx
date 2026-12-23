@@ -6,6 +6,7 @@ import { Search, Loader2, UserPlus } from 'lucide-react';
 import type { SearchUser } from '@/lib/types';
 import { staffRoleLabel, type ChildStaffRole } from '@/lib/permissions';
 import { searchUsers, createStaffMember } from '@/lib/actions';
+import { publicMediaUrl } from '@/lib/media-url';
 
 type UserSearchPickerProps = {
   childRole: ChildStaffRole;
@@ -108,7 +109,7 @@ export function UserSearchPicker({
               />
               {u.avatar_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={u.avatar_url} alt="" className="w-10 h-10 rounded-full object-cover" />
+                <img src={publicMediaUrl(u.avatar_url)} alt="" className="w-10 h-10 rounded-full object-cover" />
               ) : (
                 <div className="w-10 h-10 rounded-full bg-white/10" />
               )}

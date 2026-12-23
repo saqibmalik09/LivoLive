@@ -51,7 +51,7 @@ class SvgaCache {
   static String normalize(String url) {
     final trimmed = url.trim();
     if (trimmed.isEmpty || trimmed.startsWith('assets/')) return trimmed;
-    return SupabaseImageTransform.rewriteStorageHost(trimmed);
+    return MediaUrlUtil.cdnFetchUrl(trimmed);
   }
 
   static void pin(Iterable<String> urls) {
@@ -262,7 +262,7 @@ class SvgaCache {
       }
     }
 
-    final bytes = await _download(url);
+    final bytes = await _downloadWithFallback(url);
     final downloadMs = sw.elapsedMilliseconds;
     final entity = await _decode(bytes).timeout(_decodeTimeout);
     _remember(url, entity);
@@ -282,6 +282,17 @@ class SvgaCache {
       );
     }
     return entity;
+  }
+
+  static Future<Uint8List> _downloadWithFallback(String url) async {
+    try {
+      return await _download(url);
+    } catch (e) {
+      final fallback = MediaUrlUtil.storageOriginUrl(url);
+      if (fallback == null || fallback == url) rethrow;
+      debugPrint('[svga] CDN miss, storage fallback $url: $e');
+      return _download(fallback);
+    }
   }
 
   static Future<Uint8List> _download(String url) async {
@@ -368,7 +379,7 @@ class SvgaCache {
           try {
             final file = File('${dir.path}/${_keyFor(url)}.svga');
             if (await file.exists()) return;
-            final bytes = await _download(url);
+            final bytes = await _downloadWithFallback(url);
             if (await file.exists()) return;
             // Write then rename, so a play reading the disk copy at the same
             // moment never decodes a half-written file.

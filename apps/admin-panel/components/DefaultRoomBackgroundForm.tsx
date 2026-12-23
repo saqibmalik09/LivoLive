@@ -13,6 +13,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { publicMediaUrl } from "@/lib/media-url";
 
 const ACCEPT =
   ".png,.svg,.jpg,.jpeg,.webp,.svga,image/png,image/svg+xml,image/jpeg,image/webp,image/jpg";
@@ -138,7 +139,7 @@ export function DefaultRoomBackgroundForm({
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={url}
+              src={publicMediaUrl(url)}
               alt="Default room background preview"
               className="w-full h-full object-cover"
             />

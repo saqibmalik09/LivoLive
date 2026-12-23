@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:dio/dio.dart' as dio;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +8,7 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/util/app_constants.dart';
 import 'package:sk_live/core/util/dev_log.dart';
 
 enum UploadCropAspect { square, landscape16x9, portrait9x16 }
@@ -55,6 +57,13 @@ class UploadService {
       bucket: 'profiles',
       updateUser: true,
       profileIsAvatar: isAvatar,
+      // Home cards paint this at ~50px. Keep the stored file small so the
+      // first CDN fetch is a thumbnail-sized JPEG, not a camera original.
+      maxWidth: isAvatar ? 512 : 1280,
+      maxHeight: isAvatar ? 512 : 720,
+      compressQuality: isAvatar ? 82 : 80,
+      pickMaxDimension: isAvatar ? 1280 : 1600,
+      pickQuality: isAvatar ? 82 : 82,
     );
   }
 
@@ -235,6 +244,13 @@ class UploadService {
               contentType: 'image/gif',
             ),
           );
+      await _mirrorPublicObjectToSpaces(
+        bucket: bucket,
+        objectPath: filePath,
+        bytes: bytes,
+        contentType: 'image/gif',
+        filename: fileName,
+      );
 
       final publicUrl = _supabase.storage.from(bucket).getPublicUrl(filePath);
       if (updateUser) {
@@ -321,6 +337,13 @@ class UploadService {
               contentType: 'application/octet-stream',
             ),
           );
+      await _mirrorPublicObjectToSpaces(
+        bucket: 'room_backgrounds',
+        objectPath: filePath,
+        bytes: await file.readAsBytes(),
+        contentType: 'application/octet-stream',
+        filename: fileName,
+      );
 
       return _supabase.storage.from('room_backgrounds').getPublicUrl(filePath);
     } catch (e) {
@@ -421,8 +444,9 @@ class UploadService {
 
       final file = File(croppedFile.path);
       final fileExt = compressFormat == ImageCompressFormat.png ? 'png' : 'jpg';
-      final contentType =
-          compressFormat == ImageCompressFormat.png ? 'image/png' : 'image/jpeg';
+      final contentType = compressFormat == ImageCompressFormat.png
+          ? 'image/png'
+          : 'image/jpeg';
       final fileName = '${DateTime.now().millisecondsSinceEpoch}.$fileExt';
 
       final filePath = '${user.id}/$pathPrefix$fileName';
@@ -438,6 +462,13 @@ class UploadService {
               contentType: contentType,
             ),
           );
+      await _mirrorPublicObjectToSpaces(
+        bucket: bucket,
+        objectPath: filePath,
+        bytes: await file.readAsBytes(),
+        contentType: contentType,
+        filename: fileName,
+      );
 
       final String publicUrl = _supabase.storage
           .from(bucket)
@@ -463,6 +494,93 @@ class UploadService {
         );
       }
       return null;
+    }
+  }
+
+  /// Copy the same object onto Spaces so current-app CDN reads succeed.
+  /// Storage remains the URL written to the database for old clients.
+  /// Throws if Spaces did not accept the file.
+  Future<void> mirrorPublicObjectToSpaces({
+    required String bucket,
+    required String objectPath,
+    required List<int> bytes,
+    required String contentType,
+    required String filename,
+  }) async {
+    if (bytes.isEmpty) {
+      throw 'Empty upload';
+    }
+    final token = _supabase.auth.currentSession?.accessToken;
+    if (token == null || token.isEmpty) {
+      throw 'User not authenticated';
+    }
+    final client = dio.Dio(
+      dio.BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        sendTimeout: const Duration(seconds: 25),
+        receiveTimeout: const Duration(seconds: 12),
+        headers: {'Authorization': 'Bearer $token'},
+      ),
+    );
+    final response = await client.post<Map<String, dynamic>>(
+      '${AppConstants.realtimeGatewayUrl}/v1/media/upload',
+      data: dio.FormData.fromMap({
+        'bucket': bucket,
+        'path': objectPath,
+        'contentType': contentType,
+        'file': dio.MultipartFile.fromBytes(bytes, filename: filename),
+      }),
+    );
+    final body = response.data;
+    if (response.statusCode != 200 || body == null || body['ok'] != true) {
+      throw body?['error'] ?? 'Spaces upload failed';
+    }
+  }
+
+  Future<void> _mirrorPublicObjectToSpaces({
+    required String bucket,
+    required String objectPath,
+    required List<int> bytes,
+    required String contentType,
+    required String filename,
+  }) {
+    return mirrorPublicObjectToSpaces(
+      bucket: bucket,
+      objectPath: objectPath,
+      bytes: bytes,
+      contentType: contentType,
+      filename: filename,
+    );
+  }
+
+  static String contentTypeForPath(String path) {
+    final ext = path.contains('.') ? path.split('.').last.toLowerCase() : '';
+    switch (ext) {
+      case 'png':
+        return 'image/png';
+      case 'gif':
+        return 'image/gif';
+      case 'webp':
+        return 'image/webp';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'svga':
+        return 'application/octet-stream';
+      case 'mp3':
+      case 'mpeg':
+        return 'audio/mpeg';
+      case 'm4a':
+      case 'aac':
+        return 'audio/mp4';
+      case 'wav':
+        return 'audio/wav';
+      case 'ogg':
+        return 'audio/ogg';
+      case 'mp4':
+        return 'video/mp4';
+      default:
+        return 'application/octet-stream';
     }
   }
 
@@ -524,7 +642,10 @@ class UploadService {
             children: [
               Text(
                 title,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 20),
               ListTile(

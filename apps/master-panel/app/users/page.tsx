@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase';
+import { publicMediaUrl } from '@/lib/media-url';
 import { CountryFlag } from '@/components/CountryFlag';
 import {
   Search,
@@ -143,7 +144,7 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
                         {user.avatar_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={user.avatar_url}
+                            src={publicMediaUrl(user.avatar_url)}
                             alt={user.username}
                             className="w-full h-full object-cover"
                           />

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:sk_live/core/services/upload_service.dart';
 import 'package:sk_live/core/util/error_handler.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/util/dev_log.dart';
@@ -314,6 +315,13 @@ class FamilyActions {
         final fileName = '${DateTime.now().millisecondsSinceEpoch}.$fileExt';
         final filePath = '${user.id}/$fileName';
         await supabase.storage.from('family-logos').upload(filePath, file);
+        await UploadService.instance.mirrorPublicObjectToSpaces(
+          bucket: 'family-logos',
+          objectPath: filePath,
+          bytes: await file.readAsBytes(),
+          contentType: UploadService.contentTypeForPath(filePath),
+          filename: fileName,
+        );
         avatarUrl = supabase.storage
             .from('family-logos')
             .getPublicUrl(filePath);
@@ -377,6 +385,13 @@ class FamilyActions {
         final fileName = '${DateTime.now().millisecondsSinceEpoch}.$fileExt';
         final filePath = '${user.id}/$fileName';
         await supabase.storage.from('family-logos').upload(filePath, file);
+        await UploadService.instance.mirrorPublicObjectToSpaces(
+          bucket: 'family-logos',
+          objectPath: filePath,
+          bytes: await file.readAsBytes(),
+          contentType: UploadService.contentTypeForPath(filePath),
+          filename: fileName,
+        );
         avatarUrl = supabase.storage
             .from('family-logos')
             .getPublicUrl(filePath);

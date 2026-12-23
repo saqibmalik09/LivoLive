@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/providers/home_hot_cards_config_provider.dart';
 import 'package:sk_live/core/util/app_image_cache.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/widgets/svga_player_muted.dart';
 import 'package:video_player/video_player.dart';
 
@@ -42,7 +43,9 @@ class _HotCardMediaWidgetState extends State<HotCardMediaWidget> {
 
   void _initVideo() {
     if (widget.media.mediaType != HotCardMediaType.video) return;
-    final url = widget.media.versionedUrl(widget.cacheVersion);
+    final url = MediaUrlUtil.cdnFetchUrl(
+      widget.media.versionedUrl(widget.cacheVersion),
+    );
     if (url.isEmpty) return;
 
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
@@ -83,7 +86,9 @@ class _HotCardMediaWidgetState extends State<HotCardMediaWidget> {
 
   Widget _buildContent() {
     final media = widget.media;
-    final remoteUrl = media.versionedUrl(widget.cacheVersion);
+    final remoteUrl = MediaUrlUtil.cdnFetchUrl(
+      media.versionedUrl(widget.cacheVersion),
+    );
 
     if (remoteUrl.isNotEmpty) {
       switch (media.mediaType) {

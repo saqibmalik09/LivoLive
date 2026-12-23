@@ -41,9 +41,7 @@ class GiftMedia {
     return GiftMediaKind.svga;
   }
 
-  static String _key(String url) => SupabaseImageTransform.rewriteStorageHost(
-    url.trim(),
-  );
+  static String _key(String url) => MediaUrlUtil.cdnFetchUrl(url.trim());
 
   static final Map<String, File> _files = <String, File>{};
   static final Map<String, Future<File>> _inFlight = <String, Future<File>>{};
@@ -89,12 +87,23 @@ class GiftMedia {
     if (done != null) return Future<File>.value(done);
     final pending = _inFlight[key];
     if (pending != null) return pending;
-    final future = AppImageCache.manager.getSingleFile(key).then((file) {
+    final future = _download(key).then((file) {
       _files[key] = file;
       return file;
     }).whenComplete(() => _inFlight.remove(key));
     _inFlight[key] = future;
     return future;
+  }
+
+  static Future<File> _download(String url) async {
+    try {
+      return await AppImageCache.manager.getSingleFile(url);
+    } catch (e) {
+      final fallback = MediaUrlUtil.storageOriginUrl(url);
+      if (fallback == null || fallback == url) rethrow;
+      debugPrint('[gift_fx] CDN miss, storage fallback $url: $e');
+      return AppImageCache.manager.getSingleFile(fallback);
+    }
   }
 
   /// The animation's own length in ms, once something has played or decoded

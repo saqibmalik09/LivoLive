@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Check, X, Loader2 } from 'lucide-react';
 import type { AgencyApplication } from '@/lib/types';
 import { approveApplication, rejectApplication } from '@/lib/actions';
+import { publicMediaUrl } from '@/lib/media-url';
 
 export function ApplicationCard({ app }: { app: AgencyApplication }) {
   const [pending, startTransition] = useTransition();
@@ -29,7 +30,7 @@ export function ApplicationCard({ app }: { app: AgencyApplication }) {
         <div className="flex items-center gap-4">
           {app.avatar_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={app.avatar_url} alt="" className="w-12 h-12 rounded-full object-cover" />
+            <img src={publicMediaUrl(app.avatar_url)} alt="" className="w-12 h-12 rounded-full object-cover" />
           ) : (
             <div className="w-12 h-12 rounded-full bg-white/10" />
           )}

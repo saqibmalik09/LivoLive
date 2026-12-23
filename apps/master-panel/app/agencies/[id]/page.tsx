@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase';
+import { publicMediaUrl } from '@/lib/media-url';
 import { ArrowLeft, Building2, User, Banknote, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -255,7 +256,7 @@ export default async function AgencyDetailPage({
                 {m.users?.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={m.users.avatar_url}
+                    src={publicMediaUrl(m.users.avatar_url)}
                     alt=""
                     className="w-full h-full object-cover"
                   />

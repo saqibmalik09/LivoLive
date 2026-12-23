@@ -5,7 +5,7 @@ import 'package:sk_live/core/util/media_url_util.dart';
 ///
 /// Matches the home room card (design width 750, side 28, gap 13) and is the
 /// same integer with or without a [BuildContext], so prewarm and the card
-/// request one Supabase render URL. A second width is what shows up as a
+/// request one CDN URL. A second width is what shows up as a
 /// blurry preview that then snaps to the full cover.
 int roomCoverCacheWidth([BuildContext? context]) {
   final views = WidgetsBinding.instance.platformDispatcher.views;
@@ -37,7 +37,7 @@ int roomCoverCacheWidth([BuildContext? context]) {
 /// This is the transformed URL. Widget recreation with the same cover then
 /// hits the image already decoded, instead of looking like a new download.
 String roomCoverCacheKey(String url, int cacheWidth) {
-  final trimmed = url.trim();
+  final trimmed = MediaUrlUtil.publicAssetUrl(url.trim());
   return SupabaseImageTransform.url(
         trimmed,
         width: cacheWidth,
@@ -45,5 +45,5 @@ String roomCoverCacheKey(String url, int cacheWidth) {
         resize: 'cover',
         quality: 85,
       ) ??
-      SupabaseImageTransform.rewriteStorageHost(trimmed);
+      trimmed;
 }

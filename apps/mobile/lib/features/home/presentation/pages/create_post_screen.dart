@@ -10,6 +10,7 @@ import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/services/task_tracker_service.dart';
+import 'package:sk_live/core/services/upload_service.dart';
 
 class CreatePostScreen extends ConsumerStatefulWidget {
   const CreatePostScreen({super.key});
@@ -177,6 +178,13 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
                 upsert: false,
               ),
             );
+        await UploadService.instance.mirrorPublicObjectToSpaces(
+          bucket: 'posts_assets',
+          objectPath: filePath,
+          bytes: bytes,
+          contentType: UploadService.contentTypeForPath(fileName),
+          filename: fileName,
+        );
 
         uploadedImageUrl = supabase.storage
             .from('posts_assets')

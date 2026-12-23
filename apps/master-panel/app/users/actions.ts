@@ -1,6 +1,8 @@
 'use server';
 
 import { supabaseAdmin } from '@/lib/supabase';
+import { publicMediaUrl } from '@/lib/media-url';
+import { spacesEnabled, uploadToSpaces } from '@/lib/s3-spaces';
 import { auditUserLabel, logAdminAction } from '@/lib/admin-audit';
 import { revalidatePath } from 'next/cache';
 
@@ -290,6 +292,15 @@ export async function uploadUserMedia(formData: FormData) {
         : 'users/avatars';
     const fileName = `${folder}/${kind}-${Date.now()}-${safeBase}.${ext}`;
 
+    if (!spacesEnabled()) {
+      throw new Error('Spaces env missing (MEDIA_S3_*)');
+    }
+    const { publicUrl } = await uploadToSpaces({
+      key: `app_assets/${fileName}`,
+      body: buffer,
+      contentType,
+    });
+
     const bucket = supabaseAdmin.storage.from('app_assets');
     const { error: uploadError } = await bucket.upload(fileName, buffer, {
       contentType,
@@ -297,11 +308,7 @@ export async function uploadUserMedia(formData: FormData) {
     });
     if (uploadError) throw uploadError;
 
-    const {
-      data: { publicUrl },
-    } = bucket.getPublicUrl(fileName);
-
-    return { success: true as const, url: publicUrl };
+    return { success: true as const, url: publicMediaUrl(publicUrl) };
   } catch (error: any) {
     console.error('Error uploading user media:', error);
     return { success: false as const, error: error.message as string };

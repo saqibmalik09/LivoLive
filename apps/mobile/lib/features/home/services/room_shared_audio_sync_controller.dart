@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:sk_live/core/services/orbit_voice_session_service.dart';
 import 'package:sk_live/core/util/app_constants.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'room_bgm_mixer.dart';
@@ -446,8 +447,11 @@ class RoomSharedAudioSyncController {
       return false;
     }
     await RoomBgmMixer.instance.setVolume(playbackVolume.value);
+    final playPath = path.startsWith('http')
+        ? MediaUrlUtil.cdnFetchUrl(path)
+        : path;
     final ok = await RoomBgmMixer.instance.start(
-      path,
+      playPath,
       seekMs: (seek * 1000).round(),
     );
     if (!ok) {

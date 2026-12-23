@@ -13,6 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { publicMediaUrl } from '@/lib/media-url';
 import {
   banUserDevice,
   grantInventoryItem,
@@ -227,7 +228,7 @@ export function MasterUserOps({
           <div className="w-14 h-14 rounded-2xl bg-purple-500/20 border border-white/10 overflow-hidden flex items-center justify-center">
             {avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+              <img src={publicMediaUrl(avatarUrl)} alt="" className="w-full h-full object-cover" />
             ) : (
               <User size={22} className="text-purple-400" />
             )}

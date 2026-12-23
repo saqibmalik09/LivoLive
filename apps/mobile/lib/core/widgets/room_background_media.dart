@@ -131,7 +131,11 @@ class RoomBackgroundMedia extends StatelessWidget {
     final imageUrl = _roomBackgroundImageUrl(url, decodePx);
     final Widget media;
     if (MediaUrlUtil.isSvgaUrl(url)) {
-      media = RaveSVGAPlayer(resUrl: url, fit: fit, repeat: true);
+      media = RaveSVGAPlayer(
+        resUrl: MediaUrlUtil.cdnFetchUrl(url),
+        fit: fit,
+        repeat: true,
+      );
     } else if (MediaUrlUtil.isSvgUrl(url)) {
       media = SvgPicture.network(
         MediaUrlUtil.nullableMediaUrl(url) ?? url,
@@ -141,6 +145,7 @@ class RoomBackgroundMedia extends StatelessWidget {
         placeholderBuilder: (_) => const ColoredBox(color: roomBackdropColor),
       );
     } else {
+      final fallback = MediaUrlUtil.storageOriginUrl(url);
       media = CachedNetworkImage(
         cacheManager: AppImageCache.manager,
         imageUrl: imageUrl,
@@ -154,6 +159,22 @@ class RoomBackgroundMedia extends StatelessWidget {
         // this still background is the first thing painted on room
         // entry, before any seat/frame content arrives.
         memCacheWidth: decodePx,
+        errorWidget: (_, _, _) {
+          if (fallback == null || fallback == imageUrl) {
+            return const ColoredBox(color: roomBackdropColor);
+          }
+          return CachedNetworkImage(
+            cacheManager: AppImageCache.manager,
+            imageUrl: fallback,
+            fit: fit,
+            fadeInDuration: Duration.zero,
+            fadeOutDuration: Duration.zero,
+            memCacheWidth: decodePx,
+            placeholder: (_, _) => const ColoredBox(color: roomBackdropColor),
+            errorWidget: (_, _, _) =>
+                const ColoredBox(color: roomBackdropColor),
+          );
+        },
       );
     }
 
@@ -175,8 +196,10 @@ int roomBackgroundCachePx(BuildContext context) {
   return (width * dpr).round().clamp(720, 1440);
 }
 
-String _roomBackgroundImageUrl(String url, int decodePx) =>
-    SupabaseImageTransform.url(url, width: decodePx, quality: 80) ?? url;
+String _roomBackgroundImageUrl(String url, int decodePx) {
+  final cdn = MediaUrlUtil.publicAssetUrl(url);
+  return SupabaseImageTransform.url(cdn, width: decodePx, quality: 80) ?? cdn;
+}
 
 /// Rendered backdrop URLs already warmed this session (bounded).
 final LinkedHashSet<String> _warmedBackgrounds = LinkedHashSet<String>();

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sk_live/core/services/upload_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'device_audio_library.dart';
@@ -467,12 +468,17 @@ class RoomSharedAudioQueueController {
       );
     } catch (e) {
       debugPrint('[RoomAudioQueue] upload note: $e');
-      if (publicUrl.isNotEmpty) {
-        // Object may already exist from a prior success — reuse CDN URL.
-        return publicUrl;
-      }
-      rethrow;
+      if (publicUrl.isEmpty) rethrow;
+      // Object may already exist from a prior success — still require Spaces.
     }
+
+    await UploadService.instance.mirrorPublicObjectToSpaces(
+      bucket: 'chat_assets',
+      objectPath: objectPath,
+      bytes: await file.readAsBytes(),
+      contentType: contentType,
+      filename: '$cacheKey.$ext',
+    );
 
     return publicUrl;
   }

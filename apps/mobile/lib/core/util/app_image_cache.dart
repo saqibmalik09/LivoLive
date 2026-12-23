@@ -1,4 +1,5 @@
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 
 /// Disk cache for every remote image in the app.
 ///
@@ -9,9 +10,8 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 /// were re-downloaded on every return to home — which is why the banner and
 /// backgrounds "took time" even on a warm app.
 ///
-/// The files are already resized and webp-encoded server side by
-/// `SupabaseImageTransform`, so these objects are small; 1500 of them is tens
-/// of MB on disk, not hundreds.
+/// Home tiles decode at avatar/cover size, so these objects stay small;
+/// 1500 of them is tens of MB on disk, not hundreds.
 class AppImageCache {
   const AppImageCache._();
 
@@ -61,7 +61,14 @@ class _MinFreshFileService extends FileService {
     String url, {
     Map<String, String>? headers,
   }) async {
-    final response = await _inner.get(url, headers: headers);
+    final cdn = MediaUrlUtil.cdnFetchUrl(url);
+    var response = await _inner.get(cdn, headers: headers);
+    if (response.statusCode == 404 || response.statusCode == 403) {
+      final fallback = MediaUrlUtil.storageOriginUrl(url);
+      if (fallback != null && fallback != cdn) {
+        response = await _inner.get(fallback, headers: headers);
+      }
+    }
     return _MinFreshResponse(response, DateTime.now().add(_minFreshFor));
   }
 }

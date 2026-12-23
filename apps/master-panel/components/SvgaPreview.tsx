@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { publicMediaUrl } from "@/lib/media-url";
 
 type SvgaPreviewProps = {
   src: string;
@@ -24,7 +25,7 @@ async function resolveSvgaLoadUrl(src: string): Promise<{
   if (src.startsWith("blob:")) {
     return { url: src, revoke: false };
   }
-  const response = await fetch(src);
+  const response = await fetch(publicMediaUrl(src) || src);
   if (!response.ok) {
     throw new Error(`Could not load SVGA (HTTP ${response.status})`);
   }

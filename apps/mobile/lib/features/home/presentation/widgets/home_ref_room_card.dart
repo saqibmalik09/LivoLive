@@ -32,6 +32,7 @@ class HomeRefRoomCard extends StatelessWidget {
 
   /// Slight overscale so CDN frames with padding still hug the cover.
   static const double listingFrameScale = 1.14;
+
   /// Hot grid uses the same hug scale so the frame matches the card width.
   static const double listingFrameScaleHot = listingFrameScale;
 
@@ -251,6 +252,20 @@ class HomeRefRoomCard extends StatelessWidget {
                             transformHeight: 96,
                             memCacheWidth: 96,
                             memCacheHeight: 96,
+                            placeholder: (_, _) => const ColoredBox(
+                              color: Color(0xFFDCEFE9),
+                              child: Icon(
+                                Icons.person,
+                                color: Color(0xFF8BB8AC),
+                              ),
+                            ),
+                            errorWidget: (_, _, _) => const ColoredBox(
+                              color: Color(0xFFDCEFE9),
+                              child: Icon(
+                                Icons.person,
+                                color: Color(0xFF8BB8AC),
+                              ),
+                            ),
                           )
                         : const ColoredBox(
                             color: Color(0xFFDCEFE9),

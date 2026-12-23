@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { User } from "lucide-react";
 import { getMerchantActor } from "@/lib/merchant-session";
+import { publicMediaUrl } from "@/lib/media-url";
 import { getOverview, getSellers, fmtCoins, fmtDate } from "@/lib/merchant-data";
 import { Shell, Empty } from "@/components/Shell";
 
@@ -46,7 +47,7 @@ export default async function SellersPage() {
                 <div className="w-10 h-10 rounded-xl overflow-hidden bg-white/10 shrink-0 flex items-center justify-center">
                   {s.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={s.avatar_url} alt="" className="w-full h-full object-cover" />
+                    <img src={publicMediaUrl(s.avatar_url)} alt="" className="w-full h-full object-cover" />
                   ) : (
                     <User size={16} className="text-white/30" />
                   )}

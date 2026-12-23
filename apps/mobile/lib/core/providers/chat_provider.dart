@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:rxdart/rxdart.dart';
+import 'package:sk_live/core/services/upload_service.dart';
 import 'package:sk_live/core/util/app_constants.dart';
 import 'package:sk_live/core/services/dm_realtime_hub.dart';
 import 'package:sk_live/core/providers/bottom_nav_config_provider.dart';
@@ -947,6 +948,13 @@ class ChatService {
       final fullPath = '$userId/$path/$fileName.$extension';
 
       await supabase.storage.from('chat_assets').upload(fullPath, file);
+      await UploadService.instance.mirrorPublicObjectToSpaces(
+        bucket: 'chat_assets',
+        objectPath: fullPath,
+        bytes: await file.readAsBytes(),
+        contentType: UploadService.contentTypeForPath(fullPath),
+        filename: '$fileName.$extension',
+      );
       return supabase.storage.from('chat_assets').getPublicUrl(fullPath);
     } catch (e) {
       debugPrint('CHAT_DEBUG: Media upload error: $e');

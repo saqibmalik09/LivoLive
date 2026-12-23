@@ -8,6 +8,7 @@ import {
 import type { HierarchyResponse, HostPeriodStat } from '@/lib/types';
 import { PeriodBanner } from '@/components/PeriodBanner';
 import { periodLabel, resolvePeriodId, withPeriod } from '@/lib/period';
+import { publicMediaUrl } from '@/lib/media-url';
 
 export default async function HostDetailPage({
   params,
@@ -67,7 +68,7 @@ export default async function HostDetailPage({
           <div className="w-24 h-24 rounded-full mx-auto overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center">
             {host.avatar_url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={host.avatar_url} alt="" className="w-full h-full object-cover" />
+              <img src={publicMediaUrl(host.avatar_url)} alt="" className="w-full h-full object-cover" />
             ) : (
               <User size={40} className="text-blue-300" />
             )}

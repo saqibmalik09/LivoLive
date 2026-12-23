@@ -557,6 +557,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   final List<Map<String, dynamic>> _activeLuckyFanbis = [];
   final List<Map<String, dynamic>> _activeLuckyMultipliers = [];
   final List<Map<String, dynamic>> _activeLuckyCountReached = [];
+  final ValueNotifier<bool> _youtubeCoveredByFx = ValueNotifier<bool>(false);
+  final OverlayPortalController _luckyWinPortal = OverlayPortalController();
 
   /// One strip per lucky sender so 3–5 players stack above/below, each with
   /// their own combo counter (not replacing each other).
@@ -6431,7 +6433,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _chatListVersion.dispose();
     _chatBarOpen.dispose();
     _gamesRev.dispose();
+    if (_luckyWinPortal.isShowing) {
+      _luckyWinPortal.hide();
+    }
     _stopGiftAnimations();
+    _youtubeCoveredByFx.dispose();
     WidgetsBinding.instance.removeObserver(this);
 
     if (!sessionReleased && !keepZegoAlive) {
@@ -6840,9 +6846,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (_gameEffectsPaused && mounted) {
       fn();
       _rebuildDirtyWhilePaused = true;
+      _updateRoomFxVsYoutube();
       return;
     }
     super.setState(fn);
+    if (mounted) _updateRoomFxVsYoutube();
   }
 
   /// While a room game WebView is open, stop the live-room visual work that
@@ -6863,6 +6871,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       }
       _fullScreenGiftOverlayEntry = null;
       _fullScreenGiftShowing = false;
+      _updateRoomFxVsYoutube();
       if (_isEntranceAnimating) {
         try {
           _entranceController?.stop();
@@ -6955,38 +6964,112 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       }
     });
 
-    return PopScope(
-      canPop: _canPopRoute,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (_showExitSidebar) {
-          _closeExitSidebar(force: true);
-        } else {
-          _openExitSidebar();
-        }
+    return OverlayPortal(
+      controller: _luckyWinPortal,
+      overlayLocation: OverlayChildLocation.rootOverlay,
+      overlayChildBuilder: (context) {
+        return IgnorePointer(
+          child: Stack(
+            fit: StackFit.expand,
+            children: _luckyWinOverlayChildren(),
+          ),
+        );
       },
-      child: RoomMicEmojiOverlayManager(
-        controller: _micEmojiOverlayController,
-        child: GiftFlightManager(
-          controller: _giftFlightController,
-          onFullScreenSvga: _showFullScreenGift,
-          child: Scaffold(
-            backgroundColor: roomBackdropColor,
-            // Keep the seat grid at full height while the comment field is
-            // focused. The keyboard would otherwise shrink this Scaffold,
-            // and host layouts (extra mic row + PK) scale seats to dots.
-            resizeToAvoidBottomInset: false,
-            // Stop seat SVGA / waves / entrance tickers while a game covers the
-            // room. Timers are paused separately; this cuts the animation cost
-            // that makes games hang only inside busy rooms.
-            body: TickerMode(
-              enabled: gameOverlayOpen == 0,
-              child: _buildRoomBodyStack(),
+      child: PopScope(
+        canPop: _canPopRoute,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          if (_showExitSidebar) {
+            _closeExitSidebar(force: true);
+          } else {
+            _openExitSidebar();
+          }
+        },
+        child: RoomMicEmojiOverlayManager(
+          controller: _micEmojiOverlayController,
+          child: GiftFlightManager(
+            controller: _giftFlightController,
+            onFullScreenSvga: _showFullScreenGift,
+            child: Scaffold(
+              backgroundColor: roomBackdropColor,
+              // Keep the seat grid at full height while the comment field is
+              // focused. The keyboard would otherwise shrink this Scaffold,
+              // and host layouts (extra mic row + PK) scale seats to dots.
+              resizeToAvoidBottomInset: false,
+              // Stop seat SVGA / waves / entrance tickers while a game covers the
+              // room. Timers are paused separately; this cuts the animation cost
+              // that makes games hang only inside busy rooms.
+              body: TickerMode(
+                enabled: gameOverlayOpen == 0,
+                child: _buildRoomBodyStack(),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  bool get _hasLuckyWinFx =>
+      _activeLuckyFanbis.isNotEmpty ||
+      _activeLuckyMultipliers.isNotEmpty ||
+      _activeLuckyCountReached.isNotEmpty;
+
+  void _updateRoomFxVsYoutube() {
+    if (!mounted) return;
+    final cover =
+        _hasLuckyWinFx || _fullScreenGiftShowing || _isEntranceAnimating;
+    if (_youtubeCoveredByFx.value != cover) {
+      _youtubeCoveredByFx.value = cover;
+    }
+    final wantPortal = _hasLuckyWinFx;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (wantPortal) {
+        if (!_luckyWinPortal.isShowing) _luckyWinPortal.show();
+      } else if (_luckyWinPortal.isShowing) {
+        _luckyWinPortal.hide();
+      }
+    });
+  }
+
+  List<Widget> _luckyWinOverlayChildren() {
+    return [
+      ..._activeLuckyFanbis.map((item) {
+        final id = item['id']?.toString() ?? '';
+        final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
+        return RoomLuckyProWinOverlay(
+          key: ValueKey('fanbi_$id'),
+          username: item['username']?.toString() ?? 'User',
+          avatarUrl: item['avatarUrl']?.toString(),
+          rewardCoins: (item['rewardCoins'] as num?)?.toInt() ?? 0,
+          stackOffsetY: stackY,
+          onFinished: () => _removeLuckyFanbi(id),
+        );
+      }),
+      ..._activeLuckyMultipliers.map((item) {
+        final id = item['id']?.toString() ?? '';
+        final svgaUrl = item['svgaUrl']?.toString() ?? '';
+        if (svgaUrl.isEmpty) return const SizedBox.shrink();
+        final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
+        return RoomBonusMultiplierSvgaOverlay(
+          key: ValueKey('mult_$id'),
+          svgaUrl: svgaUrl,
+          stackOffsetY: stackY,
+          onFinished: () => _removeLuckyMultiplier(id),
+        );
+      }),
+      ..._activeLuckyCountReached.map((item) {
+        final id = item['id']?.toString() ?? '';
+        final mediaUrl = item['mediaUrl']?.toString() ?? '';
+        if (mediaUrl.isEmpty) return const SizedBox.shrink();
+        return RoomLuckyCountMediaOverlay(
+          key: ValueKey('count_$id'),
+          mediaUrl: mediaUrl,
+          onFinished: () => _removeLuckyCountReached(id),
+        );
+      }),
+    ];
   }
 
   /// Content signatures. Each big section of the room is wrapped in a
@@ -7142,7 +7225,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 builder: (_) => _buildHeaderChipsRow(),
               ),
               if (!_showExitSidebar)
-                RoomYoutubePlayerHost(controller: _youtubeSync),
+                RoomYoutubePlayerHost(
+                  controller: _youtubeSync,
+                  coveredByRoomFx: _youtubeCoveredByFx,
+                ),
 
               // Seats must stay fixed in the frame: no vertical
               // ScrollView here — growing mic counts scale the grid
@@ -7312,40 +7398,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         if (_isEntranceAnimating) _buildEntranceOverlay(),
 
         ..._buildBonusPattiOverlays(context),
-        ..._activeLuckyFanbis.map((item) {
-          final id = item['id']?.toString() ?? '';
-          final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
-          return RoomLuckyProWinOverlay(
-            key: ValueKey('fanbi_$id'),
-            username: item['username']?.toString() ?? 'User',
-            avatarUrl: item['avatarUrl']?.toString(),
-            rewardCoins: (item['rewardCoins'] as num?)?.toInt() ?? 0,
-            stackOffsetY: stackY,
-            onFinished: () => _removeLuckyFanbi(id),
-          );
-        }),
-        ..._activeLuckyMultipliers.map((item) {
-          final id = item['id']?.toString() ?? '';
-          final svgaUrl = item['svgaUrl']?.toString() ?? '';
-          if (svgaUrl.isEmpty) return const SizedBox.shrink();
-          final stackY = (item['stackY'] as num?)?.toDouble() ?? 0;
-          return RoomBonusMultiplierSvgaOverlay(
-            key: ValueKey('mult_$id'),
-            svgaUrl: svgaUrl,
-            stackOffsetY: stackY,
-            onFinished: () => _removeLuckyMultiplier(id),
-          );
-        }),
-        ..._activeLuckyCountReached.map((item) {
-          final id = item['id']?.toString() ?? '';
-          final mediaUrl = item['mediaUrl']?.toString() ?? '';
-          if (mediaUrl.isEmpty) return const SizedBox.shrink();
-          return RoomLuckyCountMediaOverlay(
-            key: ValueKey('count_$id'),
-            mediaUrl: mediaUrl,
-            onFinished: () => _removeLuckyCountReached(id),
-          );
-        }),
 
         Positioned(
           top: MediaQuery.paddingOf(context).top + 52,
@@ -7811,7 +7863,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
             image: room['image_url'] != null
                 ? DecorationImage(
-                    image: CachedNetworkImageProvider(room['image_url']),
+                    image: CachedNetworkImageProvider(
+                      MediaUrlUtil.publicAssetUrl(
+                        room['image_url']?.toString() ?? '',
+                      ),
+                    ),
                     fit: BoxFit.cover,
                     colorFilter: ColorFilter.mode(
                       Colors.black.withValues(alpha: 0.5),
@@ -12843,6 +12899,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   void _playFullScreenGiftNow(String svgaUrl, {String fallbackIconUrl = ''}) {
     if (!mounted) return;
     _fullScreenGiftShowing = true;
+    _updateRoomFxVsYoutube();
     debugPrint('Showing full screen gift: $svgaUrl');
     final showMs = GiftShowDuration.lookup(
       svgaUrl: svgaUrl,
@@ -12889,6 +12946,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (_fullScreenGiftOverlayEntry == entry) {
       _fullScreenGiftOverlayEntry = null;
       _fullScreenGiftShowing = false;
+      _updateRoomFxVsYoutube();
     }
     if (entry.mounted) entry.remove();
     if (!mounted) return;
@@ -13330,10 +13388,18 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     ];
 
     final List<String> tempIcons = [
-      'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b1.png',
-      'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b2.png',
-      'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b3.png',
-      'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b4.png',
+      MediaUrlUtil.publicAssetUrl(
+        'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b1.png',
+      ),
+      MediaUrlUtil.publicAssetUrl(
+        'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b2.png',
+      ),
+      MediaUrlUtil.publicAssetUrl(
+        'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b3.png',
+      ),
+      MediaUrlUtil.publicAssetUrl(
+        'https://pbobnvkscssgfpynmdhl.supabase.co/storage/v1/object/public/app_assets/charm/charm%20b4.png',
+      ),
     ];
 
     String resolvedUsername = 'User';

@@ -22,6 +22,7 @@ import 'package:sk_live/core/services/notification_service.dart';
 import 'package:sk_live/features/chat/presentation/widgets/chat_gift_sheet.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/widgets/user_profile_mini_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_invite_helper.dart';
 import 'package:sk_live/core/widgets/follow_relationship_button.dart';
@@ -2390,7 +2391,7 @@ class _VoiceMessagePlayerState extends State<_VoiceMessagePlayer> {
       if (isLocal) {
         await _player.play(DeviceFileSource(widget.url));
       } else {
-        await _player.play(UrlSource(widget.url));
+        await _player.play(UrlSource(MediaUrlUtil.cdnFetchUrl(widget.url)));
       }
     }
   }

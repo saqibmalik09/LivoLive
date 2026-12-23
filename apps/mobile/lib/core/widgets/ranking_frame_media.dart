@@ -35,7 +35,7 @@ class RankingFrameMedia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = url.trim();
+    final trimmed = MediaUrlUtil.cdnFetchUrl(url.trim());
 
     if (trimmed.isEmpty) return const SizedBox.shrink();
 

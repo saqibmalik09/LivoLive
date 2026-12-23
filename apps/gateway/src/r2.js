@@ -19,10 +19,15 @@ function r2PublicBaseUrl() {
   const v = (
     process.env.MEDIA_PUBLIC_BASE ||
     process.env.R2_PUBLIC_BASE_URL ||
-    (spacesEnabled() ? "https://sklive.sfo3.digitaloceanspaces.com" : "")
+    (spacesEnabled() ? "https://sklive.sfo3.cdn.digitaloceanspaces.com" : "")
   ).trim();
   if (!v) throw new Error("Missing MEDIA_PUBLIC_BASE or R2_PUBLIC_BASE_URL");
-  return v.replace(/\/$/, "");
+  return v
+    .replace(/\/$/, "")
+    .replace(
+      "https://sklive.sfo3.digitaloceanspaces.com",
+      "https://sklive.sfo3.cdn.digitaloceanspaces.com",
+    );
 }
 
 function encodeObjectKey(key) {

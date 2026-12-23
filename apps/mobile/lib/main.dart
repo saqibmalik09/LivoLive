@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/app_root.dart' deferred as app_root;
+import 'package:sk_live/core/util/media_cdn_http.dart';
 import 'package:sk_live/core/widgets/room_floating_bubble_overlay.dart';
 import 'package:sk_live/zone_errors.dart';
 
@@ -23,12 +24,14 @@ void _silenceDebugPrintInRelease() {
 @pragma('vm:entry-point')
 void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
+  MediaCdnHttp.install();
   _silenceDebugPrintInRelease();
   overlayMainEntry();
 }
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  MediaCdnHttp.install();
   _silenceDebugPrintInRelease();
 
   PaintingBinding.instance.imageCache.maximumSizeBytes = 60 << 20;

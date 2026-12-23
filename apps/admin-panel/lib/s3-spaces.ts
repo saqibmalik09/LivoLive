@@ -27,9 +27,14 @@ export function spacesPublicBaseUrl(): string {
   const raw = (
     process.env.MEDIA_PUBLIC_BASE ||
     process.env.R2_PUBLIC_BASE_URL ||
-    "https://sklive.sfo3.digitaloceanspaces.com"
+    "https://sklive.sfo3.cdn.digitaloceanspaces.com"
   ).trim();
-  return raw.replace(/\/$/, "");
+  return raw
+    .replace(/\/$/, "")
+    .replace(
+      "https://sklive.sfo3.digitaloceanspaces.com",
+      "https://sklive.sfo3.cdn.digitaloceanspaces.com",
+    );
 }
 
 function encodeKey(key: string): string {

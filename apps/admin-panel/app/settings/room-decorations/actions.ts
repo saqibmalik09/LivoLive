@@ -212,26 +212,15 @@ export async function uploadDefaultRoomBackground(formData: FormData) {
     const fileName = safeStorageObjectKey("defaults/", originalName, ext);
     const buffer = Buffer.from(await fileEntry.arrayBuffer());
     const contentType = resolveDefaultRoomBgContentType(fileEntry, originalName);
-    let uploadError = (
-      await supabaseAdmin.storage.from("room_backgrounds").upload(fileName, buffer, {
-        contentType,
-        upsert: true,
-      })
-    ).error;
-    if (uploadError && contentType !== "application/octet-stream") {
-      uploadError = (
-        await supabaseAdmin.storage.from("room_backgrounds").upload(fileName, buffer, {
-          contentType: "application/octet-stream",
-          upsert: true,
-        })
-      ).error;
-    }
-    if (uploadError) throw uploadError;
-    const {
-      data: { publicUrl },
-    } = supabaseAdmin.storage.from("room_backgrounds").getPublicUrl(fileName);
-    await upsertDefaultRoomBackgroundUrl(publicUrl);
-    return { success: true, url: publicUrl };
+    const { publicUrl } = await uploadPublicBucketToR2({
+      bucket: "room_backgrounds",
+      objectPath: fileName,
+      body: buffer,
+      contentType,
+    });
+    const cdnUrl = publicUrl;
+    await upsertDefaultRoomBackgroundUrl(cdnUrl);
+    return { success: true, url: cdnUrl };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     return { success: false, error: message };

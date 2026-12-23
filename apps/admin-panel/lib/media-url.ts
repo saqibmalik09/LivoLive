@@ -27,8 +27,13 @@ function cdnBase(): string {
     (typeof process !== "undefined" &&
       process.env.R2_PUBLIC_BASE_URL?.trim() ||
       process.env.MEDIA_PUBLIC_BASE?.trim()) ||
-    "https://sklive.sfo3.digitaloceanspaces.com";
-  return raw.replace(/\/$/, "");
+    "https://sklive.sfo3.cdn.digitaloceanspaces.com";
+  return raw
+    .replace(/\/$/, "")
+    .replace(
+      "https://sklive.sfo3.digitaloceanspaces.com",
+      "https://sklive.sfo3.cdn.digitaloceanspaces.com",
+    );
 }
 
 /** Encode each path segment so names like `download_(1).png` work. */
@@ -69,9 +74,9 @@ export function rewritePublicAssetsToCdn(url: string): string {
     const uri = new URL(url);
     const host = uri.hostname.toLowerCase();
 
-    if (host === LEGACY_R2_DEV_HOST) {
+    if (host === LEGACY_R2_DEV_HOST || host === SPACES_ORIGIN_HOST) {
       const path = uri.pathname.replace(/^\//, "");
-      return `${base}/${path}`;
+      return `${base}/${path}${uri.search}`;
     }
     try {
       if (host === new URL(base).hostname.toLowerCase()) return url;
@@ -80,9 +85,14 @@ export function rewritePublicAssetsToCdn(url: string): string {
     }
 
     const path = uri.pathname;
-    const idx = path.indexOf(OBJECT_PATH);
+    let idx = path.indexOf(OBJECT_PATH);
+    let marker = OBJECT_PATH;
+    if (idx === -1) {
+      idx = path.indexOf(RENDER_PATH);
+      marker = RENDER_PATH;
+    }
     if (idx === -1) return url;
-    const rest = path.slice(idx + OBJECT_PATH.length);
+    const rest = path.slice(idx + marker.length);
     if (!rest) return url;
     if (rest.startsWith("real_name_kyc/")) return url;
 
@@ -133,7 +143,7 @@ export function publicMediaUrl(url: string | null | undefined): string {
   }
 }
 
-/** Thumb: CF image resize on CDN, else origin /render/image. */
+/** Thumb: Spaces CDN has no /cdn-cgi/image, so serve the public object. */
 export function storageThumbUrl(
   url: string | null | undefined,
   width = 256,
@@ -144,22 +154,9 @@ export function storageThumbUrl(
   try {
     const uri = new URL(rewritten);
     if (isOurCdnHost(uri.hostname)) {
-      let key = uri.pathname.replace(/^\//, "");
-      if (key.startsWith("cdn-cgi/image/")) return rewritten;
-      if (key.startsWith("t/w")) return rewritten;
-      key = key
-        .split("/")
-        .map((s) => {
-          try {
-            return decodeURIComponent(s);
-          } catch {
-            return s;
-          }
-        })
-        .join("/");
-      const encoded = encodePathname(key);
-      const q = Math.min(100, Math.max(60, quality));
-      return `${cdnBase()}/cdn-cgi/image/width=${width},quality=${q},format=auto/${encoded}`;
+      // DigitalOcean Spaces CDN is Cloudflare-fronted but Image Resizing is
+      // not enabled on *.cdn.digitaloceanspaces.com (those URLs 404).
+      return rewritten;
     }
 
     const idx = uri.pathname.indexOf(OBJECT_PATH);

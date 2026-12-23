@@ -787,15 +787,16 @@ class GiftFlightManagerState extends State<GiftFlightManager>
     // so the icon is usually already on disk. The raw URL on the default cache
     // re-downloaded the full-size file, and a flight that ended before it
     // arrived showed nothing at all.
+    final cdn = MediaUrlUtil.publicAssetUrl(url);
     final rendered =
         SupabaseImageTransform.url(
-          url,
+          cdn,
           width: 128,
           height: 128,
           resize: 'contain',
           quality: 75,
         ) ??
-        url;
+        cdn;
     final provider = CachedNetworkImageProvider(
       rendered,
       cacheManager: AppImageCache.manager,

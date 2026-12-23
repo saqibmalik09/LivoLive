@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase';
+import { publicMediaUrl } from '@/lib/media-url';
 import { CountryFlag } from '@/components/CountryFlag';
 import { MasterUserOps } from '@/components/MasterUserOps';
 import { ArrowLeft, User } from 'lucide-react';
@@ -129,7 +130,7 @@ export default async function UserDetailPage({ params }: UserDetailPageProps) {
               {user.avatar_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={user.avatar_url}
+                  src={publicMediaUrl(user.avatar_url)}
                   alt={user.username}
                   className="w-full h-full object-cover"
                 />

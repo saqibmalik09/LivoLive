@@ -74,9 +74,8 @@ class AppNetworkImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rewritten = SupabaseImageTransform.rewriteStorageHost(
-      imageUrl.trim(),
-    );
+    final source = imageUrl.trim();
+    final rewritten = MediaUrlUtil.publicAssetUrl(source);
     // Animated GIFs break when resized / transformed to WebP — keep original.
     final isGif = MediaUrlUtil.isGifUrl(rewritten);
     final useTransform = enableTransform && !isGif;
@@ -84,6 +83,8 @@ class AppNetworkImage extends StatelessWidget {
     final cacheH = isGif ? null : memCacheHeight;
     final diskW = isGif ? null : maxWidthDiskCache;
     final diskH = isGif ? null : maxHeightDiskCache;
+    // Spaces/CDN URLs have no /render/image path, so this keeps the CDN file.
+    // Leftover storage URLs still resize on the API.
     final transformed = useTransform
         ? (SupabaseImageTransform.url(
                 rewritten,
@@ -94,6 +95,15 @@ class AppNetworkImage extends StatelessWidget {
               ) ??
               rewritten)
         : rewritten;
+    final fallbackUrl = transformed == source
+        ? rewritten
+        : SupabaseImageTransform.originFallbackUrl(
+            source,
+            width: transformWidth,
+            height: transformHeight,
+            resize: transformResize,
+            quality: transformQuality,
+          );
 
     if (gaplessPlayback) {
       final provider = _decodedProvider(
@@ -115,10 +125,10 @@ class AppNetworkImage extends StatelessWidget {
         filterQuality: filterQuality,
         gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) {
-          if (transformed != rewritten) {
+          if (fallbackUrl.isNotEmpty && fallbackUrl != transformed) {
             return CachedNetworkImage(
               cacheManager: AppImageCache.manager,
-              imageUrl: rewritten,
+              imageUrl: fallbackUrl,
               fit: fit,
               width: width,
               height: height,
@@ -145,11 +155,11 @@ class AppNetworkImage extends StatelessWidget {
     }
 
     Widget Function(BuildContext, String, dynamic)? onError = errorWidget;
-    if (transformed != rewritten) {
+    if (fallbackUrl.isNotEmpty && fallbackUrl != transformed) {
       final fallbackError = errorWidget;
       onError = (context, url, error) => CachedNetworkImage(
         cacheManager: AppImageCache.manager,
-        imageUrl: rewritten,
+        imageUrl: fallbackUrl,
         fit: fit,
         width: width,
         height: height,
@@ -230,8 +240,7 @@ ImageProvider<Object> _decodedProvider(
 /// Decoded room cover at [cacheWidth]. Same key the discovery card paints.
 ImageProvider<Object> roomCoverImageProvider(String imageUrl, int cacheWidth) {
   final url = roomCoverCacheKey(imageUrl, cacheWidth);
-  final isGif =
-      MediaUrlUtil.isGifUrl(imageUrl) || MediaUrlUtil.isGifUrl(url);
+  final isGif = MediaUrlUtil.isGifUrl(imageUrl) || MediaUrlUtil.isGifUrl(url);
   return _decodedProvider(
     url,
     cacheKey: url,
@@ -299,17 +308,17 @@ void retainImageGroup(
 
   final next = <_RetainedCover>[];
   for (final raw in urls) {
-    final rewritten = SupabaseImageTransform.rewriteStorageHost(raw);
+    final rewritten = MediaUrlUtil.publicAssetUrl(raw);
     // Same GIF rule as AppNetworkImage: transform / ResizeImage freezes frames.
     final isGif = MediaUrlUtil.isGifUrl(rewritten);
     final transformed = isGif
         ? rewritten
         : (SupabaseImageTransform.url(
-              rewritten,
-              width: transformWidth,
-              height: transformHeight,
-            ) ??
-            rewritten);
+                rewritten,
+                width: transformWidth,
+                height: transformHeight,
+              ) ??
+              rewritten);
     final stream = _decodedProvider(
       transformed,
       memCacheWidth: isGif ? null : memCacheWidth,
@@ -341,7 +350,7 @@ CachedNetworkImageProvider AppNetworkImageProvider(
   int? maxWidth,
   int? maxHeight,
 }) {
-  final rewritten = SupabaseImageTransform.rewriteStorageHost(imageUrl.trim());
+  final rewritten = MediaUrlUtil.publicAssetUrl(imageUrl.trim());
   final isGif = MediaUrlUtil.isGifUrl(rewritten);
   final url = isGif
       ? rewritten

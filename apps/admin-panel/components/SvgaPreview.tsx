@@ -24,6 +24,8 @@ function originFallbackUrl(src: string): string | null {
     const host = uri.hostname.toLowerCase();
     if (
       host !== "cdn.skliveparty.online" &&
+      host !== "sklive.sfo3.cdn.digitaloceanspaces.com" &&
+      host !== "sklive.sfo3.digitaloceanspaces.com" &&
       !host.endsWith(".r2.dev")
     ) {
       return null;

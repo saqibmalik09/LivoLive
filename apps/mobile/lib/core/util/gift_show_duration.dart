@@ -27,7 +27,7 @@ class GiftShowDuration {
   static String _key(String? raw) {
     var url = raw?.trim() ?? '';
     if (url.isEmpty) return '';
-    url = SupabaseImageTransform.rewriteStorageHost(url);
+    url = MediaUrlUtil.publicAssetUrl(url);
     final cut = url.indexOf(RegExp(r'[?#]'));
     if (cut >= 0) url = url.substring(0, cut);
     return url.replaceFirst(

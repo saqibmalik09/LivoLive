@@ -30,8 +30,7 @@ class GiftVideoCache {
   static final Map<String, Future<File>> _inFlight = <String, Future<File>>{};
   static final Map<String, int> _durationMs = <String, int>{};
 
-  static String _key(String url) =>
-      SupabaseImageTransform.rewriteStorageHost(url.trim());
+  static String _key(String url) => MediaUrlUtil.cdnFetchUrl(url.trim());
 
   static bool isReady(String url) => _onDisk.containsKey(_key(url));
 
@@ -71,9 +70,7 @@ class GiftVideoCache {
     final pending = _inFlight[url];
     if (pending != null) return pending;
     late final Future<File> future;
-    future = _manager
-        .getSingleFile(url)
-        .then((f) {
+    future = _download(url).then((f) {
           _onDisk[url] = f.path;
           while (_onDisk.length > _maxKnownPaths) {
             _onDisk.remove(_onDisk.keys.first);
@@ -85,6 +82,17 @@ class GiftVideoCache {
         });
     _inFlight[url] = future;
     return future;
+  }
+
+  static Future<File> _download(String url) async {
+    try {
+      return await _manager.getSingleFile(url);
+    } catch (e) {
+      final fallback = MediaUrlUtil.storageOriginUrl(url);
+      if (fallback == null || fallback == url) rethrow;
+      debugPrint('[gift_video] CDN miss, storage fallback $url: $e');
+      return _manager.getSingleFile(fallback);
+    }
   }
 
   /// Puts videos on disk ahead of the first send. Two at a time, failures

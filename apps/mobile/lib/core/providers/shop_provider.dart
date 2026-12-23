@@ -296,7 +296,7 @@ void prefetchGiftCatalogIcons(GiftCatalog catalog, {int limit = 16}) {
   final gifts = catalog.giftsByCategory[firstCategory.id] ?? const <ShopItem>[];
   final urls = <String>[];
   for (final gift in gifts.take(limit)) {
-    final url = gift.imageUrl?.trim() ?? '';
+    final url = MediaUrlUtil.publicAssetUrl(gift.imageUrl?.trim() ?? '');
     if (url.isEmpty) continue;
     final transformed =
         SupabaseImageTransform.url(

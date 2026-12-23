@@ -5,6 +5,7 @@ import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
 import 'package:sk_live/core/widgets/gift_animation_view.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/providers/shop_provider.dart';
+import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:audioplayers/audioplayers.dart';
 
 class ShopItemPreview extends StatefulWidget {
@@ -28,7 +29,9 @@ class _ShopItemPreviewState extends State<ShopItemPreview> {
 
   Future<void> _initExternalSound() async {
     if (widget.item.soundUrl != null) {
-      await _audioPlayer.play(UrlSource(widget.item.soundUrl!));
+      await _audioPlayer.play(
+        UrlSource(MediaUrlUtil.cdnFetchUrl(widget.item.soundUrl!)),
+      );
     }
     if (mounted) {
       setState(() => _isLoading = false);

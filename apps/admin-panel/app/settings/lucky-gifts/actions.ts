@@ -143,18 +143,7 @@ async function uploadLuckyPublicAsset(
     });
     return publicMediaUrl(publicUrl);
   } catch (r2Err: any) {
-    const bucket = supabaseAdmin.storage.from("app_assets");
-    let uploadError = (await bucket.upload(fileName, buffer, { contentType, upsert: true }))
-      .error;
-    if (uploadError && ext === "svga") {
-      uploadError = (await bucket.upload(fileName, buffer, { upsert: true })).error;
-    }
-    if (uploadError) {
-      throw new Error(
-        `${uploadError.message} (R2: ${r2Err?.message || r2Err})`,
-      );
-    }
-    return bucket.getPublicUrl(fileName).data.publicUrl;
+    throw new Error(r2Err?.message || String(r2Err));
   }
 }
 
