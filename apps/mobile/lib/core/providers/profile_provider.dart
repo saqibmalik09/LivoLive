@@ -897,14 +897,21 @@ Future<List<UserBadgeModel>> fetchUserBadges(
   }
 }
 
-/// Public application role titles for a profile: staff, agency, merchant, seller.
+class UserAppRole {
+  const UserAppRole({required this.key, required this.title});
+
+  final String key;
+  final String title;
+}
+
+/// Public application roles for a profile: staff, agency, merchant, seller.
 /// Empty when the person is only a regular user.
 final userAppRoleTitlesProvider = FutureProvider.autoDispose
-    .family<List<String>, String>((ref, userId) async {
+    .family<List<UserAppRole>, String>((ref, userId) async {
       cacheFamilyEntry(ref);
       if (userId.isEmpty) return const [];
       try {
-        return await fetchUserAppRoleTitles(userId);
+        return await fetchUserAppRoles(userId);
       } catch (e) {
         debugPrint('Error in userAppRoleTitlesProvider: $e');
         return const [];
@@ -912,6 +919,16 @@ final userAppRoleTitlesProvider = FutureProvider.autoDispose
     });
 
 Future<List<String>> fetchUserAppRoleTitles(String userId) async {
+  try {
+    final roles = await fetchUserAppRoles(userId);
+    return roles.map((role) => role.title).toList(growable: false);
+  } catch (e) {
+    debugPrint('fetchUserAppRoleTitles: $e');
+    return const [];
+  }
+}
+
+Future<List<UserAppRole>> fetchUserAppRoles(String userId) async {
   Future<dynamic> quiet(Future<dynamic> query) async {
     try {
       return await query;
@@ -955,58 +972,65 @@ Future<List<String>> fetchUserAppRoleTitles(String userId) async {
     ),
   ]);
 
-  final titles = <String>[];
+  final roles = <UserAppRole>[];
   final seen = <String>{};
-  void add(String? title) {
+  void add(String? key, String? title) {
+    final roleKey = key?.trim() ?? '';
     final value = title?.trim() ?? '';
-    if (value.isEmpty || !seen.add(value)) return;
-    titles.add(value);
+    if (roleKey.isEmpty || value.isEmpty || !seen.add(roleKey)) return;
+    roles.add(UserAppRole(key: roleKey, title: value));
   }
 
   final staffRows = results[0];
   if (staffRows is List) {
     for (final row in staffRows) {
       if (row is! Map) continue;
-      add(_staffRoleTitle(row['role']?.toString()));
+      final mapped = _staffRole(row['role']?.toString());
+      add(mapped?.key, mapped?.title);
     }
   }
 
   if (results[1] != null) {
-    add('Agency Owner');
+    add('agency_owner', 'Agency Owner');
   } else {
     final member = results[2];
     if (member is Map) {
       final role = member['role']?.toString().trim().toLowerCase() ?? '';
-      add(role == 'admin' ? 'Agency Admin' : 'Host');
+      if (role == 'admin') {
+        add('agency_admin', 'Agency Admin');
+      } else {
+        add('host', 'Host');
+      }
     }
   }
 
   final user = results[3];
   if (user is Map) {
-    if (user['is_merchant'] == true) add('Merchant');
-    if (user['is_reseller'] == true) add('Coin Seller');
+    if (user['is_merchant'] == true) add('merchant', 'Merchant');
+    if (user['is_reseller'] == true) add('coin_seller', 'Coin Seller');
   }
 
-  return titles;
+  return roles;
 }
 
-String? _staffRoleTitle(String? role) {
+UserAppRole? _staffRole(String? role) {
   switch ((role ?? '').trim().toLowerCase()) {
     case 'super_bd':
     case 'super_admin':
-      return 'Super Admin';
+      return const UserAppRole(key: 'super_admin', title: 'Super Admin');
     case 'county_admin':
     case 'bd_admin':
-      return 'County Admin';
+      return const UserAppRole(key: 'county_admin', title: 'County Admin');
     case 'bd':
-      return 'BD';
+      return const UserAppRole(key: 'bd', title: 'BD');
     case 'assistant':
-      return 'Assistant';
+      return const UserAppRole(key: 'assistant', title: 'Assistant');
     case 'customer_service':
-      return 'Customer Service';
+      return const UserAppRole(key: 'customer_service', title: 'Customer Service');
     default:
       final raw = role?.trim() ?? '';
-      return raw.isEmpty ? null : raw;
+      if (raw.isEmpty) return null;
+      return UserAppRole(key: raw.toLowerCase(), title: raw);
   }
 }
 

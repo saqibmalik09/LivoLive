@@ -27,6 +27,7 @@ import {
   CalendarCheck,
   Mic,
   Store,
+  Tags,
 } from "lucide-react";
 import Link from "next/link";
 export default function SettingsPage() {
@@ -76,6 +77,15 @@ export default function SettingsPage() {
           href="/settings/room-emojis"
           color="text-amber-400"
           bg="from-amber-500/20"
+        />
+
+        <SettingsCard
+          title="Role Tags"
+          description="Upload image, SVG, or SVGA tags for Super Admin, BD, Host, Merchant, and other roles. Holders show the art instead of the text pill."
+          icon={Tags}
+          href="/settings/role-tags"
+          color="text-violet-300"
+          bg="from-violet-500/20"
         />
 
         <SettingsCard

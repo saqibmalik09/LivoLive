@@ -8,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
+import 'package:sk_live/core/providers/role_tag_assets_provider.dart';
 import 'package:sk_live/core/providers/vip_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
@@ -72,6 +73,7 @@ class UserProfileMiniSheet {
     final container = ProviderScope.containerOf(context);
     unawaited(container.read(publicUserProfileProvider(userId).future));
     unawaited(container.read(userAppRoleTitlesProvider(userId).future));
+    unawaited(container.read(roleTagAssetsProvider.future));
 
     return showModalBottomSheet<void>(
       context: context,

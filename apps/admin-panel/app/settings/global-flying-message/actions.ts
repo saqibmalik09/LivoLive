@@ -25,25 +25,29 @@ const DEFAULT_CONFIG: GlobalFlyingMessageConfig = {
 };
 
 function parseConfig(raw: unknown): GlobalFlyingMessageConfig {
-  let parsed: Record<string, unknown> = {};
-  if (typeof raw === "string" && raw.trim()) {
+  let parsed: unknown = raw;
+  for (let i = 0; i < 3 && typeof parsed === "string" && parsed.trim(); i += 1) {
     try {
-      parsed = JSON.parse(raw) as Record<string, unknown>;
+      parsed = JSON.parse(parsed);
     } catch {
       parsed = {};
+      break;
     }
-  } else if (raw && typeof raw === "object") {
-    parsed = raw as Record<string, unknown>;
   }
+  const row =
+    parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  const enabledRaw = row.enabled;
   return {
-    enabled: Boolean(parsed.enabled),
-    image_url: String(parsed.image_url || "").trim(),
-    svga_url: String(parsed.svga_url || "").trim(),
-    price_coins: Math.max(0, Math.floor(Number(parsed.price_coins) || 0)),
-    max_chars: Math.min(120, Math.max(1, Math.floor(Number(parsed.max_chars) || 80))),
+    enabled: enabledRaw === true || enabledRaw === "true" || enabledRaw === 1,
+    image_url: String(row.image_url || "").trim(),
+    svga_url: String(row.svga_url || "").trim(),
+    price_coins: Math.max(0, Math.floor(Number(row.price_coins) || 0)),
+    max_chars: Math.min(120, Math.max(1, Math.floor(Number(row.max_chars) || 80))),
     cooldown_seconds: Math.min(
       300,
-      Math.max(0, Math.floor(Number(parsed.cooldown_seconds) || 0)),
+      Math.max(0, Math.floor(Number(row.cooldown_seconds) || 0)),
     ),
   };
 }

@@ -5669,7 +5669,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final message = raw.replaceFirst('Exception: ', '').trim();
     final l10n = context.l10n;
     if (message.contains('Only the room host')) return l10n.flying_hostOnly;
-    if (message.contains('disabled')) return l10n.flying_disabled;
+    if (message.contains('Flying message is disabled')) {
+      return l10n.flying_disabled;
+    }
     if (message.contains('not configured')) return l10n.flying_notConfigured;
     if (message.contains('Insufficient')) return l10n.flying_insufficient;
     if (message.contains('Please wait')) return l10n.flying_wait;
