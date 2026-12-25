@@ -1,11 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svga/flutter_svga.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 
 /// Backup-win return animation. The bundled SVGA fills `test-a` with the
-/// returned coins and `test-b` with Lucky Reward.
+/// returned coins and `test-b` with Lucky Reward. The big center glyph is a
+/// baked `0`/`10`; that art is hidden and replaced with the roll multiplier.
 class RoomBonusMultiplierSvgaOverlay extends StatefulWidget {
   final int multiplier;
   final int rewardCoins;
@@ -84,8 +86,12 @@ class _RoomBonusMultiplierSvgaOverlayState
 
   void _onMovieLoaded(MovieEntity movie) {
     movie.dynamicItem.reset();
+    // Amount under the big number stays the returned coins.
     movie.dynamicItem.setText(_slotText('${widget.rewardCoins}', 22), 'test-a');
-    movie.dynamicItem.setText(_slotText('Lucky Reward', 16), 'test-b');
+    movie.dynamicItem.setText(_slotText('Lucky Reward', 22), 'test-b');
+    // Static center digits baked into the SVGA (gold 0 / 10).
+    movie.dynamicItem.setHidden(true, 'img_86');
+    movie.dynamicItem.setHidden(true, 'img_11951');
   }
 
   TextPainter _slotText(String text, double fontSize) {
@@ -158,43 +164,107 @@ class _RoomBonusMultiplierSvgaOverlayState
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final stripH = ((size.width * 0.94).clamp(300.0, 420.0)) / (720 / 220);
-    final topGuard = widget.minTop.clamp(0.0, size.height * 0.55);
-    final availH = (size.height - topGuard).clamp(160.0, size.height);
-    final boxW = (size.width * 0.80).clamp(210.0, size.width);
-    final boxH = (availH * 0.46).clamp(150.0, size.height * 0.34);
-    final lift = stripH * 0.55 + 8;
+    final pad = MediaQuery.paddingOf(context);
+    // Same geometry as RoomBonusPattiOverlay so this plate sits above the strip.
+    final stripW = (size.width * 0.94).clamp(300.0, 420.0);
+    const nativeAspect = 720 / 220;
+    final stripH = stripW / nativeAspect;
+    final stripTop = (size.height - stripH) / 2 + widget.stackOffsetY;
+    const gap = 8.0;
+    final topGuard = (widget.minTop > 0 ? widget.minTop : pad.top)
+        .clamp(0.0, size.height * 0.55);
+    final maxBottom = (stripTop - gap).clamp(topGuard, size.height);
+    final maxH = (maxBottom - topGuard).clamp(0.0, size.height);
+    final maxW = (size.width - 16).clamp(0.0, size.width);
+    // 20% then another 15% smaller than the original 80% / 46% plate.
+    final minW = 143.0 > maxW ? maxW : 143.0;
+    final boxW = (size.width * 0.544).clamp(minW, maxW);
+    final maxWantedH = size.height * 0.231;
+    final minWantedH = 102.0 > maxWantedH ? maxWantedH : 102.0;
+    final wantedH = ((size.height - topGuard) * 0.313).clamp(
+      minWantedH,
+      maxWantedH,
+    );
+    final boxH = wantedH > maxH ? maxH : wantedH;
+    final top = (maxBottom - boxH).clamp(topGuard, maxBottom);
+
+    final multiplier = widget.multiplier < 1 ? 1 : widget.multiplier;
 
     return Positioned(
-      left: 0,
-      right: 0,
-      top: topGuard,
-      bottom: 0,
+      left: ((size.width - boxW) / 2).clamp(0.0, size.width),
+      top: top,
+      width: boxW,
+      height: boxH,
       child: IgnorePointer(
         child: ClipRect(
           child: Opacity(
             opacity: _started ? 1 : 0,
-            child: Align(
-              alignment: Alignment.center,
-              child: Transform.translate(
-                offset: Offset(0, widget.stackOffsetY - lift),
-                child: FadeTransition(
-                  opacity: _fade,
-                  child: SizedBox(
-                    width: boxW,
-                    height: boxH,
-                    child: RaveSVGAPlayer(
-                      key: _svgaKey,
-                      resUrl: RoomBonusMultiplierSvgaOverlay.asset,
-                      fit: BoxFit.contain,
-                      repeat: false,
-                      autoPlay: false,
-                      onMovieLoaded: _onMovieLoaded,
-                      onLoaded: _onLoaded,
-                      onFinished: _finishOnce,
-                    ),
-                  ),
-                ),
+            child: FadeTransition(
+              opacity: _fade,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final bw = constraints.maxWidth;
+                  final bh = constraints.maxHeight;
+                  const viewBox = 440.0;
+                  final scale = math.min(bw / viewBox, bh / viewBox);
+                  final dx = (bw - viewBox * scale) / 2;
+                  final dy = (bh - viewBox * scale) / 2;
+                  // Center band where the baked gold digits sat.
+                  final labelW = 280 * scale;
+                  final labelH = 100 * scale;
+                  final labelLeft = dx + (viewBox * scale - labelW) / 2;
+                  final labelTop = dy + 148 * scale;
+                  final fontSize = (52 * scale).clamp(22.0, 56.0).toDouble();
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      RaveSVGAPlayer(
+                        key: _svgaKey,
+                        resUrl: RoomBonusMultiplierSvgaOverlay.asset,
+                        fit: BoxFit.contain,
+                        repeat: false,
+                        autoPlay: false,
+                        onMovieLoaded: _onMovieLoaded,
+                        onLoaded: _onLoaded,
+                        onFinished: _finishOnce,
+                      ),
+                      Positioned(
+                        left: labelLeft,
+                        top: labelTop,
+                        width: labelW,
+                        height: labelH,
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'x$multiplier',
+                              maxLines: 1,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: const Color(0xFFFFF4C4),
+                                fontSize: fontSize,
+                                fontWeight: FontWeight.w900,
+                                height: 1,
+                                shadows: const [
+                                  Shadow(
+                                    color: Color(0xCC000000),
+                                    offset: Offset(0, 2),
+                                    blurRadius: 4,
+                                  ),
+                                  Shadow(
+                                    color: Color(0xAA8A4B00),
+                                    offset: Offset(0, 1),
+                                    blurRadius: 1,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),

@@ -31,7 +31,6 @@ class GlobalFlyingMessageHost extends ConsumerWidget {
         if (current != null)
           GlobalFlyingMessageOverlay(
             key: ValueKey(current.id),
-            username: current.username,
             content: current.content,
             avatarUrl: current.avatarUrl,
             roomId: current.roomId,

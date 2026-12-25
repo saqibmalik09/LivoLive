@@ -689,14 +689,18 @@ export function UserProfileAdmin({
           <Layers size={18} />
           <span className="text-[10px] font-black uppercase tracking-widest">Levels</span>
         </div>
+        <p className="text-xs text-white/45">
+          Search the user by UID, then assign sender wealth or receiver charm.
+          A gift is not required. After save, the level stays and can only go up.
+        </p>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           {(
             [
               ["User level", lvlUser, setLvlUser],
-              ["Wealth level", lvlWealth, setLvlWealth],
-              ["Wealth value", lvlWealthVal, setLvlWealthVal],
-              ["Charm level", lvlCharm, setLvlCharm],
-              ["Charm value", lvlCharmVal, setLvlCharmVal],
+              ["Sender wealth level", lvlWealth, setLvlWealth],
+              ["Sender wealth value", lvlWealthVal, setLvlWealthVal],
+              ["Receiver charm level", lvlCharm, setLvlCharm],
+              ["Receiver charm value", lvlCharmVal, setLvlCharmVal],
             ] as const
           ).map(([label, value, setter]) => (
             <label key={label} className="block space-y-1.5">

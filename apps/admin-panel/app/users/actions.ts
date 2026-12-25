@@ -850,6 +850,32 @@ export async function uploadUserMedia(formData: FormData) {
     return { success: false as const, error: error.message as string };
   }
 }
+async function ladderMinExp(
+  kind: "wealth" | "charm",
+  level: number,
+): Promise<number> {
+  if (level <= 1) return 0;
+  if (kind === "wealth") {
+    const { data } = await supabaseAdmin
+      .from("level_configs")
+      .select("level, min_exp")
+      .eq("category", "user_wealth")
+      .lte("level", level)
+      .order("level", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return Math.max(0, Math.floor(Number(data?.min_exp) || 0));
+  }
+  const { data } = await supabaseAdmin
+    .from("charm_level_configs")
+    .select("level, min_exp")
+    .lte("level", level)
+    .order("level", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return Math.max(0, Math.floor(Number(data?.min_exp) || 0));
+}
+
 export async function updateUserLevels(
   userId: string,
   data: {
@@ -862,6 +888,14 @@ export async function updateUserLevels(
   },
 ) {
   try {
+    const { data: current, error: readError } = await supabaseAdmin
+      .from("users")
+      .select("user_level, wealth_level, wealth_value, charm_level, charm_value, vip_level")
+      .eq("id", userId)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!current) throw new Error("User not found");
+
     const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
@@ -880,6 +914,47 @@ export async function updateUserLevels(
         payload[key] = Math.floor(n);
       }
     }
+
+    const currentWealth = Math.max(1, Math.floor(Number(current.wealth_level) || 1));
+    const currentCharm = Math.max(1, Math.floor(Number(current.charm_level) || 1));
+    const nextWealth = Math.max(
+      currentWealth,
+      Math.floor(Number(payload.wealth_level ?? currentWealth) || currentWealth),
+    );
+    const nextCharm = Math.max(
+      currentCharm,
+      Math.floor(Number(payload.charm_level ?? currentCharm) || currentCharm),
+    );
+    if (
+      payload.wealth_level !== undefined &&
+      Math.floor(Number(payload.wealth_level)) < currentWealth
+    ) {
+      throw new Error("Sender wealth level can only stay the same or increase");
+    }
+    if (
+      payload.charm_level !== undefined &&
+      Math.floor(Number(payload.charm_level)) < currentCharm
+    ) {
+      throw new Error("Receiver charm level can only stay the same or increase");
+    }
+
+    // Gift sends recalculate the ladder from EXP. Raise EXP to this level's
+    // floor so a manual assign is not wiped by the next gift.
+    const wealthFloor = await ladderMinExp("wealth", nextWealth);
+    const charmFloor = await ladderMinExp("charm", nextCharm);
+    payload.wealth_level = nextWealth;
+    payload.charm_level = nextCharm;
+    payload.wealth_value = Math.max(
+      Math.floor(Number(payload.wealth_value ?? current.wealth_value) || 0),
+      Math.floor(Number(current.wealth_value) || 0),
+      wealthFloor,
+    );
+    payload.charm_value = Math.max(
+      Math.floor(Number(payload.charm_value ?? current.charm_value) || 0),
+      Math.floor(Number(current.charm_value) || 0),
+      charmFloor,
+    );
+
     const { error } = await supabaseAdmin.from("users").update(payload).eq("id", userId);
     if (error) throw error;
     revalidateProfilePaths(userId);

@@ -89,6 +89,15 @@ export default function SettingsPage() {
         />
 
         <SettingsCard
+          title="Role Rewards"
+          description="Give each role its own My Bag frames and SVIP. Assigned users receive them automatically, for a set number of days or lifetime, and timed rewards expire."
+          icon={Gift}
+          href="/settings/role-rewards"
+          color="text-amber-300"
+          bg="from-amber-500/20"
+        />
+
+        <SettingsCard
           title="Lucky Bags"
           description="Room & World coin bag tiers, recipient options, and rules text."
           icon={Gift}

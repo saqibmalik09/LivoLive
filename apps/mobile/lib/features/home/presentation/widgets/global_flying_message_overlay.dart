@@ -10,7 +10,6 @@ import 'package:sk_live/core/widgets/svga_player.dart';
 class GlobalFlyingMessageOverlay extends ConsumerStatefulWidget {
   const GlobalFlyingMessageOverlay({
     super.key,
-    required this.username,
     required this.content,
     required this.onFinished,
     this.avatarUrl,
@@ -19,7 +18,6 @@ class GlobalFlyingMessageOverlay extends ConsumerStatefulWidget {
     this.svgaUrl,
   });
 
-  final String username;
   final String content;
   final String? avatarUrl;
   final String? roomId;
@@ -197,49 +195,30 @@ class _GlobalFlyingMessageOverlayState
                 ),
                 child: Row(
                   children: [
-                    _Avatar(avatarUrl: widget.avatarUrl, size: height * 0.52),
+                    _Avatar(avatarUrl: widget.avatarUrl, size: height * 0.4212),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.username,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              shadows: [
-                                Shadow(
-                                  color: Colors.black54,
-                                  offset: Offset(0, 1),
-                                  blurRadius: 3,
-                                ),
-                              ],
-                            ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          widget.content,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                            decoration: TextDecoration.none,
+                            shadows: [
+                              Shadow(
+                                color: Colors.black54,
+                                offset: Offset(0, 1),
+                                blurRadius: 3,
+                              ),
+                            ],
                           ),
-                          Text(
-                            widget.content,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              height: 1.15,
-                              shadows: [
-                                Shadow(
-                                  color: Colors.black54,
-                                  offset: Offset(0, 1),
-                                  blurRadius: 3,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ],
@@ -256,19 +235,24 @@ class _GlobalFlyingMessageOverlayState
       left: 0,
       right: 0,
       height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(child: banner),
-          if (allowTap)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () =>
-                    PattiRoomNavigator.openRoom(context, roomId, ref: ref),
+      // Overlay sits in MaterialApp.builder, outside any route Material.
+      // Without this, debug builds paint yellow underlines under the text.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(child: banner),
+            if (allowTap)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () =>
+                      PattiRoomNavigator.openRoom(context, roomId, ref: ref),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -299,10 +283,10 @@ class _Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = MediaUrlUtil.nullableMediaUrl(avatarUrl) ?? '';
-    final side = size.clamp(42.0, 56.0);
+    final side = size.clamp(34.0, 45.4);
     const fallback = ColoredBox(
       color: Color(0xFF3A2A28),
-      child: Icon(Icons.person, color: Colors.white70, size: 24),
+      child: Icon(Icons.person, color: Colors.white70, size: 19.4),
     );
     return Container(
       width: side,

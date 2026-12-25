@@ -147,6 +147,9 @@ internal class LiveBgmMixer {
         }
         if (frames <= 0 || frames > MAX_PULL) return
         if (!running.get() || paused || !primed.get()) return
+        // Drop a deep ring so a stalled capture cannot leave listeners
+        // seconds behind the host monitor. Keep a short prime cushion.
+        catchUpIfDeep()
         if (pullRing(pull, frames, sampleRate.coerceAtLeast(8_000)) != frames) return
         mixedFrames += frames.toLong() * RING_HZ / sampleRate.coerceAtLeast(8_000)
         val g = gain.coerceIn(0.05f, 0.70f)
@@ -236,7 +239,10 @@ internal class LiveBgmMixer {
                             dec.releaseOutputBuffer(outIx, false)
                         }
                     }
-                    while (gen.get() == g && filled() > RING - RING / 8) {
+                    // Pace decode to the capture mix. The old high-water mark
+                    // was 7/8 of a 2.7s ring, so viewers heard music that far
+                    // behind the DJ as soon as decode ran ahead of the mic.
+                    while (gen.get() == g && filled() > HIGH_WATER) {
                         Thread.sleep(4)
                     }
                 }
@@ -410,6 +416,13 @@ internal class LiveBgmMixer {
         return if (d < 0) 0 else min(d, RING - 1)
     }
 
+    private fun catchUpIfDeep() {
+        val have = filled()
+        if (have <= CATCHUP) return
+        val drop = have - PRIME
+        if (drop > 0) rPos.addAndGet(drop)
+    }
+
     private fun shorts(n: Int): ShortArray {
         if (scratch.size < n) scratch = ShortArray(n)
         return scratch
@@ -432,6 +445,8 @@ internal class LiveBgmMixer {
         private const val RING_MASK = RING - 1
         private const val MAX_PULL = 4_096
         private const val PRIME = RING_HZ / 10
+        private const val HIGH_WATER = RING_HZ / 6
+        private const val CATCHUP = RING_HZ / 4
         private const val PLAY_BYTES = 8_192
         private val ZERO16 = ByteArray(256)
         private val ZEROF = ByteArray(256)

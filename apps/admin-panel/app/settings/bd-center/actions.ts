@@ -172,15 +172,38 @@ export async function updateStaffRoleCosmetics(formData: FormData) {
   const frameRaw = String(formData.get("frame_shop_item_id") || "").trim();
   const tagRaw = String(formData.get("tag_shop_item_id") || "").trim();
   const durationRaw = String(formData.get("duration_days") || "").trim();
+  const durationDays = durationRaw ? Number(durationRaw) : null;
   const { error } = await supabaseAdmin.from("staff_role_cosmetics").upsert({
     role,
     frame_shop_item_id: frameRaw || null,
     tag_shop_item_id: tagRaw || null,
-    duration_days: durationRaw ? Number(durationRaw) : null,
+    duration_days: durationDays,
     updated_at: new Date().toISOString(),
   });
   if (error) throw new Error(error.message);
+
+  // Keep the per-role reward catalog in sync with the older Assistant / CS form.
+  const rewardRows = [frameRaw, tagRaw]
+    .filter(Boolean)
+    .map((shopItemId) => ({
+      role_key: role,
+      kind: "bag",
+      shop_item_id: shopItemId,
+      svip_level: null,
+      duration_days: durationDays,
+      updated_at: new Date().toISOString(),
+    }));
+  if (rewardRows.length > 0) {
+    const { error: rewardErr } = await supabaseAdmin
+      .from("role_bag_rewards")
+      .upsert(rewardRows, { onConflict: "role_key,shop_item_id" });
+    if (rewardErr && !/role_bag_rewards|schema cache/i.test(rewardErr.message)) {
+      throw new Error(rewardErr.message);
+    }
+  }
+
   revalidatePath("/settings/bd-center");
+  revalidatePath("/settings/role-rewards");
 }
 export async function backfillStaffRoleCosmetics(formData: FormData) {
   const role = String(formData.get("role") || "").trim() || null;
