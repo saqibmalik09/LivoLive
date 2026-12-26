@@ -200,6 +200,7 @@ class RoomExitCoordinator {
       await RoomVoiceSessionService.leaveVoiceRoom(
         roomId,
         userId,
+        skipPresenceUntrack: AppConstants.useRealtimeGateway,
         skipSeatDelete: AppConstants.useRealtimeGateway,
       ).timeout(const Duration(seconds: 15));
     } catch (e) {

@@ -9,6 +9,21 @@ class RoomVoiceSessionService {
   static Future<void> _chain = Future.value();
   static String? _activeRoomId;
   static bool _sessionActive = false;
+  static String? _liveChannelRoomId;
+  static RealtimeChannel? _liveRoomChannel;
+
+  /// The room screen owns `room:$roomId`. Leave/cleanup must untrack that
+  /// channel instead of opening a second one with the same name.
+  static void bindLiveRoomChannel(String roomId, RealtimeChannel channel) {
+    _liveChannelRoomId = roomId;
+    _liveRoomChannel = channel;
+  }
+
+  static void clearLiveRoomChannel(String roomId) {
+    if (_liveChannelRoomId != roomId) return;
+    _liveChannelRoomId = null;
+    _liveRoomChannel = null;
+  }
   static Completer<void>? _readyCompleter;
 
   static String? get activeZegoRoomId => _activeRoomId;
@@ -179,6 +194,21 @@ class RoomVoiceSessionService {
   static Future<void> _untrackRoomPresence(String roomId) async {
     try {
       final client = Supabase.instance.client;
+      final live =
+          _liveChannelRoomId == roomId ? _liveRoomChannel : null;
+      // The room screen already holds `room:$roomId`. Opening another channel
+      // with that name makes Realtime unsubscribe the live one, and the room
+      // then shows Reconnecting until the user leaves.
+      if (live != null) {
+        try {
+          await live.untrack().timeout(const Duration(seconds: 2));
+        } catch (e) {
+          debugPrint('[VOICE] untrack on live channel: $e');
+        }
+        debugPrint('[VOICE] presence untracked on existing channel');
+        return;
+      }
+
       final channel = client.channel('room:$roomId');
       final completer = Completer<void>();
       var teardownStarted = false;

@@ -30,97 +30,45 @@ class RoomSharedAudioFloatingPlayer extends StatefulWidget {
 }
 
 class RoomSharedAudioFloatingPlayerState
-    extends State<RoomSharedAudioFloatingPlayer>
-    with TickerProviderStateMixin {
+    extends State<RoomSharedAudioFloatingPlayer> {
   static const double _panelWidth = 300;
   static const double _panelHeight = 118;
-  static const double _bubbleSize = 64;
 
-  bool _minimized = false;
-  bool _wasActive = false;
-  bool _didDrag = false;
   bool _volumeDragging = false;
   double? _dragVolume;
   Offset? _position;
 
-  late AnimationController _pulse;
-  late AnimationController _spin;
-  late AnimationController _ripple;
-
   RoomSharedAudioSyncController get _sync => widget.sync;
   RoomSharedAudioQueueController get _queue => widget.queue;
-
-  double get _widgetWidth => _showsPanel ? _panelWidth : _bubbleSize;
-  double get _widgetHeight => _showsPanel ? _panelHeight : _bubbleSize;
-
-  bool get _canShowPanel => _sync.canControl;
-
-  bool get _showsPanel => _canShowPanel && !_minimized;
 
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
-    _spin = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 4),
-    )..repeat();
-    _ripple = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat();
     widget.sync.session.addListener(_onSessionChanged);
   }
 
   @override
   void dispose() {
     widget.sync.session.removeListener(_onSessionChanged);
-    _pulse.dispose();
-    _spin.dispose();
-    _ripple.dispose();
     super.dispose();
   }
 
   void _onSessionChanged() {
     final active = widget.sync.session.value?.isActive == true;
-    var needsRebuild = false;
-    if (!active) {
-      if (_wasActive || _position != null || _minimized) needsRebuild = true;
-      _minimized = false;
+    if (!active && _position != null) {
       _position = null;
-      _wasActive = false;
       _volumeDragging = false;
       _dragVolume = null;
-    } else if (!_wasActive) {
-      _minimized = !_canShowPanel;
-      _wasActive = true;
-      needsRebuild = true;
-    } else if (!_canShowPanel && !_minimized) {
-      _minimized = true;
-      needsRebuild = true;
+      if (mounted) setState(() {});
     }
-    if (needsRebuild && mounted && !_volumeDragging) setState(() {});
-  }
-
-  void expand() {
-    if (!mounted || !_canShowPanel) return;
-    setState(() => _minimized = false);
-  }
-
-  void _toggleMinimized() {
-    if (!_canShowPanel) return;
-    setState(() => _minimized = !_minimized);
   }
 
   Offset _defaultPosition(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
     return Offset(
-      size.width - pad.right - _widgetWidth - 12,
-      size.height - pad.bottom - widget.bottomInset - _widgetHeight - 8,
+      size.width - pad.right - _panelWidth - 12,
+      size.height - pad.bottom - widget.bottomInset - _panelHeight - 8,
     );
   }
 
@@ -128,33 +76,20 @@ class RoomSharedAudioFloatingPlayerState
     final screen = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
     final minX = pad.left + 6;
-    final maxX = math.max(minX, screen.width - pad.right - _widgetWidth - 6);
+    final maxX = math.max(minX, screen.width - pad.right - _panelWidth - 6);
     final minY = pad.top + widget.topInset;
     final maxY = math.max(
       minY,
-      screen.height - pad.bottom - widget.bottomInset - _widgetHeight,
+      screen.height - pad.bottom - widget.bottomInset - _panelHeight,
     );
     return Offset(pos.dx.clamp(minX, maxX), pos.dy.clamp(minY, maxY));
   }
 
   void _onPanUpdate(DragUpdateDetails d, BuildContext context) {
-    _didDrag = true;
     setState(() {
       final base = _position ?? _defaultPosition(context);
       _position = _clampPosition(base + d.delta, context);
     });
-  }
-
-  void _syncPlaybackAnimations(bool playing) {
-    if (playing) {
-      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
-      if (!_spin.isAnimating) _spin.repeat();
-      if (!_ripple.isAnimating) _ripple.repeat();
-    } else {
-      _pulse.stop();
-      _spin.stop();
-      _ripple.stop();
-    }
   }
 
   @override
@@ -162,7 +97,8 @@ class RoomSharedAudioFloatingPlayerState
     return ValueListenableBuilder(
       valueListenable: _sync.session,
       builder: (context, session, _) {
-        if (session == null || !session.isActive) {
+        // Viewers hear the mixed mic. The spinning disc is not shown.
+        if (session == null || !session.isActive || !_sync.canControl) {
           return const SizedBox.shrink();
         }
 
@@ -174,203 +110,16 @@ class RoomSharedAudioFloatingPlayerState
         return Positioned(
           left: pos.dx,
           top: pos.dy,
-          child: _showsPanel ? _buildPanel(session) : _buildBubble(session),
+          child: _buildPanel(session),
         );
       },
     );
   }
 
-  Widget _wrapDraggable({required Widget child, VoidCallback? onTap}) {
+  Widget _wrapDraggable({required Widget child}) {
     return GestureDetector(
-      onPanStart: (_) => _didDrag = false,
       onPanUpdate: (d) => _onPanUpdate(d, context),
-      onPanEnd: (_) => Future<void>.delayed(
-        const Duration(milliseconds: 80),
-        () => _didDrag = false,
-      ),
-      onTap: () {
-        if (!_didDrag) onTap?.call();
-      },
       child: child,
-    );
-  }
-
-  Widget _buildBubble(RoomSharedAudioSession session) {
-    final playing = session.isPlaying;
-    _syncPlaybackAnimations(playing);
-
-    return _wrapDraggable(
-      onTap: _canShowPanel ? _toggleMinimized : null,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_pulse, _spin, _ripple]),
-        builder: (context, _) {
-          final breathe = 1.0 + _pulse.value * 0.06;
-          final glow = playing ? 0.45 + _pulse.value * 0.35 : 0.22;
-
-          return SizedBox(
-            width: _bubbleSize + 20,
-            height: _bubbleSize + 20,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                if (playing) ...[
-                  _rippleRing(0.0, 0.28),
-                  _rippleRing(0.33, 0.18),
-                  _rippleRing(0.66, 0.1),
-                ],
-                Transform.scale(
-                  scale: breathe,
-                  child: Container(
-                    width: _bubbleSize,
-                    height: _bubbleSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(
-                            0xFF00E5FF,
-                          ).withValues(alpha: glow),
-                          blurRadius: 18 + _pulse.value * 14,
-                          spreadRadius: 2,
-                        ),
-                        BoxShadow(
-                          color: const Color(
-                            0xFF7C4DFF,
-                          ).withValues(alpha: glow * 0.7),
-                          blurRadius: 28 + _pulse.value * 10,
-                          spreadRadius: 0,
-                        ),
-                      ],
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Transform.rotate(
-                          angle: _spin.value * math.pi * 2,
-                          child: Container(
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: SweepGradient(
-                                colors: [
-                                  Color(0xFF00E5FF),
-                                  Color(0xFF7C4DFF),
-                                  Color(0xFFFF6AD5),
-                                  Color(0xFF00E5FF),
-                                ],
-                                stops: [0.0, 0.35, 0.7, 1.0],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Container(
-                          margin: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                const Color(0xFF1A1035).withValues(alpha: 0.95),
-                                const Color(0xFF0D1B2A).withValues(alpha: 0.98),
-                              ],
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              if (playing) _soundBars(),
-                              Icon(
-                                playing
-                                    ? Icons.music_note_rounded
-                                    : Icons.music_off_rounded,
-                                color: Colors.white.withValues(
-                                  alpha: playing ? 0.95 : 0.7,
-                                ),
-                                size: 24,
-                              ),
-                              if (playing)
-                                Positioned(
-                                  right: 10,
-                                  top: 10,
-                                  child: Container(
-                                    width: 9,
-                                    height: 9,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF76FF03),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.black87,
-                                        width: 1.2,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: const Color(
-                                            0xFF76FF03,
-                                          ).withValues(alpha: 0.8),
-                                          blurRadius: 6,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _rippleRing(double phaseOffset, double maxAlpha) {
-    final t = (_ripple.value + phaseOffset) % 1.0;
-    final scale = 0.85 + t * 0.55;
-    final alpha = maxAlpha * (1.0 - t);
-    return Transform.scale(
-      scale: scale,
-      child: Container(
-        width: _bubbleSize,
-        height: _bubbleSize,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: const Color(0xFF00E5FF).withValues(alpha: alpha),
-            width: 2,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _soundBars() {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: List.generate(4, (i) {
-        final wave = math.sin((_pulse.value * math.pi * 2) + i * 1.2);
-        final h = 6.0 + (wave.abs() * 10);
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1.2),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            width: 2.5,
-            height: h,
-            decoration: BoxDecoration(
-              color: const Color(0xFF00E5FF).withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        );
-      }),
     );
   }
 
@@ -413,11 +162,6 @@ class RoomSharedAudioFloatingPlayerState
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                  _iconBtn(
-                    icon: Icons.close_fullscreen_rounded,
-                    color: Colors.white54,
-                    onTap: _toggleMinimized,
                   ),
                 ],
               ),
@@ -617,53 +361,6 @@ class RoomSharedAudioFloatingPlayerState
           ),
         );
       },
-    );
-  }
-
-  Widget _iconBtn({
-    required IconData icon,
-    required Color color,
-    VoidCallback? onTap,
-  }) {
-    return SizedBox(
-      width: 32,
-      height: 32,
-      child: IconButton(
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(),
-        onPressed: onTap,
-        icon: Icon(
-          icon,
-          color: onTap == null ? color.withValues(alpha: 0.35) : color,
-          size: 20,
-        ),
-      ),
-    );
-  }
-
-  Widget _roundBtn({
-    required IconData icon,
-    required bool enabled,
-    VoidCallback? onTap,
-  }) {
-    return Material(
-      color: enabled
-          ? Colors.white.withValues(alpha: 0.14)
-          : Colors.white.withValues(alpha: 0.06),
-      shape: const CircleBorder(),
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: 34,
-          height: 34,
-          child: Icon(
-            icon,
-            color: enabled ? Colors.white : Colors.white38,
-            size: 20,
-          ),
-        ),
-      ),
     );
   }
 }

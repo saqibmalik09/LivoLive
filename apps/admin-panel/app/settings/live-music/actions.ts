@@ -55,12 +55,18 @@ export async function saveLiveMusicTrack(input: {
 }) {
   const title = input.title.trim();
   const fileUrl = input.file_url.trim();
+  const mime = input.mime.trim();
   if (!title) throw new Error("Title is required");
+  if (title.length > 120) throw new Error("Title must be 120 characters or fewer");
   if (!fileUrl) throw new Error("Upload an audio file first");
+  if (!fileUrl.startsWith("https://")) throw new Error("Song file must be an HTTPS link");
+  if (mime && !mime.startsWith("audio/") && mime !== "application/octet-stream") {
+    throw new Error("Use an MP3, AAC, M4A, OGG, or WAV file");
+  }
   const row = {
     title,
     file_url: fileUrl,
-    mime: input.mime.trim(),
+    mime,
     status: input.status === 0 ? 0 : 1,
     sort_order: Number.isFinite(input.sort_order) ? Math.floor(input.sort_order) : 0,
     updated_at: new Date().toISOString(),

@@ -3,27 +3,13 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/device_audio_library.dart';
+import '../../services/live_music_library_store.dart';
 import '../../services/room_shared_audio_queue_controller.dart';
 import '../../services/room_shared_audio_queue_logic.dart';
 import '../../services/room_shared_audio_sync_controller.dart';
 import 'room_shared_audio_now_playing_card.dart';
-
-class _LibraryTrack {
-  const _LibraryTrack({
-    required this.id,
-    required this.title,
-    required this.url,
-    required this.durationMs,
-  });
-
-  final String id;
-  final String title;
-  final String url;
-  final int durationMs;
-}
 
 class RoomSharedAudioSheet extends StatefulWidget {
   const RoomSharedAudioSheet({
@@ -64,7 +50,6 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   int _tab = 0;
-  List<_LibraryTrack> _library = const [];
   bool _libraryLoading = false;
   String? _libraryError;
 
@@ -83,6 +68,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     super.initState();
     _queue.ensureReady();
     unawaited(_queue.loadLibrary());
+    LiveMusicLibraryStore.tracks.addListener(_onCatalog);
     unawaited(_loadCatalog());
     _searchCtrl.addListener(() {
       final next = _searchCtrl.text.trim().toLowerCase();
@@ -93,52 +79,34 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
 
   @override
   void dispose() {
+    LiveMusicLibraryStore.tracks.removeListener(_onCatalog);
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadCatalog() async {
-    setState(() {
-      _libraryLoading = true;
-      _libraryError = null;
-    });
-    try {
-      final rows = await Supabase.instance.client
-          .from('live_music_tracks')
-          .select('id, title, file_url, duration_ms')
-          .eq('status', 1)
-          .order('sort_order')
-          .order('id')
-          .limit(200);
-      final tracks = <_LibraryTrack>[];
-      for (final row in rows as List) {
-        final map = Map<String, dynamic>.from(row as Map);
-        final url = map['file_url']?.toString() ?? '';
-        if (!url.startsWith('http')) continue;
-        tracks.add(
-          _LibraryTrack(
-            id: map['id']?.toString() ?? url,
-            title: map['title']?.toString() ?? 'Song',
-            url: url,
-            durationMs: (map['duration_ms'] as num?)?.toInt() ?? 0,
-          ),
-        );
-      }
-      if (!mounted) return;
-      setState(() {
-        _library = tracks;
-        _libraryLoading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _libraryLoading = false;
-        _libraryError = 'Could not load the music library';
-      });
-    }
+  void _onCatalog() {
+    if (mounted) setState(() {});
   }
 
-  Future<void> _playLibrary(_LibraryTrack track) async {
+  Future<void> _loadCatalog({bool force = false}) async {
+    final cached = LiveMusicLibraryStore.tracks.value;
+    setState(() {
+      _libraryLoading = cached.isEmpty;
+      _libraryError = null;
+    });
+    await LiveMusicLibraryStore.load(force: force);
+    if (!mounted) return;
+    setState(() {
+      _libraryLoading = false;
+      _libraryError =
+          LiveMusicLibraryStore.tracks.value.isEmpty &&
+              LiveMusicLibraryStore.lastFailed
+          ? 'Could not load the music library'
+          : null;
+    });
+  }
+
+  Future<void> _playLibrary(LiveMusicLibraryTrack track) async {
     final error = await _queue.playLibraryTrack(
       url: track.url,
       title: track.title,
@@ -318,7 +286,9 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                       )
                     else
                       IconButton(
-                        onPressed: _libraryLoading ? null : _loadCatalog,
+                        onPressed: _libraryLoading
+                            ? null
+                            : () => unawaited(_loadCatalog(force: true)),
                         icon: Icon(
                           Icons.refresh,
                           color: Colors.white.withValues(
@@ -834,7 +804,8 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   }
 
   List<Widget> _buildCatalogSlivers() {
-    if (_libraryLoading) {
+    final library = LiveMusicLibraryStore.tracks.value;
+    if (_libraryLoading && library.isEmpty) {
       return [
         const SliverToBoxAdapter(
           child: Padding(
@@ -844,7 +815,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
         ),
       ];
     }
-    if (_libraryError != null) {
+    if (_libraryError != null && library.isEmpty) {
       return [
         SliverToBoxAdapter(
           child: Padding(
@@ -854,7 +825,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
               children: [
                 Text(_libraryError!, style: const TextStyle(color: _inkMuted)),
                 TextButton(
-                  onPressed: _loadCatalog,
+                  onPressed: () => unawaited(_loadCatalog(force: true)),
                   child: const Text('Retry'),
                 ),
               ],
@@ -864,8 +835,8 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
       ];
     }
     final tracks = _query.isEmpty
-        ? _library
-        : _library
+        ? library
+        : library
             .where((t) => t.title.toLowerCase().contains(_query))
             .toList(growable: false);
     if (tracks.isEmpty) {

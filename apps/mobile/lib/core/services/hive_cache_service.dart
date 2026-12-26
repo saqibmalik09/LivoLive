@@ -732,6 +732,21 @@ class HiveCacheService {
     }
   }
 
+  /// Drops cached badges and equipped wear so the next read loads the grant
+  /// that was just applied. Profile media stays; it did not change.
+  static Future<void> clearLiveWear(String userId) async {
+    if (userId.isEmpty) return;
+    try {
+      await Future.wait([
+        _userMedia.delete(_equipKey(userId)),
+        _userMedia.delete(_badgesKey(userId)),
+        _userMedia.delete(_badgesFpKey(userId)),
+      ]);
+    } catch (e) {
+      debugPrint('[HiveCache] clearLiveWear failed: $e');
+    }
+  }
+
   static Future<void> clearUserMedia(String userId) async {
     if (userId.isEmpty) return;
     try {

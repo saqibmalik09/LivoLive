@@ -45,6 +45,7 @@ import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/room_background_media.dart';
 import 'package:sk_live/core/services/background_service.dart';
 import 'package:sk_live/core/services/hive_cache_service.dart';
+import 'package:sk_live/core/services/profile_live_sync.dart';
 import 'package:sk_live/core/services/room_media_keep_alive.dart';
 import 'package:sk_live/core/services/room_minimized_keepalive.dart';
 import 'package:sk_live/core/services/room_floating_bubble_service.dart';
@@ -77,6 +78,7 @@ import 'package:sk_live/features/home/services/room_shared_audio_sync_controller
 import 'package:sk_live/features/home/services/room_shared_audio_queue_controller.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_shared_audio_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_shared_audio_floating_player.dart';
+import 'package:sk_live/features/home/presentation/widgets/room_music_chip.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_win_bonus_card.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_lucky_pro_win_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_bonus_patti_overlay.dart';
@@ -233,6 +235,7 @@ class RoomLiveScreen extends ConsumerStatefulWidget {
       await RoomVoiceSessionService.leaveVoiceRoom(
         roomId,
         userId,
+        skipPresenceUntrack: AppConstants.useRealtimeGateway,
         skipSeatDelete: AppConstants.useRealtimeGateway,
       ).timeout(const Duration(seconds: 15));
     } on TimeoutException {
@@ -309,6 +312,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   bool _isLeavingRoom = false;
   bool _roomChannelTeardownDone = false;
   Timer? _reconnectBannerTimer;
+  Timer? _roomRoleRefreshTimer;
   Timer? _seatReconcileTimer;
   Timer? _reconcilePollTimer;
   Timer? _presenceHeartbeatTimer;
@@ -316,7 +320,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   bool _presenceSnapshotBootstrap = false;
   static const Duration _reconcilePollInterval = Duration(seconds: 12);
   static const Duration _seatReconcileDebounce = Duration(seconds: 4);
-  static const Duration _reconnectBannerDelay = Duration(milliseconds: 1200);
+  // A gateway reconnect starts after 1s. Waiting a little longer keeps a
+  // normal blip from flashing Reconnecting while the room is still audible.
+  static const Duration _reconnectBannerDelay = Duration(milliseconds: 2500);
   final List<Map<String, dynamic>> _globalWinMessages = [];
   Map<String, dynamic>? _roomData;
   List<Map<String, dynamic>> _seats = [];
@@ -434,6 +440,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   RoomGatewayEventHandler? _gatewayEventHandler;
   RoomGatewaySnapshotHandler? _gatewaySnapshotHandler;
   RoomGatewaySnapshotHandler? _initialSnapshotHandler;
+  RoomGatewayConnectionHandler? _gatewayConnectionHandler;
+  bool _roomChannelResubscribeInFlight = false;
+  int _roomChannelEpoch = 0;
   static const Duration _snapshotDedupeWindow = Duration(seconds: 2);
 
   DateTime? _localUnmuteGuardUntil;
@@ -771,6 +780,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _roomData = Map<String, dynamic>.from(widget.room);
     _roomChannel = Supabase.instance.client.channel(
       'room:${widget.room['id']}',
+    );
+    RoomVoiceSessionService.bindLiveRoomChannel(
+      widget.room['id'].toString(),
+      _roomChannel,
     );
     LuckyRoomSvgaFlagsStore.invalidate();
     unawaited(LuckyRoomSvgaFlagsStore.load(force: true));
@@ -1233,75 +1246,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
     if (AppConstants.useRealtimeGateway) {
       unawaited(_setupGatewayRealtime(myUser));
-      _roomChannel.onPostgresChanges(
-        event: PostgresChangeEvent.insert,
-        schema: 'public',
-        table: 'room_kicks',
-        filter: PostgresChangeFilter(
-          type: PostgresChangeFilterType.eq,
-          column: 'room_id',
-          value: widget.room['id'],
-        ),
-        callback: (payload) {
-          final kickedId = payload.newRecord['user_id']?.toString();
-          if (kickedId == myUser['id']) {
-            _handleKickedFromRoom(payload.newRecord['reason']?.toString());
-          }
-        },
-      );
-      _roomChannel.onPostgresChanges(
-        event: PostgresChangeEvent.update,
-        schema: 'public',
-        table: 'rooms',
-        filter: PostgresChangeFilter(
-          type: PostgresChangeFilterType.eq,
-          column: 'id',
-          value: widget.room['id'],
-        ),
-        callback: (payload) {
-          if (!mounted) return;
-          _applyRoomsPostgresUpdate(
-            Map<String, dynamic>.from(payload.newRecord),
-          );
-        },
-      );
-      _roomChannel.onPostgresChanges(
-        event: PostgresChangeEvent.insert,
-        schema: 'public',
-        table: 'room_messages',
-        filter: PostgresChangeFilter(
-          type: PostgresChangeFilterType.eq,
-          column: 'room_id',
-          value: widget.room['id'],
-        ),
-        callback: (payload) {
-          if (!mounted) return;
-          _onRoomMessagePostgresReconcile(payload.newRecord);
-        },
-      );
-      _roomChannel.subscribe((status, error) async {
-        if (_isLeavingRoom) return;
-        if (status == RealtimeSubscribeStatus.subscribed) {
-          _reconnectBannerTimer?.cancel();
-          if (mounted) {
-            setState(() {
-              _roomChannelConnected = true;
-              _showReconnectBanner = false;
-            });
-          }
-          _hadInitialRoomSubscribe = true;
-          return;
-        }
-        final lostConnection =
-            status == RealtimeSubscribeStatus.channelError ||
-            status == RealtimeSubscribeStatus.timedOut ||
-            status == RealtimeSubscribeStatus.closed;
-        if (!lostConnection || !_hadInitialRoomSubscribe || _isLeavingRoom) {
-          return;
-        }
-        if (mounted) setState(() => _roomChannelConnected = false);
-        _scheduleReconnectBanner();
-      });
+      _attachGatewayRoomChannel(myUser);
       return;
     }
 
@@ -1445,6 +1390,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         });
       }
     });
+    _listenRoomMemberRoles();
 
     _roomChannel.subscribe((status, error) async {
       if (_isLeavingRoom) return;
@@ -1610,10 +1556,145 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
   }
 
+  void _attachGatewayRoomChannel(Map<String, dynamic> myUser) {
+    _roomChannel.onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'room_kicks',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'room_id',
+        value: widget.room['id'],
+      ),
+      callback: (payload) {
+        final kickedId = payload.newRecord['user_id']?.toString();
+        if (kickedId == myUser['id']) {
+          _handleKickedFromRoom(payload.newRecord['reason']?.toString());
+        }
+      },
+    );
+    _roomChannel.onPostgresChanges(
+      event: PostgresChangeEvent.update,
+      schema: 'public',
+      table: 'rooms',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'id',
+        value: widget.room['id'],
+      ),
+      callback: (payload) {
+        if (!mounted) return;
+        _applyRoomsPostgresUpdate(
+          Map<String, dynamic>.from(payload.newRecord),
+        );
+      },
+    );
+    _roomChannel.onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'room_messages',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'room_id',
+        value: widget.room['id'],
+      ),
+      callback: (payload) {
+        if (!mounted) return;
+        _onRoomMessagePostgresReconcile(payload.newRecord);
+      },
+    );
+    _listenRoomMemberRoles();
+    // Side channel only. Seats, chat, and presence ride the gateway, so a
+    // Supabase blip must not paint Reconnecting over a room that is still live.
+    final epoch = _roomChannelEpoch;
+    _roomChannel.subscribe((status, error) async {
+      if (_isLeavingRoom || epoch != _roomChannelEpoch) return;
+      if (status == RealtimeSubscribeStatus.subscribed) return;
+      final lostConnection =
+          status == RealtimeSubscribeStatus.channelError ||
+          status == RealtimeSubscribeStatus.timedOut ||
+          status == RealtimeSubscribeStatus.closed;
+      if (!lostConnection || _isLeavingRoom) return;
+      debugPrint('[ROOM] side channel $status ${error ?? ''}');
+      if (status == RealtimeSubscribeStatus.closed) {
+        unawaited(_resubscribeGatewayRoomChannel());
+      }
+    });
+  }
+
+  Future<void> _resubscribeGatewayRoomChannel() async {
+    if (_roomChannelResubscribeInFlight ||
+        _isLeavingRoom ||
+        _roomChannelTeardownDone ||
+        !mounted) {
+      return;
+    }
+    _roomChannelResubscribeInFlight = true;
+    _roomChannelEpoch++;
+    try {
+      final previous = _roomChannel;
+      try {
+        await Supabase.instance.client
+            .removeChannel(previous)
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {}
+      if (!mounted || _isLeavingRoom || _roomChannelTeardownDone) return;
+      final myUser = ref.read(userProfileProvider).value;
+      if (myUser == null) return;
+      _roomChannel = Supabase.instance.client.channel(
+        'room:${widget.room['id']}',
+      );
+      RoomVoiceSessionService.bindLiveRoomChannel(
+        widget.room['id'].toString(),
+        _roomChannel,
+      );
+      _attachGatewayRoomChannel(myUser);
+    } finally {
+      _roomChannelResubscribeInFlight = false;
+    }
+  }
+
+  void _onGatewayConnectionChanged(bool connected) {
+    if (!mounted || _isLeavingRoom) return;
+    final roomId = widget.room['id'].toString();
+    final joined = RoomRealtimeSocket.instance.isJoinedTo(roomId);
+    if (connected && joined) {
+      _reconnectBannerTimer?.cancel();
+      if (!_roomChannelConnected || _showReconnectBanner) {
+        setState(() {
+          _roomChannelConnected = true;
+          _showReconnectBanner = false;
+        });
+      }
+      _hadInitialRoomSubscribe = true;
+      return;
+    }
+    if (!_hadInitialRoomSubscribe) return;
+    if (mounted) setState(() => _roomChannelConnected = false);
+    _scheduleReconnectBanner();
+  }
+
+  void _markGatewayRoomConnected() {
+    _reconnectBannerTimer?.cancel();
+    _hadInitialRoomSubscribe = true;
+    if (!mounted) return;
+    if (_roomChannelConnected && !_showReconnectBanner) return;
+    setState(() {
+      _roomChannelConnected = true;
+      _showReconnectBanner = false;
+    });
+  }
+
   Future<void> _setupGatewayRealtime(Map<String, dynamic> myUser) async {
     final roomId = widget.room['id'].toString();
     _gatewayJoinReady = false;
     final socket = RoomRealtimeSocket.instance;
+    final previousConnection = _gatewayConnectionHandler;
+    if (previousConnection != null) {
+      socket.removeConnectionListener(previousConnection);
+    }
+    _gatewayConnectionHandler = _onGatewayConnectionChanged;
+    socket.addConnectionListener(_gatewayConnectionHandler!);
     socket.onEvent = (event, data) {
       if (!mounted) return;
       _dispatchGatewayRoomEvent(event, data);
@@ -1684,6 +1765,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         return;
       }
       _gatewayJoinReady = true;
+      _markGatewayRoomConnected();
       if (alreadyJoined || joinRes?['already_joined'] == true) {
         // Soft seat refresh without a second presence join fan-out.
         unawaited(socket.requestSnapshot(roomId));
@@ -1779,6 +1861,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         _applyRemoteYoutubeState(payload);
       case 'shared_audio_state':
         _applyRemoteSharedAudioState(payload);
+      case RoomLiveBroadcast.eventRole:
+        _onRoomRoleChanged(payload);
+      case RoomLiveBroadcast.eventProfile:
+        _onRoomProfileChanged(payload);
       default:
         debugPrint('[Gateway] unhandled event=$event');
     }
@@ -2323,6 +2409,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _isLeavingRoom = true;
     _cancelReconnectBanner();
     _stopReconcilePoll();
+    RoomVoiceSessionService.clearLiveRoomChannel(
+      widget.room['id'].toString(),
+    );
     try {
       await _roomChannel.untrack().timeout(const Duration(seconds: 3));
     } catch (_) {}
@@ -2471,9 +2560,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           .eq('user_id', user['id'])
           .maybeSingle();
 
-      if (mounted && response != null) {
-        setState(() => _currentUserRole = response['role'] ?? 'member');
-      }
+      if (!mounted) return;
+      setState(
+        () => _currentUserRole = response?['role']?.toString() ?? 'member',
+      );
     } catch (e) {
       debugPrint('Error fetching role: $e');
     }
@@ -2528,6 +2618,61 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     } catch (e) {
       debugPrint('Error fetching room admins: $e');
     }
+  }
+
+  void _listenRoomMemberRoles() {
+    _roomChannel.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'room_members',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'room_id',
+        value: widget.room['id'],
+      ),
+      callback: (_) {
+        if (!mounted || _isLeavingRoom) return;
+        _scheduleRoomRoleRefresh();
+      },
+    );
+  }
+
+  void _scheduleRoomRoleRefresh() {
+    _roomRoleRefreshTimer?.cancel();
+    _roomRoleRefreshTimer = Timer(const Duration(milliseconds: 200), () {
+      if (!mounted || _isLeavingRoom) return;
+      unawaited(_refreshRoomAdminIds());
+      unawaited(_fetchCurrentUserRole());
+    });
+  }
+
+  void _onRoomRoleChanged(Map<String, dynamic> payload) {
+    if (!mounted || _isLeavingRoom) return;
+    _scheduleRoomRoleRefresh();
+  }
+
+  void _onRoomProfileChanged(Map<String, dynamic> payload) {
+    final userId = payload['user_id']?.toString() ?? '';
+    if (userId.isEmpty) return;
+    // Drop the seat snapshot's old frame/badges so the next ingest cannot
+    // write the previous grant back into the wear cache.
+    for (final seat in _seats) {
+      final seatUserId =
+          seat['user_id']?.toString() ??
+          (seat['user'] is Map ? seat['user']['id']?.toString() : null);
+      if (seatUserId != userId) continue;
+      seat.remove('badges');
+      seat.remove('frame_image_url');
+      seat.remove('frame_svga_url');
+      final user = seat['user'];
+      if (user is Map) {
+        user.remove('badges');
+        user.remove('frame_image_url');
+        user.remove('frame_svga_url');
+      }
+    }
+    ProfileLiveSync.instance.noteRemoteUser(userId);
+    if (mounted) setState(() {});
   }
 
   /// Seat name tag: owner house / admin silhouette (assets from design).
@@ -6362,8 +6507,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _cancelAllEntranceRejoinTimers();
     _presenceSnapshotTimer?.cancel();
     _presenceHeartbeatTimer?.cancel();
+    final connectionHandler = _gatewayConnectionHandler;
+    if (connectionHandler != null) {
+      RoomRealtimeSocket.instance.removeConnectionListener(connectionHandler);
+      _gatewayConnectionHandler = null;
+    }
     _snapshotHoldRecheckTimer?.cancel();
     _seatReconcileTimer?.cancel();
+    _roomRoleRefreshTimer?.cancel();
     _reconcilePollTimer?.cancel();
     _repeatGiftHideTimer?.cancel();
     _repeatComboTick.dispose();
@@ -8747,7 +8898,24 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               _buildHeaderFirePill(),
             ],
           ),
-          const Expanded(child: SizedBox.shrink()),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: RoomMusicChip(
+                sync: _sharedAudioSync,
+                onTap: _canUseRoomAudio
+                    ? () {
+                        RoomSharedAudioSheet.show(
+                          context,
+                          controller: _sharedAudioSync,
+                          queue: _sharedAudioQueue,
+                          roomId: widget.room['id'].toString(),
+                        );
+                      }
+                    : null,
+              ),
+            ),
+          ),
           Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

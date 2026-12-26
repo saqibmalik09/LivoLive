@@ -17,6 +17,8 @@ class RoomLiveBroadcast {
   static const luckyWin = 'room_lucky_win';
   static const presence = 'room_presence';
   static const equip = 'room_equip';
+  static const role = 'room_role';
+  static const profile = 'room_profile';
 
   static const eventChat = chat;
   static const eventGift = gift;
@@ -27,6 +29,8 @@ class RoomLiveBroadcast {
   static const eventPresence = presence;
   static const eventEmoji = micEmoji;
   static const eventEquip = equip;
+  static const eventRole = role;
+  static const eventProfile = profile;
 
   static const events = {
     chat,

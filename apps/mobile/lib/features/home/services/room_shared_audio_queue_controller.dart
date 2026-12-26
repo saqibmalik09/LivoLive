@@ -9,6 +9,7 @@ import 'package:sk_live/core/services/upload_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'device_audio_library.dart';
+import 'live_music_file_cache.dart';
 import 'room_bgm_mixer.dart';
 import 'room_shared_audio_queue_logic.dart';
 import 'room_shared_audio_sync_controller.dart';
@@ -266,11 +267,28 @@ class RoomSharedAudioQueueController {
     final durationSec = durationMs > 0 ? durationMs / 1000.0 : 0.0;
     try {
       activityLabel.value = 'Playing $title…';
-      await _sync.playAudio(
-        audioUrl: url,
-        title: title,
-        duration: durationSec,
-      );
+      final cached = await LiveMusicFileCache.cachedPath(url);
+      if (cached != null) {
+        await _sync.playLocalFile(
+          localPath: cached,
+          title: title,
+          duration: durationSec,
+        );
+        unawaited(
+          _sync.publishRemoteUrl(
+            audioUrl: url,
+            title: title,
+            duration: durationSec,
+          ),
+        );
+      } else {
+        await _sync.playAudio(
+          audioUrl: url,
+          title: title,
+          duration: durationSec,
+        );
+        unawaited(LiveMusicFileCache.prefetch(url));
+      }
       activityLabel.value = null;
       return null;
     } catch (e) {

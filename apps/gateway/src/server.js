@@ -34,6 +34,7 @@ const { bannerTarget: bannerTarget } = require("./banner_mute");
 const { topBannerAllowed: topBannerAllowed } = require("./top_banner_rules");
 const { applyKeepAlive: applyKeepAlive } = require("./http_tuning");
 const { installGracefulShutdown: installGracefulShutdown } = require("./graceful_shutdown");
+const { startProfileNotify: startProfileNotify } = require("./profile_notify");
 const giftSendQueue = createKeyedQueue({
   maxPending: Number(process.env.GIFT_SEND_MAX_PENDING) || 50,
 });
@@ -3654,6 +3655,54 @@ if (!localJwks && !SUPABASE_JWT_SECRET && !remoteJwks) {
   );
   process.exit(1);
 }
+const profileNotify = startProfileNotify({
+  databaseUrl: process.env.DATABASE_URL || "",
+  onProfile: async (payload) => {
+    const userId = String(payload.user_id || "");
+    if (!userId) return;
+    try {
+      await state.clearSeatWear(pubClient, [userId]);
+    } catch (err) {
+      console.warn("[profile-notify] wear clear:", err.message);
+    }
+    io.to(userSocketRoom(userId)).emit("profile:changed", {
+      user_id: userId,
+      source: payload.source || "",
+    });
+    let roomId = null;
+    try {
+      roomId = await state.getUserPresenceRoom(pubClient, userId);
+    } catch (_) {}
+    if (!roomId) roomId = await getLiveSocketRoomId(userId);
+    if (!roomId) return;
+    await emitRoomEvent(
+      String(roomId),
+      "room_profile",
+      { room_id: String(roomId), user_id: userId },
+      userId,
+    );
+  },
+  onRoomRole: async (payload) => {
+    const roomId = String(payload.room_id || "");
+    const userId = String(payload.user_id || "");
+    if (!roomId || !userId) return;
+    await emitRoomEvent(
+      roomId,
+      "room_role",
+      {
+        room_id: roomId,
+        user_id: userId,
+        role: payload.role || "member",
+      },
+      userId,
+    );
+  },
+});
+if (typeof shutdown.track === "function") {
+  process.on("SIGTERM", () => profileNotify.stop());
+  process.on("SIGINT", () => profileNotify.stop());
+}
+
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`[gateway] listening on :${PORT}`);
   console.log(`[gateway] redis=${REDIS_URL.replace(/:[^:@/]+@/, ":***@")}`);

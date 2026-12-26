@@ -24,6 +24,10 @@ typedef DmGatewayEventHandler = void Function(Map<String, dynamic> envelope);
 
 typedef DmGatewayReconnectHandler = void Function();
 
+typedef RoomGatewayConnectionHandler = void Function(bool connected);
+
+typedef RoomGatewayProfileHandler = void Function(String userId);
+
 class RoomRealtimeSocket {
   RoomRealtimeSocket._();
 
@@ -68,6 +72,8 @@ class RoomRealtimeSocket {
   GlobalFlyingMessageGatewayHandler? onGlobalFlyingMessage;
   final List<DmGatewayEventHandler> _dmListeners = [];
   final List<DmGatewayReconnectHandler> _dmReconnectListeners = [];
+  final List<RoomGatewayConnectionHandler> _connectionListeners = [];
+  final List<RoomGatewayProfileHandler> _profileListeners = [];
 
   Completer<void>? _connectWait;
   bool _connecting = false;
@@ -98,6 +104,51 @@ class RoomRealtimeSocket {
 
   void removeDmReconnectListener(DmGatewayReconnectHandler handler) {
     _dmReconnectListeners.remove(handler);
+  }
+
+  void addConnectionListener(RoomGatewayConnectionHandler handler) {
+    if (!_connectionListeners.contains(handler)) {
+      _connectionListeners.add(handler);
+    }
+  }
+
+  void removeConnectionListener(RoomGatewayConnectionHandler handler) {
+    _connectionListeners.remove(handler);
+  }
+
+  void addProfileListener(RoomGatewayProfileHandler handler) {
+    if (!_profileListeners.contains(handler)) {
+      _profileListeners.add(handler);
+    }
+  }
+
+  void removeProfileListener(RoomGatewayProfileHandler handler) {
+    _profileListeners.remove(handler);
+  }
+
+  void _notifyProfile(String userId) {
+    if (userId.isEmpty) return;
+    for (final handler in List<RoomGatewayProfileHandler>.from(
+      _profileListeners,
+    )) {
+      try {
+        handler(userId);
+      } catch (e) {
+        debugPrint('[Gateway] profile listener error: $e');
+      }
+    }
+  }
+
+  void _notifyConnection(bool connected) {
+    for (final handler in List<RoomGatewayConnectionHandler>.from(
+      _connectionListeners,
+    )) {
+      try {
+        handler(connected);
+      } catch (e) {
+        debugPrint('[Gateway] connection listener error: $e');
+      }
+    }
   }
 
   void _dispatchDm(Map<String, dynamic> envelope) {
@@ -254,6 +305,7 @@ class RoomRealtimeSocket {
       })
       ..onDisconnect((_) {
         debugPrint('[Gateway] disconnected');
+        _notifyConnection(false);
         _scheduleReconnect();
       })
       ..onConnectError((e) {
@@ -308,6 +360,11 @@ class RoomRealtimeSocket {
         final url = data?['svga_url']?.toString().trim() ?? '';
         if (url.isEmpty) return;
         GiftMedia.prefetch(url);
+      })
+      ..on('profile:changed', (raw) {
+        final data = _asMap(raw);
+        final userId = data?['user_id']?.toString() ?? '';
+        _notifyProfile(userId);
       })
       ..on('dm:event', (raw) {
         final envelope = _asMap(raw);
@@ -385,6 +442,7 @@ class RoomRealtimeSocket {
         _joinedRoomId = roomId;
         _joinedUser = Map<String, dynamic>.from(user);
         _rememberVoiceSession(roomId, res);
+        _notifyConnection(true);
       } else {
         final err = res?['error']?.toString() ?? 'rejoin_failed';
         debugPrint('[Gateway] rejoin failed: $err');
@@ -606,6 +664,7 @@ class RoomRealtimeSocket {
       if (rejoined?['ok'] == true) {
         _joinedRoomId = roomId;
         _joinedUser = Map<String, dynamic>.from(user);
+        _notifyConnection(true);
         return rejoined;
       }
       if (rejoined?['error']?.toString() == 'kicked_from_room') {
@@ -626,6 +685,7 @@ class RoomRealtimeSocket {
       _joinedRoomId = roomId;
       _joinedUser = Map<String, dynamic>.from(user);
       _rememberVoiceSession(roomId, res);
+      _notifyConnection(true);
     }
     return res;
   }
