@@ -3,12 +3,27 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/device_audio_library.dart';
 import '../../services/room_shared_audio_queue_controller.dart';
 import '../../services/room_shared_audio_queue_logic.dart';
 import '../../services/room_shared_audio_sync_controller.dart';
 import 'room_shared_audio_now_playing_card.dart';
+
+class _LibraryTrack {
+  const _LibraryTrack({
+    required this.id,
+    required this.title,
+    required this.url,
+    required this.durationMs,
+  });
+
+  final String id;
+  final String title;
+  final String url;
+  final int durationMs;
+}
 
 class RoomSharedAudioSheet extends StatefulWidget {
   const RoomSharedAudioSheet({
@@ -48,6 +63,10 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
 
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
+  int _tab = 0;
+  List<_LibraryTrack> _library = const [];
+  bool _libraryLoading = false;
+  String? _libraryError;
 
   /// Same teal → mint → white as [RoomPrivateMessagesSheet].
   static const _gradTop = Color(0xFF0FAE9A);
@@ -64,6 +83,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
     super.initState();
     _queue.ensureReady();
     unawaited(_queue.loadLibrary());
+    unawaited(_loadCatalog());
     _searchCtrl.addListener(() {
       final next = _searchCtrl.text.trim().toLowerCase();
       if (next == _query) return;
@@ -75,6 +95,61 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadCatalog() async {
+    setState(() {
+      _libraryLoading = true;
+      _libraryError = null;
+    });
+    try {
+      final rows = await Supabase.instance.client
+          .from('live_music_tracks')
+          .select('id, title, file_url, duration_ms')
+          .eq('status', 1)
+          .order('sort_order')
+          .order('id')
+          .limit(200);
+      final tracks = <_LibraryTrack>[];
+      for (final row in rows as List) {
+        final map = Map<String, dynamic>.from(row as Map);
+        final url = map['file_url']?.toString() ?? '';
+        if (!url.startsWith('http')) continue;
+        tracks.add(
+          _LibraryTrack(
+            id: map['id']?.toString() ?? url,
+            title: map['title']?.toString() ?? 'Song',
+            url: url,
+            durationMs: (map['duration_ms'] as num?)?.toInt() ?? 0,
+          ),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _library = tracks;
+        _libraryLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _libraryLoading = false;
+        _libraryError = 'Could not load the music library';
+      });
+    }
+  }
+
+  Future<void> _playLibrary(_LibraryTrack track) async {
+    final error = await _queue.playLibraryTrack(
+      url: track.url,
+      title: track.title,
+      durationMs: track.durationMs,
+    );
+    if (!mounted) return;
+    if (error != null) {
+      _showPlayMessage(error, error: true);
+      return;
+    }
+    _showPlayMessage('Now playing for room: ${track.title}');
   }
 
   Future<void> _browseMoreAudio() async {
@@ -196,7 +271,7 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Room Audio',
+                            'Music',
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.95),
                               fontSize: 20,
@@ -205,19 +280,15 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                           ),
                           AnimatedBuilder(
                             animation: Listenable.merge([
+                              _sync.session,
                               _queue.library,
                               _queue.queue,
-                              _queue.libraryLoading,
                             ]),
                             builder: (context, _) {
-                              final queued = _queue.queue.value.length;
-                              final subtitle = _queue.libraryLoading.value
-                                  ? (queued > 0
-                                        ? '$queued in your queue · scanning device…'
-                                        : 'Scanning device…')
-                                  : (queued > 0
-                                        ? '$queued in your queue'
-                                        : '${_queue.library.value.length} files on device');
+                              final playing = _sync.session.value?.title;
+                              final subtitle = (playing != null && playing.isNotEmpty)
+                                  ? playing
+                                  : 'Choose a song';
                               return Text(
                                 subtitle,
                                 style: TextStyle(
@@ -230,20 +301,31 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                         ],
                       ),
                     ),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _queue.libraryLoading,
-                      builder: (context, loading, _) {
-                        return IconButton(
-                          onPressed: loading ? null : _queue.loadLibrary,
-                          icon: Icon(
-                            Icons.refresh,
-                            color: Colors.white.withValues(
-                              alpha: loading ? 0.35 : 0.85,
+                    if (_tab == 0)
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _queue.libraryLoading,
+                        builder: (context, loading, _) {
+                          return IconButton(
+                            onPressed: loading ? null : _queue.loadLibrary,
+                            icon: Icon(
+                              Icons.refresh,
+                              color: Colors.white.withValues(
+                                alpha: loading ? 0.35 : 0.85,
+                              ),
                             ),
+                          );
+                        },
+                      )
+                    else
+                      IconButton(
+                        onPressed: _libraryLoading ? null : _loadCatalog,
+                        icon: Icon(
+                          Icons.refresh,
+                          color: Colors.white.withValues(
+                            alpha: _libraryLoading ? 0.35 : 0.85,
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      ),
                     IconButton(
                       onPressed: () => Navigator.pop(context),
                       icon: Icon(
@@ -252,6 +334,35 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                       ),
                     ),
                   ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    _tabChip('This phone', 0),
+                    const SizedBox(width: 8),
+                    _tabChip('Library', 1),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: TextField(
+                  controller: _searchCtrl,
+                  style: const TextStyle(color: _ink, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Search',
+                    hintStyle: TextStyle(color: _inkMuted.withValues(alpha: 0.8)),
+                    prefixIcon: const Icon(Icons.search, color: _inkMuted),
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.72),
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
                 ),
               ),
               Expanded(
@@ -276,9 +387,12 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
                         SliverToBoxAdapter(child: _buildNowPlayingCard()),
                         SliverToBoxAdapter(child: _buildLockHint()),
                         SliverToBoxAdapter(child: _buildActivityLabel()),
-                        SliverToBoxAdapter(child: _buildSelectButton()),
-                        ..._buildQueueSlivers(),
-                        ..._buildLibrarySlivers(),
+                        if (_tab == 0) ...[
+                          SliverToBoxAdapter(child: _buildSelectButton()),
+                          ..._buildQueueSlivers(),
+                          ..._buildLibrarySlivers(),
+                        ] else
+                          ..._buildCatalogSlivers(),
                         SliverToBoxAdapter(
                           child: SizedBox(
                             height: MediaQuery.paddingOf(context).bottom + 24,
@@ -695,5 +809,128 @@ class _RoomSharedAudioSheetState extends State<RoomSharedAudioSheet> {
 
   Widget _buildNowPlayingCard() {
     return RoomSharedAudioNowPlayingCard(sync: _sync, queue: _queue);
+  }
+
+  Widget _tabChip(String label, int index) {
+    final on = _tab == index;
+    return GestureDetector(
+      onTap: () => setState(() => _tab = index),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: on ? _teal : Colors.white.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: on ? Colors.white : _ink,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildCatalogSlivers() {
+    if (_libraryLoading) {
+      return [
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(24, 16, 24, 16),
+            child: Text('Loading library…', style: TextStyle(color: _inkMuted)),
+          ),
+        ),
+      ];
+    }
+    if (_libraryError != null) {
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_libraryError!, style: const TextStyle(color: _inkMuted)),
+                TextButton(
+                  onPressed: _loadCatalog,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    final tracks = _query.isEmpty
+        ? _library
+        : _library
+            .where((t) => t.title.toLowerCase().contains(_query))
+            .toList(growable: false);
+    if (tracks.isEmpty) {
+      return [
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(24, 16, 24, 16),
+            child: Text(
+              'No songs in the library yet',
+              style: TextStyle(color: _inkMuted),
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final track = tracks[index];
+              final playing = _sync.session.value?.title == track.title &&
+                  _sync.session.value?.isActive == true;
+              final canStart =
+                  (_sync.canAdd || _sync.isUploader) && !_queue.uploading.value;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: playing
+                      ? _teal.withValues(alpha: 0.14)
+                      : Colors.white.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.music_note_rounded, color: _teal),
+                  title: Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    playing ? 'Playing' : _formatDuration(track.durationMs),
+                    style: const TextStyle(color: _inkMuted, fontSize: 12),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Play for room',
+                    onPressed: canStart ? () => _playLibrary(track) : null,
+                    icon: Icon(
+                      Icons.play_circle_fill,
+                      color: canStart ? _teal : _ink.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  onTap: canStart ? () => _playLibrary(track) : null,
+                ),
+              );
+            },
+            childCount: tracks.length,
+          ),
+        ),
+      ),
+    ];
   }
 }

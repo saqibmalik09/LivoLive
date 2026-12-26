@@ -421,8 +421,9 @@ class RoomSharedAudioSyncController {
     }
   }
 
-  Future<bool> _waitMixerReady() async {
-    final deadline = DateTime.now().add(const Duration(milliseconds: 1500));
+  Future<bool> _waitMixerReady({required bool remote}) async {
+    final waitMs = remote ? 8000 : 1500;
+    final deadline = DateTime.now().add(Duration(milliseconds: waitMs));
     while (DateTime.now().isBefore(deadline)) {
       if (!await RoomBgmMixer.instance.isActive()) return false;
       if (await RoomBgmMixer.instance.position() > 0.02) return true;
@@ -460,7 +461,7 @@ class RoomSharedAudioSyncController {
       _lastMixError = 'Could not play this song';
       return false;
     }
-    final ready = await _waitMixerReady();
+    final ready = await _waitMixerReady(remote: path.startsWith('http'));
     if (!ready) {
       await RoomBgmMixer.instance.stop();
       await OrbitVoiceSessionService.setBgmMixActive(false);
@@ -493,6 +494,10 @@ class RoomSharedAudioSyncController {
     if (_halted) return;
     if (_mixing) {
       final seconds = await RoomBgmMixer.instance.position();
+      if (playbackDuration.value <= 1) {
+        final mixedDur = await RoomBgmMixer.instance.duration();
+        if (mixedDur > 1) playbackDuration.value = mixedDur;
+      }
       final knownDur = playbackDuration.value > 1
           ? playbackDuration.value
           : (session.value?.duration ?? 0);
@@ -515,9 +520,13 @@ class RoomSharedAudioSyncController {
     double duration = 0,
   }) async {
     final me = currentUserId();
-    if (me == null || !canManageRoom()) return;
+    if (me == null || !canManageRoom()) {
+      throw Exception('Only the host or a room admin can play music');
+    }
     final replacing = session.value?.isActive == true && isUploader;
-    if (!canAdd && !replacing) return;
+    if (!canAdd && !replacing) {
+      throw Exception('Room audio is already playing. Ask the person who started it to stop first.');
+    }
 
     await runWithoutNaturalComplete(() async {
       final ok = await _startMixer(localPath);
@@ -599,12 +608,24 @@ class RoomSharedAudioSyncController {
     double duration = 0,
   }) async {
     final me = currentUserId();
-    if (me == null || !canManageRoom()) return;
-    if (!canAdd) return;
+    if (me == null || !canManageRoom()) {
+      throw Exception('Only the host or a room admin can play music');
+    }
+    final replacing = session.value?.isActive == true && isUploader;
+    if (!canAdd && !replacing) {
+      throw Exception('Room audio is already playing. Ask the person who started it to stop first.');
+    }
+    var trackDuration = duration;
     final source = audioUrl.startsWith('http') ? audioUrl : mixedAudioUrl;
     if (audioUrl.startsWith('http')) {
-      final ok = await _startMixer(audioUrl);
-      if (!ok) return;
+      await runWithoutNaturalComplete(() async {
+        final ok = await _startMixer(audioUrl);
+        if (!ok) {
+          throw Exception(_lastMixError ?? 'Could not play this song');
+        }
+      });
+      if (playbackDuration.value > 1) trackDuration = playbackDuration.value;
+      playbackPosition.value = 0;
     }
     final newState = _withSyncKind({
       'is_active': true,
@@ -612,7 +633,7 @@ class RoomSharedAudioSyncController {
       'title': title,
       'status': 'playing',
       'timestamp': 0,
-      'duration': duration,
+      'duration': trackDuration,
       'volume': playbackVolume.value.clamp(0.0, 1.0),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
       'started_by': me,

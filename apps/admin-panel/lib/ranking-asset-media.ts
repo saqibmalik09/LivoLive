@@ -19,7 +19,7 @@ export function resolveRankingAssetContentType(file: Blob, fileName: string): st
   if (isSvgaRankingAsset(fileName, file.type)) {
     return "application/octet-stream";
   }
-  if (file.type) return file.type;
+  if (file.type && file.type !== "application/octet-stream") return file.type;
   const ext = fileName.split(".").pop()?.toLowerCase();
   switch (ext) {
     case "png":
@@ -42,6 +42,16 @@ export function resolveRankingAssetContentType(file: Blob, fileName: string): st
       return "video/quicktime";
     case "webm":
       return "video/webm";
+    case "mp3":
+    case "mpeg":
+      return "audio/mpeg";
+    case "m4a":
+    case "aac":
+      return "audio/mp4";
+    case "ogg":
+      return "audio/ogg";
+    case "wav":
+      return "audio/wav";
     case "json":
       return "application/json";
     case "svga":

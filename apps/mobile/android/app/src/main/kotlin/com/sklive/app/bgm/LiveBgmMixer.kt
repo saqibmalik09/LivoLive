@@ -94,7 +94,10 @@ internal class LiveBgmMixer {
         sourceUri = uri
         startOffsetUs = (seekMs.coerceAtLeast(0) * 1000L)
         mixedFrames = 0
-        durationMs = readDurationMs(ctx, uri)
+        val scheme = uri.scheme?.lowercase()
+        // Remote songs stream on the decode thread. A metadata fetch here
+        // would block the Flutter main thread before the first beat.
+        durationMs = if (scheme == "http" || scheme == "https") 0L else readDurationMs(ctx, uri)
         val g = gen.incrementAndGet()
         running.set(true)
         primed.set(false)
@@ -193,6 +196,9 @@ internal class LiveBgmMixer {
                 try { ex.seekTo(seekUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC) } catch (_: Throwable) {}
             }
             var format = ex.getTrackFormat(idx)
+            if (durationMs <= 0L && format.containsKey(MediaFormat.KEY_DURATION)) {
+                durationMs = format.getLong(MediaFormat.KEY_DURATION) / 1000L
+            }
             val mime = format.getString(MediaFormat.KEY_MIME) ?: run { fail(g); return }
             val dec = MediaCodec.createDecoderByType(mime)
             codec = dec

@@ -497,11 +497,12 @@ class RoomSharedAudioFloatingPlayerState
                                 ? () => unawaited(_queue.skipToNext())
                                 : null,
                           ),
-                          _transportBtn(
-                            icon: Icons.queue_music_rounded,
-                            enabled: widget.onOpenLibrary != null,
-                            onTap: widget.onOpenLibrary,
-                          ),
+                          if (widget.onOpenLibrary != null)
+                            _transportBtn(
+                              icon: Icons.queue_music_rounded,
+                              enabled: true,
+                              onTap: widget.onOpenLibrary,
+                            ),
                         ],
                       );
                     },

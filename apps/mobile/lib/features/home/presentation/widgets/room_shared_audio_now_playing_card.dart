@@ -86,6 +86,19 @@ class _RoomSharedAudioNowPlayingCardState
                       ),
                     ),
                     if (_sync.canControl) ...[
+                      ValueListenableBuilder<bool>(
+                        valueListenable: widget.queue.loopOne,
+                        builder: (context, loopOne, _) {
+                          return IconButton(
+                            tooltip: 'Loop',
+                            onPressed: widget.queue.toggleLoopOne,
+                            icon: Icon(
+                              Icons.repeat_one_rounded,
+                              color: loopOne ? teal : inkMuted,
+                            ),
+                          );
+                        },
+                      ),
                       IconButton(
                         onPressed: () => _sync.togglePlayPause(),
                         icon: Icon(

@@ -28,6 +28,7 @@ import {
   Mic,
   Store,
   Tags,
+  Music,
 } from "lucide-react";
 import Link from "next/link";
 export default function SettingsPage() {
@@ -86,6 +87,15 @@ export default function SettingsPage() {
           href="/settings/role-tags"
           color="text-violet-300"
           bg="from-violet-500/20"
+        />
+
+        <SettingsCard
+          title="Live Music"
+          description="Upload songs for the room Music library. Hosts play them from the Library tab during a live."
+          icon={Music}
+          href="/settings/live-music"
+          color="text-teal-300"
+          bg="from-teal-500/20"
         />
 
         <SettingsCard

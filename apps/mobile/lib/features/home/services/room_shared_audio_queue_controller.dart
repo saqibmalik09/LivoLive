@@ -248,6 +248,37 @@ class RoomSharedAudioQueueController {
     previewPlaying.value = false;
   }
 
+  /// Play a dashboard library track. The mixer streams the URL into the mic.
+  Future<String?> playLibraryTrack({
+    required String url,
+    required String title,
+    int durationMs = 0,
+  }) async {
+    final sessionActive = _sync.session.value?.isActive == true;
+    if (sessionActive && !_sync.canAdd && !_sync.isUploader) {
+      return 'Room audio is already playing. Ask the person who started it to stop first.';
+    }
+    if (!url.startsWith('http')) return 'This song has no playable link';
+
+    await stopPreview();
+    currentIndex.value = -1;
+    await RoomBgmMixer.instance.setLoop(loopOne.value);
+    final durationSec = durationMs > 0 ? durationMs / 1000.0 : 0.0;
+    try {
+      activityLabel.value = 'Playing $title…';
+      await _sync.playAudio(
+        audioUrl: url,
+        title: title,
+        duration: durationSec,
+      );
+      activityLabel.value = null;
+      return null;
+    } catch (e) {
+      activityLabel.value = null;
+      return e.toString().replaceFirst('Exception: ', '');
+    }
+  }
+
   Future<String?> playForRoom(DeviceAudioEntry file) async {
     final qi = queue.value.indexWhere((e) => e.path == file.path);
     if (qi >= 0) currentIndex.value = qi;
@@ -512,6 +543,31 @@ class RoomSharedAudioQueueController {
       await _sync.runWithoutNaturalComplete(() async {
         if (uploading.value) return;
         if (_sync.session.value?.isActive != true) return;
+
+        final session = _sync.session.value;
+        final queuedTitle = currentIndex.value >= 0 &&
+                currentIndex.value < queue.value.length
+            ? queue.value[currentIndex.value].name
+            : null;
+        final playingQueueTrack =
+            session != null && queuedTitle != null && queuedTitle == session.title;
+        if (!playingQueueTrack) {
+          final url = session?.audioUrl ?? '';
+          if (loopOne.value && url.startsWith('http') && session != null) {
+            activityLabel.value = 'Repeating: ${session.title}';
+            final error = await playLibraryTrack(
+              url: url,
+              title: session.title,
+              durationMs: (session.duration * 1000).round(),
+            );
+            if (error == null) return;
+          }
+          if (_sync.isUploader && _sync.session.value?.isActive == true) {
+            await _sync.stopAudio(reason: 'library_complete');
+          }
+          activityLabel.value = null;
+          return;
+        }
 
         final length = queue.value.length;
         if (length <= 0) {

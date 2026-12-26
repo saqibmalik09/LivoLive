@@ -14269,21 +14269,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                             );
                           },
                         ),
-                        if (_canUseRoomAudio)
-                          _buildToolItem(
-                            Icons.music_note_rounded,
-                            'Room Audio',
-                            color: const Color(0xFF0E8A9A),
-                            onTap: () {
-                              Navigator.pop(context);
-                              RoomSharedAudioSheet.show(
-                                context,
-                                controller: _sharedAudioSync,
-                                queue: _sharedAudioQueue,
-                                roomId: widget.room['id'].toString(),
-                              );
-                            },
-                          ),
                         if (_canManageRoom) ...[
                           if (_isRoomHost || _isSuperAdmin) ...[
                             _buildToolItem(
