@@ -7,8 +7,8 @@ import {
   deleteLiveMusicTrack,
   saveLiveMusicTrack,
   uploadLiveMusicFile,
-  type LiveMusicTrack,
 } from "@/app/settings/live-music/actions";
+import type { LiveMusicTrack } from "@/app/settings/live-music/types";
 
 export function LiveMusicAdmin({ tracks }: { tracks: LiveMusicTrack[] }) {
   const router = useRouter();

@@ -3,16 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { uploadFile } from "@/app/shop/actions";
-
-export type LiveMusicTrack = {
-  id: string;
-  title: string;
-  file_url: string;
-  mime: string;
-  duration_ms: number;
-  status: number;
-  sort_order: number;
-};
+import type { LiveMusicTrack } from "@/app/settings/live-music/types";
 
 const AUDIO_EXT = new Set(["mp3", "m4a", "aac", "ogg", "wav"]);
 const MAX_BYTES = 20 * 1024 * 1024;

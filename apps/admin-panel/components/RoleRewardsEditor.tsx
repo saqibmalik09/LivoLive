@@ -3,15 +3,17 @@
 import { CdnImg } from "@/components/CdnImg";
 import { ShopItemPickerModal, type ShopPickerItem } from "@/components/ShopItemPickerModal";
 import {
-  ROLE_REWARD_ROLES,
   addRoleBagItem,
   backfillRoleBagRewards,
   createAndAddRoleBagItem,
   removeRoleBagReward,
   saveRoleSvipReward,
   updateRoleRewardDuration,
-  type RoleBagRewardRow,
 } from "@/app/settings/role-rewards/actions";
+import {
+  ROLE_REWARD_ROLES,
+  type RoleBagRewardRow,
+} from "@/app/settings/role-rewards/roles";
 import { uploadFile } from "@/app/shop/actions";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
