@@ -1316,6 +1316,36 @@ class AppLocalizationsTr extends AppLocalizations {
   String get room_luckyBagValue => 'Şanslı Çanta Değeri';
 
   @override
+  String get room_luckyBagCountdown => 'Geri sayım dakikası';
+
+  @override
+  String get room_luckyBagWorldTitle => 'Dünya Şanslı Çanta';
+
+  @override
+  String get room_luckyBagNumber => 'Sayı';
+
+  @override
+  String get room_luckyBagSend => 'Gönder';
+
+  @override
+  String get room_luckyBagSent => 'Şanslı çanta gönderildi';
+
+  @override
+  String get room_luckyBagCongrats => 'Tebrikler!';
+
+  @override
+  String get room_luckyBagYouReceived => 'Aldınız';
+
+  @override
+  String get room_luckyBagDeposited => 'Hesabınıza yatırıldı';
+
+  @override
+  String get room_luckyBagTips => 'Bilgi';
+
+  @override
+  String get room_luckyBagEnterRoom => 'Bu odaya girmek istiyor musunuz?';
+
+  @override
   String get room_sendGift => 'Hediye Gönder';
 
   @override

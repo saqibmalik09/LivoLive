@@ -131,7 +131,17 @@ final rankingsProvider = FutureProvider.family<List<GiftRankingModel>, (String, 
             '*, users:user_id(username, avatar_url, user_level, wealth_level)';
       }
 
-      try {
+      Future<List<Map<String, dynamic>>> fetchAssets(String category) async {
+        final assetResponse = await supabase
+            .from('ranking_assets')
+            .select('rank_position, frame_url, badge_url')
+            .eq('ranking_type', dbPeriod)
+            .eq('category', category)
+            .timeout(const Duration(seconds: 8));
+        return List<Map<String, dynamic>>.from(assetResponse);
+      }
+
+      Future<List<GiftRankingModel>> loadOnce() async {
         if (type == 'Room') {
           const limit = 30;
           Future<List<Map<String, dynamic>>> fetchBoard(
@@ -142,20 +152,32 @@ final rankingsProvider = FutureProvider.family<List<GiftRankingModel>, (String, 
                 .select(select)
                 .eq('ranking_type', rankingType)
                 .order('rank', ascending: true)
-                .limit(limit);
+                .limit(limit)
+                .timeout(const Duration(seconds: 8));
             return List<Map<String, dynamic>>.from(res as List);
           }
 
-          var rows = await fetchBoard(dbPeriod);
+          final first = await Future.wait<Object>([
+            fetchBoard(dbPeriod),
+            fetchAssets('Room'),
+          ]);
+          var rows = List<Map<String, dynamic>>.from(first[0] as List);
+          final assets = List<Map<String, dynamic>>.from(first[1] as List);
 
           if (rows.length < 3) {
             final seen = <String>{
               for (final r in rows) (r['room_id']?.toString() ?? ''),
             }..remove('');
-            for (final fallbackType in const ['weekly', 'monthly']) {
-              if (fallbackType == dbPeriod) continue;
+            final fallbackTypes = [
+              for (final fallbackType in const ['weekly', 'monthly'])
+                if (fallbackType != dbPeriod) fallbackType,
+            ];
+            final fallbackBoards = await Future.wait(
+              fallbackTypes.map(fetchBoard),
+            );
+            for (final board in fallbackBoards) {
               if (rows.length >= limit) break;
-              for (final row in await fetchBoard(fallbackType)) {
+              for (final row in board) {
                 final id = row['room_id']?.toString() ?? '';
                 if (id.isEmpty || seen.contains(id)) continue;
                 seen.add(id);
@@ -175,7 +197,8 @@ final rankingsProvider = FutureProvider.family<List<GiftRankingModel>, (String, 
                   '*, rooms:room_id(title, image_url, host_id), current_level',
                 )
                 .order('total_exp', ascending: false)
-                .limit(limit);
+                .limit(limit)
+                .timeout(const Duration(seconds: 8));
             for (final row in List<Map<String, dynamic>>.from(stats as List)) {
               final id = row['room_id']?.toString() ?? '';
               if (id.isEmpty || seen.contains(id)) continue;
@@ -184,14 +207,6 @@ final rankingsProvider = FutureProvider.family<List<GiftRankingModel>, (String, 
               if (rows.length >= limit) break;
             }
           }
-
-          final assetResponse = await supabase
-              .from('ranking_assets')
-              .select('rank_position, frame_url, badge_url')
-              .eq('ranking_type', dbPeriod)
-              .eq('category', 'Room');
-
-          final assets = List<Map<String, dynamic>>.from(assetResponse);
 
           return rows.asMap().entries.map((entry) {
             final index = entry.key;
@@ -207,23 +222,21 @@ final rankingsProvider = FutureProvider.family<List<GiftRankingModel>, (String, 
           }).toList();
         }
 
-        final response = await supabase
-            .from(table)
-            .select(select)
-            .eq('ranking_type', dbPeriod)
-            .order('score', ascending: false)
-            .limit(30);
+        final loaded = await Future.wait<Object>([
+          supabase
+              .from(table)
+              .select(select)
+              .eq('ranking_type', dbPeriod)
+              .order('score', ascending: false)
+              .limit(30)
+              .timeout(const Duration(seconds: 8)),
+          fetchAssets(type),
+        ]);
+        final response = loaded[0] as List;
+        final assets = List<Map<String, dynamic>>.from(loaded[1] as List);
 
-        final assetResponse = await supabase
-            .from('ranking_assets')
-            .select('rank_position, frame_url, badge_url')
-            .eq('ranking_type', dbPeriod)
-            .eq('category', type);
-
-        final assets = List<Map<String, dynamic>>.from(assetResponse);
-
-        return (response as List).asMap().entries.map((entry) {
-          final json = Map<String, dynamic>.from(entry.value);
+        return response.asMap().entries.map((entry) {
+          final json = Map<String, dynamic>.from(entry.value as Map);
           final rank = (json['rank'] as num?)?.toInt() ?? (entry.key + 1);
           json['rank'] = rank;
           final asset = assets.firstWhere(
@@ -233,16 +246,26 @@ final rankingsProvider = FutureProvider.family<List<GiftRankingModel>, (String, 
           json['ranking_assets'] = asset;
           return GiftRankingModel.fromJson(json, type);
         }).toList();
-      } catch (e, st) {
-        await AppTelemetry.recordError(
-          e,
-          st,
-          reason: 'rankingsProvider',
-          keys: {'type': type, 'period': period},
-        );
-        debugPrint('DEBUG ERROR fetching $type rankings: $e');
-        return [];
       }
+
+      Object? lastError;
+      StackTrace? lastStack;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await loadOnce();
+        } catch (e, st) {
+          lastError = e;
+          lastStack = st;
+        }
+      }
+      await AppTelemetry.recordError(
+        lastError ?? 'rankings load failed',
+        lastStack ?? StackTrace.current,
+        reason: 'rankingsProvider',
+        keys: {'type': type, 'period': period},
+      );
+      debugPrint('DEBUG ERROR fetching $type rankings: $lastError');
+      return [];
     },
     keys: {'type': type, 'period': period},
     slowMs: 4000,

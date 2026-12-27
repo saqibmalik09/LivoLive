@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sk_live/core/providers/weekly_room_reward_provider.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/features/home/presentation/pages/room_reward_page.dart';
 import 'package:sk_live/features/home/presentation/widgets/weekly_room_reward/weekly_room_reward_assets.dart';
-import 'package:sk_live/features/home/presentation/widgets/weekly_room_reward/weekly_room_reward_sheet.dart';
 
 class WeeklyRoomRewardFloatButton extends ConsumerWidget {
   const WeeklyRoomRewardFloatButton({
@@ -31,7 +31,7 @@ class WeeklyRoomRewardFloatButton extends ConsumerWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () {
         ref.invalidate(weeklyRoomRewardProgressProvider(roomId));
-        WeeklyRoomRewardSheet.show(context, roomId: roomId);
+        RoomRewardPage.open(context, roomId: roomId);
       },
       child: SizedBox(
         width: size,

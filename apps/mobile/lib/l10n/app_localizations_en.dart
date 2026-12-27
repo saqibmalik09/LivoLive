@@ -1301,6 +1301,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get room_luckyBagValue => 'Lucky Bag Value';
 
   @override
+  String get room_luckyBagCountdown => 'Countdown minutes';
+
+  @override
+  String get room_luckyBagWorldTitle => 'World Lucky Bag';
+
+  @override
+  String get room_luckyBagNumber => 'Number';
+
+  @override
+  String get room_luckyBagSend => 'Send';
+
+  @override
+  String get room_luckyBagSent => 'Lucky bag sent';
+
+  @override
+  String get room_luckyBagCongrats => 'Congratulations!';
+
+  @override
+  String get room_luckyBagYouReceived => 'You received';
+
+  @override
+  String get room_luckyBagDeposited => 'Deposited into your account';
+
+  @override
+  String get room_luckyBagTips => 'Tips';
+
+  @override
+  String get room_luckyBagEnterRoom => 'Do you want to enter this room?';
+
+  @override
   String get room_sendGift => 'Send Gift';
 
   @override

@@ -1310,6 +1310,36 @@ class AppLocalizationsHi extends AppLocalizations {
   String get room_luckyBagValue => 'लकी बैग मूल्य';
 
   @override
+  String get room_luckyBagCountdown => 'काउंटडाउन मिनट';
+
+  @override
+  String get room_luckyBagWorldTitle => 'वर्ल्ड लकी बैग';
+
+  @override
+  String get room_luckyBagNumber => 'संख्या';
+
+  @override
+  String get room_luckyBagSend => 'भेजें';
+
+  @override
+  String get room_luckyBagSent => 'लकी बैग भेज दिया गया';
+
+  @override
+  String get room_luckyBagCongrats => 'बधाई हो!';
+
+  @override
+  String get room_luckyBagYouReceived => 'आपको मिला';
+
+  @override
+  String get room_luckyBagDeposited => 'आपके खाते में जमा हो गया';
+
+  @override
+  String get room_luckyBagTips => 'सुझाव';
+
+  @override
+  String get room_luckyBagEnterRoom => 'क्या आप इस रूम में जाना चाहते हैं?';
+
+  @override
   String get room_sendGift => 'उपहार भेजें';
 
   @override

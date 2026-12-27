@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../services/device_audio_library.dart';
 import '../../services/room_shared_audio_queue_controller.dart';
 import '../../services/room_shared_audio_sync_controller.dart';
 
@@ -85,30 +86,9 @@ class _RoomSharedAudioNowPlayingCardState
                         ],
                       ),
                     ),
-                    if (_sync.canControl) ...[
-                      ValueListenableBuilder<bool>(
-                        valueListenable: widget.queue.loopOne,
-                        builder: (context, loopOne, _) {
-                          return IconButton(
-                            tooltip: 'Loop',
-                            onPressed: widget.queue.toggleLoopOne,
-                            icon: Icon(
-                              Icons.repeat_one_rounded,
-                              color: loopOne ? teal : inkMuted,
-                            ),
-                          );
-                        },
-                      ),
+                    if (_sync.canControl)
                       IconButton(
-                        onPressed: () => _sync.togglePlayPause(),
-                        icon: Icon(
-                          session.isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          color: ink,
-                        ),
-                      ),
-                      IconButton(
+                        tooltip: 'Stop',
                         onPressed: () {
                           widget.queue.cancelAutoAdvance();
                           _sync.stopAudio();
@@ -118,14 +98,81 @@ class _RoomSharedAudioNowPlayingCardState
                           color: Colors.redAccent,
                         ),
                       ),
-                    ],
                   ],
                 ),
+                if (_sync.canControl)
+                  _buildTransportRow(
+                    playing: session.isPlaying,
+                    teal: teal,
+                    ink: ink,
+                    inkMuted: inkMuted,
+                  ),
                 _buildProgressRow(session.duration),
                 _buildVolumeRow(),
               ],
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTransportRow({
+    required bool playing,
+    required Color teal,
+    required Color ink,
+    required Color inkMuted,
+  }) {
+    return ValueListenableBuilder<List<DeviceAudioEntry>>(
+      valueListenable: widget.queue.queue,
+      builder: (context, items, _) {
+        final hasQueue = items.isNotEmpty;
+        return ValueListenableBuilder<bool>(
+          valueListenable: widget.queue.loopOne,
+          builder: (context, loopOne, _) {
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                IconButton(
+                  tooltip: 'Loop',
+                  onPressed: widget.queue.toggleLoopOne,
+                  icon: Icon(
+                    Icons.repeat_one_rounded,
+                    color: loopOne ? teal : inkMuted,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Previous',
+                  onPressed: hasQueue
+                      ? () => unawaited(widget.queue.skipToPrevious())
+                      : null,
+                  icon: Icon(
+                    Icons.skip_previous_rounded,
+                    color: hasQueue ? ink : inkMuted,
+                  ),
+                ),
+                IconButton(
+                  tooltip: playing ? 'Pause' : 'Play',
+                  onPressed: () => unawaited(_sync.togglePlayPause()),
+                  icon: Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: ink,
+                    size: 32,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next',
+                  onPressed: hasQueue
+                      ? () => unawaited(widget.queue.skipToNext())
+                      : null,
+                  icon: Icon(
+                    Icons.skip_next_rounded,
+                    color: hasQueue ? ink : inkMuted,
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
@@ -160,9 +207,9 @@ class _RoomSharedAudioNowPlayingCardState
                       overlayRadius: 12,
                     ),
                     activeTrackColor: const Color(0xFF0F6B5C),
-                    inactiveTrackColor: const Color(0xFF0F3D38).withValues(
-                      alpha: 0.12,
-                    ),
+                    inactiveTrackColor: const Color(
+                      0xFF0F3D38,
+                    ).withValues(alpha: 0.12),
                     thumbColor: const Color(0xFF0F6B5C),
                     disabledActiveTrackColor: const Color(
                       0xFF0F6B5C,
@@ -253,9 +300,9 @@ class _RoomSharedAudioNowPlayingCardState
                     overlayRadius: 12,
                   ),
                   activeTrackColor: const Color(0xFF0F6B5C),
-                  inactiveTrackColor: const Color(0xFF0F3D38).withValues(
-                    alpha: 0.12,
-                  ),
+                  inactiveTrackColor: const Color(
+                    0xFF0F3D38,
+                  ).withValues(alpha: 0.12),
                   thumbColor: const Color(0xFF0F6B5C),
                   disabledActiveTrackColor: const Color(
                     0xFF0F6B5C,
@@ -302,10 +349,7 @@ class _RoomSharedAudioNowPlayingCardState
               child: Text(
                 '${(volume * 100).round()}%',
                 textAlign: TextAlign.end,
-                style: const TextStyle(
-                  color: Color(0xFF4A7A72),
-                  fontSize: 11,
-                ),
+                style: const TextStyle(color: Color(0xFF4A7A72), fontSize: 11),
               ),
             ),
           ],
@@ -356,13 +400,7 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            _gradTop,
-            _gradMidTeal,
-            _gradMint,
-            _gradPale,
-            _gradBottom,
-          ],
+          colors: [_gradTop, _gradMidTeal, _gradMint, _gradPale, _gradBottom],
           stops: [0.0, 0.12, 0.32, 0.58, 1.0],
         ),
       ),
@@ -406,10 +444,7 @@ class RoomSharedAudioMiniPlayerSheet extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(24, 4, 24, 20),
                   child: Text(
                     'No audio is playing in this room right now.',
-                    style: TextStyle(
-                      color: _inkMuted,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: _inkMuted, fontSize: 12),
                   ),
                 );
               }

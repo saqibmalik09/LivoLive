@@ -1301,6 +1301,36 @@ class AppLocalizationsTh extends AppLocalizations {
   String get room_luckyBagValue => 'มูลค่าถุงโชคดี';
 
   @override
+  String get room_luckyBagCountdown => 'นาทีนับถอยหลัง';
+
+  @override
+  String get room_luckyBagWorldTitle => 'ถุงโชคดีทั่วโลก';
+
+  @override
+  String get room_luckyBagNumber => 'จำนวน';
+
+  @override
+  String get room_luckyBagSend => 'ส่ง';
+
+  @override
+  String get room_luckyBagSent => 'ส่งถุงโชคดีแล้ว';
+
+  @override
+  String get room_luckyBagCongrats => 'ยินดีด้วย!';
+
+  @override
+  String get room_luckyBagYouReceived => 'คุณได้รับ';
+
+  @override
+  String get room_luckyBagDeposited => 'ฝากเข้าบัญชีของคุณแล้ว';
+
+  @override
+  String get room_luckyBagTips => 'คำแนะนำ';
+
+  @override
+  String get room_luckyBagEnterRoom => 'ต้องการเข้าห้องนี้หรือไม่?';
+
+  @override
   String get room_sendGift => 'ส่งของขวัญ';
 
   @override

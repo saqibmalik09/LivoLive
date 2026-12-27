@@ -10,6 +10,7 @@ import 'package:sk_live/features/home/presentation/pages/open_party_event.dart';
 import 'package:sk_live/features/home/presentation/pages/sk_party/sk_party_assets.dart';
 import 'package:sk_live/features/home/presentation/pages/weekly_star/weekly_star_assets.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_reward/room_reward_float_button.dart';
+import 'package:sk_live/features/home/presentation/widgets/weekly_room_reward/weekly_room_reward_float_button.dart';
 
 class RoomSideFloatRail extends ConsumerWidget {
   const RoomSideFloatRail({
@@ -53,7 +54,7 @@ class RoomSideFloatRail extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        RoomRewardFloatButton(roomId: roomId, size: size),
+        _RewardFloatCycle(roomId: roomId, size: size),
         if (gameSlides.isNotEmpty) ...[
           const SizedBox(height: 8),
           _FloatCarousel(
@@ -207,6 +208,54 @@ class RoomSideFloatRail extends ConsumerWidget {
       if (g['slug']?.toString() == slide.gameSlug) return g;
     }
     return null;
+  }
+}
+
+class _RewardFloatCycle extends StatefulWidget {
+  const _RewardFloatCycle({required this.roomId, required this.size});
+
+  final String roomId;
+  final double size;
+
+  @override
+  State<_RewardFloatCycle> createState() => _RewardFloatCycleState();
+}
+
+class _RewardFloatCycleState extends State<_RewardFloatCycle> {
+  int _index = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted) return;
+      setState(() => _index = (_index + 1) % 2);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: KeyedSubtree(
+        key: ValueKey('reward_float_$_index'),
+        child: _index == 0
+            ? RoomRewardFloatButton(roomId: widget.roomId, size: widget.size)
+            : WeeklyRoomRewardFloatButton(
+                roomId: widget.roomId,
+                size: widget.size,
+              ),
+      ),
+    );
   }
 }
 

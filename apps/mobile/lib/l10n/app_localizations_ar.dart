@@ -1293,6 +1293,36 @@ class AppLocalizationsAr extends AppLocalizations {
   String get room_luckyBagValue => 'قيمة حقيبة الحظ';
 
   @override
+  String get room_luckyBagCountdown => 'دقائق العد التنازلي';
+
+  @override
+  String get room_luckyBagWorldTitle => 'حقيبة الحظ العالمية';
+
+  @override
+  String get room_luckyBagNumber => 'العدد';
+
+  @override
+  String get room_luckyBagSend => 'إرسال';
+
+  @override
+  String get room_luckyBagSent => 'تم إرسال حقيبة الحظ';
+
+  @override
+  String get room_luckyBagCongrats => 'تهانينا!';
+
+  @override
+  String get room_luckyBagYouReceived => 'لقد استلمت';
+
+  @override
+  String get room_luckyBagDeposited => 'تم الإيداع في حسابك';
+
+  @override
+  String get room_luckyBagTips => 'تنبيه';
+
+  @override
+  String get room_luckyBagEnterRoom => 'هل تريد دخول هذه الغرفة؟';
+
+  @override
   String get room_sendGift => 'إرسال هدية';
 
   @override

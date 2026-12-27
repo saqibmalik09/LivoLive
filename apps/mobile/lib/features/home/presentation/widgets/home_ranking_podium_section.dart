@@ -169,8 +169,6 @@ class _HomeRankingPodiumSectionState
             ],
           ),
         );
-        final empty = onSky(const SizedBox.shrink());
-
         Widget cards(List<RankingPodiumSlideData> slides) {
           _slideCount = slides.length;
           if (_pageController != null &&
@@ -207,21 +205,17 @@ class _HomeRankingPodiumSectionState
           );
         }
 
-        return configAsync.when(
-          loading: () => slidesAsync.hasError
-              ? empty
-              : cards(slidesAsync.valueOrNull ?? _loadingSlides),
-          error: (_, _) => empty,
-          data: (config) => slidesAsync.when(
-            loading: () => cards(_loadingSlides),
-            error: (_, _) => empty,
-            data: (slides) {
-              if (slides.isEmpty) return const SizedBox.shrink();
-              _ensureOwnTimer(config);
-              return cards(slides);
-            },
-          ),
-        );
+        final slides = slidesAsync.valueOrNull;
+        final config =
+            configAsync.valueOrNull ?? HomeRankingPodiumConfig.defaults();
+        if (slides != null && slides.isNotEmpty) {
+          _ensureOwnTimer(config);
+          return cards(slides);
+        }
+        if (slidesAsync.hasError && slides == null) {
+          return cards(_loadingSlides);
+        }
+        return cards(slides ?? _loadingSlides);
       },
     );
   }

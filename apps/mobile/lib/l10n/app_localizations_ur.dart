@@ -1312,6 +1312,36 @@ class AppLocalizationsUr extends AppLocalizations {
   String get room_luckyBagValue => 'لکی بیگ ویلیو';
 
   @override
+  String get room_luckyBagCountdown => 'کاؤنٹ ڈاؤن منٹ';
+
+  @override
+  String get room_luckyBagWorldTitle => 'ورلڈ لکی بیگ';
+
+  @override
+  String get room_luckyBagNumber => 'تعداد';
+
+  @override
+  String get room_luckyBagSend => 'بھیجیں';
+
+  @override
+  String get room_luckyBagSent => 'لکی بیگ بھیج دیا گیا';
+
+  @override
+  String get room_luckyBagCongrats => 'مبارک ہو!';
+
+  @override
+  String get room_luckyBagYouReceived => 'آپ کو ملا';
+
+  @override
+  String get room_luckyBagDeposited => 'آپ کے اکاؤنٹ میں جمع ہو گیا';
+
+  @override
+  String get room_luckyBagTips => 'اطلاع';
+
+  @override
+  String get room_luckyBagEnterRoom => 'کیا آپ اس روم میں داخل ہونا چاہتے ہیں؟';
+
+  @override
   String get room_sendGift => 'گفٹ بھیجیں۔';
 
   @override

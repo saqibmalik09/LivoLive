@@ -8,6 +8,7 @@ import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_r
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_record_screen.dart';
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_theme.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
+import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_assets.dart';
 
 const _luckyBagCoinAssets = [
   'assets/rewards/lucky-bag/coin-1.webp',
@@ -42,7 +43,10 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
   int _tabIndex = 0;
   LuckyBagTier? _selectedTier;
   int? _selectedRecipients;
+  int _countdownMinutes = 0;
   bool _sending = false;
+
+  static const _countdownOptions = [0, 1, 3, 5];
 
   String get _scope => _tabIndex == 0 ? 'room' : 'world';
 
@@ -60,6 +64,7 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
         scope: _scope,
         tierId: tier.id,
         recipientCount: recipientCount,
+        countdownMinutes: _countdownMinutes,
       );
       if (!mounted) return;
       if (result['success'] == true) {
@@ -67,9 +72,7 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              '${_scope == 'room' ? 'Room' : 'World'} lucky bag sent!',
-            ),
+            content: Text(context.l10n.room_luckyBagSent),
             backgroundColor: AppColors.success,
           ),
         );
@@ -101,9 +104,12 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
         0;
 
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LuckyBagTheme.sheetGradient,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        image: DecorationImage(
+          image: AssetImage(LuckyBagAssets.settingsBg),
+          fit: BoxFit.cover,
+        ),
       ),
       padding: EdgeInsets.only(
         bottom: MediaQuery.paddingOf(context).bottom + 16,
@@ -119,7 +125,7 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                   onPressed: () => LuckyBagRulesSheet.show(context),
                   icon: const Icon(
                     Iconsax.info_circle,
-                    color: AppColors.textOnDark,
+                    color: Colors.white,
                   ),
                 ),
                 Expanded(
@@ -132,7 +138,7 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                       ),
                       const SizedBox(width: 8),
                       _TabChip(
-                        label: 'World Lucky Bag',
+                        label: context.l10n.room_luckyBagWorldTitle,
                         selected: _tabIndex == 1,
                         onTap: () => setState(() => _tabIndex = 1),
                       ),
@@ -150,8 +156,12 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                   },
                   icon: const Icon(
                     Iconsax.document_text,
-                    color: AppColors.textOnDark,
+                    color: Colors.white,
                   ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close, color: Colors.white),
                 ),
               ],
             ),
@@ -173,8 +183,14 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                   _selectedRecipients ?? tier.recipientOptions.first;
 
               return Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8EC),
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
@@ -264,9 +280,9 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                       },
                     ),
                     const SizedBox(height: 20),
-                    const Text(
-                      'Number of recipients',
-                      style: TextStyle(
+                    Text(
+                      context.l10n.room_luckyBagNumber,
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: AppColors.primaryDeep,
                       ),
@@ -278,30 +294,36 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                         return Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: GestureDetector(
+                            child: _ValueChip(
+                              label: '$count',
+                              selected: selected,
                               onTap: () =>
                                   setState(() => _selectedRecipients = count),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? Colors.white
-                                      : Colors.white.withValues(alpha: 0.32),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  '$count',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: selected
-                                        ? AppColors.primaryDark
-                                        : AppColors.textOnDark,
-                                  ),
-                                ),
-                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      context.l10n.room_luckyBagCountdown,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryDeep,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: _countdownOptions.map((mins) {
+                        final selected = _countdownMinutes == mins;
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: _ValueChip(
+                              label: '$mins',
+                              selected: selected,
+                              onTap: () =>
+                                  setState(() => _countdownMinutes = mins),
                             ),
                           ),
                         );
@@ -335,9 +357,9 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                                     color: AppColors.primaryDeep,
                                   ),
                                 )
-                              : const Text(
-                                  'Send',
-                                  style: TextStyle(
+                              : Text(
+                                  context.l10n.room_luckyBagSend,
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16,
                                   ),
@@ -367,6 +389,7 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
                     ),
                   ],
                 ),
+                ),
               );
             },
             loading: () => const Padding(
@@ -384,6 +407,44 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ValueChip extends StatelessWidget {
+  const _ValueChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFFFE0B2) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.primaryDark : const Color(0xFFFFCC80),
+            width: selected ? 1.8 : 1.2,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: selected ? AppColors.primaryDark : AppColors.primaryDeep,
+          ),
+        ),
       ),
     );
   }

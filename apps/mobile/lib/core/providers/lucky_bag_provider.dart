@@ -44,6 +44,8 @@ class LuckyBagActiveBag {
     required this.status,
     this.senderName,
     this.expiresAt,
+    this.openAt,
+    this.countdownMinutes = 0,
   });
 
   final String id;
@@ -57,9 +59,37 @@ class LuckyBagActiveBag {
   final String status;
   final String? senderName;
   final DateTime? expiresAt;
+  final DateTime? openAt;
+  final int countdownMinutes;
 
   bool get isActive => status == 'active';
   int get slotsLeft => recipientCount - claimedCount;
+
+  bool get isOpen {
+    final open = openAt;
+    if (open == null) return true;
+    return !open.isAfter(DateTime.now().toUtc());
+  }
+
+  Duration remainingUntilOpen([DateTime? now]) {
+    final open = openAt;
+    if (open == null) return Duration.zero;
+    final left = open.difference(now ?? DateTime.now().toUtc());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  Duration remainingUntilExpire([DateTime? now]) {
+    final expires = expiresAt;
+    if (expires == null) return Duration.zero;
+    final left = expires.difference(now ?? DateTime.now().toUtc());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Rail / packet clock: wait countdown first, then the claim window.
+  Duration displayRemaining([DateTime? now]) {
+    final n = now ?? DateTime.now().toUtc();
+    return isOpen ? remainingUntilExpire(n) : remainingUntilOpen(n);
+  }
 
   factory LuckyBagActiveBag.fromMap(Map<String, dynamic> map) {
     final sender = map['sender'];
@@ -77,6 +107,8 @@ class LuckyBagActiveBag {
       expiresAt: DateTime.tryParse(
         map['expires_at']?.toString() ?? '',
       )?.toUtc(),
+      openAt: DateTime.tryParse(map['open_at']?.toString() ?? '')?.toUtc(),
+      countdownMinutes: (map['countdown_minutes'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -276,6 +308,7 @@ class LuckyBagService {
     required String scope,
     required String tierId,
     required int recipientCount,
+    int countdownMinutes = 0,
   }) async {
     final response = await supabase.rpc(
       'create_lucky_bag',
@@ -284,6 +317,7 @@ class LuckyBagService {
         'p_scope': scope,
         'p_tier_id': tierId,
         'p_recipient_count': recipientCount,
+        'p_countdown_minutes': countdownMinutes,
       },
     );
     return Map<String, dynamic>.from(response as Map);

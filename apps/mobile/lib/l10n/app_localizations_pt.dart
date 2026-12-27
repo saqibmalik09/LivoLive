@@ -1313,6 +1313,36 @@ class AppLocalizationsPt extends AppLocalizations {
   String get room_luckyBagValue => 'Valor do Saco da Sorte';
 
   @override
+  String get room_luckyBagCountdown => 'Minutos de contagem';
+
+  @override
+  String get room_luckyBagWorldTitle => 'Saco da Sorte Mundial';
+
+  @override
+  String get room_luckyBagNumber => 'Número';
+
+  @override
+  String get room_luckyBagSend => 'Enviar';
+
+  @override
+  String get room_luckyBagSent => 'Saco da sorte enviado';
+
+  @override
+  String get room_luckyBagCongrats => 'Parabéns!';
+
+  @override
+  String get room_luckyBagYouReceived => 'Você recebeu';
+
+  @override
+  String get room_luckyBagDeposited => 'Depositado na sua conta';
+
+  @override
+  String get room_luckyBagTips => 'Aviso';
+
+  @override
+  String get room_luckyBagEnterRoom => 'Deseja entrar nesta sala?';
+
+  @override
   String get room_sendGift => 'Enviar presente';
 
   @override

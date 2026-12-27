@@ -77,7 +77,6 @@ import 'package:sk_live/features/home/services/room_youtube_sync_controller.dart
 import 'package:sk_live/features/home/services/room_shared_audio_sync_controller.dart';
 import 'package:sk_live/features/home/services/room_shared_audio_queue_controller.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_shared_audio_sheet.dart';
-import 'package:sk_live/features/home/presentation/widgets/room_shared_audio_floating_player.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_music_chip.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_win_bonus_card.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_lucky_pro_win_overlay.dart';
@@ -99,6 +98,8 @@ import 'package:sk_live/core/providers/notification_provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_sheet.dart';
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_room_overlay.dart';
+import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_chat_card.dart';
+import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_assets.dart';
 import 'package:sk_live/core/providers/team_pk_provider.dart';
 import 'package:sk_live/features/home/presentation/widgets/pk/pk_overlay.dart';
 import 'package:sk_live/features/home/presentation/widgets/pk/pk_setting_sheet.dart';
@@ -496,7 +497,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       // gift's event_id on purpose, so it keeps keying on its own id.
       final type = message['type']?.toString();
       final aliasEventId =
-          keys.isEmpty || type == 'gift' || type == 'mic_emoji';
+          keys.isEmpty ||
+          type == 'gift' ||
+          type == 'mic_emoji' ||
+          type == 'lucky_bag';
       if (eventId != null && eventId.isNotEmpty && aliasEventId) {
         keys.add('evt:$eventId');
       }
@@ -615,6 +619,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   bool _kickHandled = false;
   bool _roomSessionReleased = false;
   bool _resumingMinimizedSession = false;
+
   /// Fresh join shows only chat from this moment. Minimize resume keeps the
   /// original join time so the session transcript comes back.
   DateTime? _chatVisibleSince;
@@ -1584,9 +1589,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       ),
       callback: (payload) {
         if (!mounted) return;
-        _applyRoomsPostgresUpdate(
-          Map<String, dynamic>.from(payload.newRecord),
-        );
+        _applyRoomsPostgresUpdate(Map<String, dynamic>.from(payload.newRecord));
       },
     );
     _roomChannel.onPostgresChanges(
@@ -2409,9 +2412,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     _isLeavingRoom = true;
     _cancelReconnectBanner();
     _stopReconcilePoll();
-    RoomVoiceSessionService.clearLiveRoomChannel(
-      widget.room['id'].toString(),
-    );
+    RoomVoiceSessionService.clearLiveRoomChannel(widget.room['id'].toString());
     try {
       await _roomChannel.untrack().timeout(const Duration(seconds: 3));
     } catch (_) {}
@@ -7571,27 +7572,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         ),
 
         ListenableBuilder(
-          listenable: _chatBarOpen,
-          builder: (context, _) {
-            if (_chatBarOpen.value) return const SizedBox.shrink();
-            return RoomSharedAudioFloatingPlayer(
-              sync: _sharedAudioSync,
-              queue: _sharedAudioQueue,
-              bottomInset: 72 + (_repeatGiftSession != null ? 48 : 0),
-              onOpenLibrary: _canUseRoomAudio
-                  ? () {
-                      RoomSharedAudioSheet.show(
-                        context,
-                        controller: _sharedAudioSync,
-                        queue: _sharedAudioQueue,
-                        roomId: widget.room['id'].toString(),
-                      );
-                    }
-                  : null,
-            );
-          },
-        ),
-        ListenableBuilder(
           listenable: Listenable.merge([_chatBarOpen, _repeatComboTick]),
           builder: (context, _) {
             if (_chatBarOpen.value || _repeatGiftSession == null) {
@@ -7627,10 +7607,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
         ..._buildBonusPattiOverlays(context),
 
-        Positioned(
-          top: MediaQuery.paddingOf(context).top + 52,
-          left: 0,
-          right: 0,
+        Positioned.fill(
           child: LuckyBagRoomOverlay(roomId: widget.room['id'].toString()),
         ),
       ],
@@ -9507,7 +9484,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final underLabelColor = user != null
         ? Colors.white
         : (seat['is_locked'] == true ? Colors.amber : Colors.white);
-    final seatIndexBadge = _SeatIndexDot(index: index + 1, scale: seatScale);
     final receivedTotal = user != null && user['id'] != null
         ? (pkActive
               ? (pkContributions[user['id']?.toString() ?? ''] ?? 0)
@@ -9769,15 +9745,13 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             ),
           ),
           const SizedBox(height: 1),
-          // Occupied: index chip + name. Empty: centered Sit / Locked (no chip).
+          // Occupied: owner/admin tag + name. Empty: centered Sit / Locked.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 1),
             child: user != null
                 ? Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      seatIndexBadge,
-                      const SizedBox(width: 3),
                       if (_seatRoleTag(user['id']?.toString(), seatScale)
                           case final tag?)
                         tag,
@@ -13255,6 +13229,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   m['type'] == 'chat' ||
                   m['type'] == 'image' ||
                   m['type'] == 'mic_emoji' ||
+                  m['type'] == 'lucky_bag' ||
                   _isRoomEntryNotice(m),
             )
             .toList();
@@ -13350,6 +13325,23 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [_buildChatBubble(msg), _buildGiftReceiptBubble(msg)],
+            );
+          }
+
+          if (msg['type'] == 'lucky_bag') {
+            final meta = msg['metadata'] is Map
+                ? Map<String, dynamic>.from(msg['metadata'] as Map)
+                : <String, dynamic>{};
+            final bagId =
+                meta['bag_id']?.toString() ??
+                meta['event_id']?.toString() ??
+                '';
+            return LuckyBagChatCard(
+              roomId: widget.room['id'].toString(),
+              bagId: bagId,
+              senderName: (msg['user'] is Map)
+                  ? msg['user']['username']?.toString()
+                  : null,
             );
           }
 
@@ -14061,6 +14053,21 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         ),
                       ),
                     ),
+                    if (!_globalFlyingMode)
+                      GestureDetector(
+                        onTap: () => LuckyBagSheet.show(
+                          context,
+                          roomId: widget.room['id'].toString(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Image.asset(
+                            LuckyBagAssets.floatIcon,
+                            width: 28,
+                            height: 28,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -14196,6 +14203,21 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                         Iconsax.gallery,
                         color: Colors.white,
                         size: 20,
+                      ),
+                    ),
+                  ),
+                if (!_globalFlyingMode)
+                  GestureDetector(
+                    onTap: () => LuckyBagSheet.show(
+                      context,
+                      roomId: widget.room['id'].toString(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Image.asset(
+                        LuckyBagAssets.floatIcon,
+                        width: 28,
+                        height: 28,
                       ),
                     ),
                   ),
@@ -16234,58 +16256,6 @@ class _VoiceWaveIndicatorState extends State<VoiceWaveIndicator>
         border: Border.all(
           color: Colors.yellowAccent.withValues(alpha: opacity),
           width: 2,
-        ),
-      ),
-    );
-  }
-}
-
-/// Colored seat-index chip beside the under-seat display name (screenshot style).
-class _SeatIndexDot extends StatelessWidget {
-  const _SeatIndexDot({required this.index, this.scale = 1.0});
-
-  final int index;
-  final double scale;
-
-  static const _palette = <Color>[
-    Color(0xFFFF4D8D),
-    Color(0xFFE040FB),
-    Color(0xFF7C4DFF),
-    Color(0xFF26C6DA),
-    Color(0xFFFF8A65),
-    Color(0xFFFFD54F),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final size = (11.0 * scale).clamp(7.0, 13.0);
-    final color = _palette[(index - 1).clamp(0, 999) % _palette.length];
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: color.withValues(alpha: 0.92),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.35),
-          width: 0.6,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.35),
-            blurRadius: 2,
-            offset: const Offset(0, 0.5),
-          ),
-        ],
-      ),
-      child: Text(
-        '$index',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: (size * 0.58).clamp(6.0, 8.0),
-          fontWeight: FontWeight.w800,
-          height: 1.0,
         ),
       ),
     );

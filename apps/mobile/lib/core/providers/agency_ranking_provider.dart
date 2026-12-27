@@ -110,19 +110,26 @@ final agencyRankingsProvider =
       final dbPeriod = _dbPeriod(period);
 
       try {
-        final response = await supabase
-            .from('agency_rankings')
-            .select(
-              '*, agencies:agency_id(name, owner_id, users!owner_id(username, avatar_url))',
-            )
-            .eq('ranking_type', dbPeriod)
-            .order('rank', ascending: true)
-            .limit(30);
+        final loaded = await Future.wait<Object>([
+          supabase
+              .from('agency_rankings')
+              .select(
+                '*, agencies:agency_id(name, owner_id, users!owner_id(username, avatar_url))',
+              )
+              .eq('ranking_type', dbPeriod)
+              .order('rank', ascending: true)
+              .limit(30)
+              .timeout(const Duration(seconds: 8)),
+          _fetchAgencyAssets(dbPeriod).timeout(const Duration(seconds: 8)),
+          ref.watch(agencyLevelConfigsProvider.future).timeout(
+            const Duration(seconds: 8),
+          ),
+        ]);
+        final response = loaded[0] as List;
+        final assets = loaded[1] as Map<int, Map<String, String?>>;
+        final levelConfigs = loaded[2] as List<Map<String, dynamic>>;
 
-        final assets = await _fetchAgencyAssets(dbPeriod);
-        final levelConfigs = await ref.watch(agencyLevelConfigsProvider.future);
-
-        final rows = (response as List)
+        final rows = response
             .map((raw) => Map<String, dynamic>.from(raw as Map))
             .toList();
 

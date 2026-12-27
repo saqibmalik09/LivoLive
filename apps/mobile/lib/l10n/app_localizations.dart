@@ -2584,6 +2584,66 @@ abstract class AppLocalizations {
   /// **'Lucky Bag Value'**
   String get room_luckyBagValue;
 
+  /// No description provided for @room_luckyBagCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Countdown minutes'**
+  String get room_luckyBagCountdown;
+
+  /// No description provided for @room_luckyBagWorldTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'World Lucky Bag'**
+  String get room_luckyBagWorldTitle;
+
+  /// No description provided for @room_luckyBagNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Number'**
+  String get room_luckyBagNumber;
+
+  /// No description provided for @room_luckyBagSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get room_luckyBagSend;
+
+  /// No description provided for @room_luckyBagSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Lucky bag sent'**
+  String get room_luckyBagSent;
+
+  /// No description provided for @room_luckyBagCongrats.
+  ///
+  /// In en, this message translates to:
+  /// **'Congratulations!'**
+  String get room_luckyBagCongrats;
+
+  /// No description provided for @room_luckyBagYouReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'You received'**
+  String get room_luckyBagYouReceived;
+
+  /// No description provided for @room_luckyBagDeposited.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposited into your account'**
+  String get room_luckyBagDeposited;
+
+  /// No description provided for @room_luckyBagTips.
+  ///
+  /// In en, this message translates to:
+  /// **'Tips'**
+  String get room_luckyBagTips;
+
+  /// No description provided for @room_luckyBagEnterRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you want to enter this room?'**
+  String get room_luckyBagEnterRoom;
+
   /// No description provided for @room_sendGift.
   ///
   /// In en, this message translates to:

@@ -1313,6 +1313,36 @@ class AppLocalizationsVi extends AppLocalizations {
   String get room_luckyBagValue => 'Giá trị túi may mắn';
 
   @override
+  String get room_luckyBagCountdown => 'Số phút đếm ngược';
+
+  @override
+  String get room_luckyBagWorldTitle => 'Túi may mắn thế giới';
+
+  @override
+  String get room_luckyBagNumber => 'Số lượng';
+
+  @override
+  String get room_luckyBagSend => 'Gửi';
+
+  @override
+  String get room_luckyBagSent => 'Đã gửi túi may mắn';
+
+  @override
+  String get room_luckyBagCongrats => 'Chúc mừng!';
+
+  @override
+  String get room_luckyBagYouReceived => 'Bạn nhận được';
+
+  @override
+  String get room_luckyBagDeposited => 'Đã cộng vào tài khoản của bạn';
+
+  @override
+  String get room_luckyBagTips => 'Lưu ý';
+
+  @override
+  String get room_luckyBagEnterRoom => 'Bạn có muốn vào phòng này không?';
+
+  @override
   String get room_sendGift => 'Gửi quà';
 
   @override

@@ -303,20 +303,26 @@ class _Avatar extends StatelessWidget {
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: url.isEmpty
-          ? fallback
-          : AppNetworkImage(
-              imageUrl: url,
-              fit: BoxFit.cover,
-              width: side,
-              height: side,
-              fadeInDuration: Duration.zero,
-              transformWidth: 120,
-              transformHeight: 120,
-              placeholder: (_, _) => fallback,
-              errorWidget: (_, _, _) => fallback,
-            ),
+      // ClipOval keeps the photo inside the circle. A circular
+      // Container clip can leave the square image edges visible,
+      // which shows the yellow ring on the left and right.
+      child: ClipOval(
+        child: SizedBox.expand(
+          child: url.isEmpty
+              ? fallback
+              : AppNetworkImage(
+                  imageUrl: url,
+                  fit: BoxFit.cover,
+                  width: side,
+                  height: side,
+                  fadeInDuration: Duration.zero,
+                  transformWidth: 120,
+                  transformHeight: 120,
+                  placeholder: (_, _) => fallback,
+                  errorWidget: (_, _, _) => fallback,
+                ),
+        ),
+      ),
     );
   }
 }

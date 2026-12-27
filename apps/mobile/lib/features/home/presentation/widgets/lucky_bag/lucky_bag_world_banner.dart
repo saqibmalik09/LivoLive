@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:sk_live/core/services/lucky_bag_world_controller.dart';
-import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/suppress_global_patti_provider.dart';
+import 'package:sk_live/core/services/lucky_bag_world_controller.dart';
 import 'package:sk_live/core/util/patti_room_navigator.dart';
-import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_theme.dart';
+import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_assets.dart';
+import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_preview_bus.dart';
 
 class LuckyBagWorldBanner extends ConsumerStatefulWidget {
   const LuckyBagWorldBanner({
@@ -24,44 +25,51 @@ class LuckyBagWorldBanner extends ConsumerStatefulWidget {
       _LuckyBagWorldBannerState();
 }
 
-class _LuckyBagWorldBannerState extends ConsumerState<LuckyBagWorldBanner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<Offset> _slide;
+class _LuckyBagWorldBannerState extends ConsumerState<LuckyBagWorldBanner> {
   Timer? _autoDismiss;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 450),
-    );
-    _slide = Tween<Offset>(
-      begin: const Offset(0, -1.2),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
-    _controller.forward();
     _autoDismiss = Timer(const Duration(seconds: 8), _dismiss);
   }
 
   @override
   void dispose() {
     _autoDismiss?.cancel();
-    _controller.dispose();
     super.dispose();
   }
 
-  Future<void> _dismiss() async {
+  void _dismiss() {
     if (!mounted) return;
-    await _controller.reverse();
-    if (mounted) widget.onDismiss();
+    widget.onDismiss();
   }
 
   Future<void> _openRoom() async {
     _autoDismiss?.cancel();
-    // Resolve room_id from the bag row — realtime payloads can omit/null it,
-    // which previously surfaced as "Room not found" and blocked claim entry.
+    final l10n = context.l10n;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.room_luckyBagTips),
+        content: Text(l10n.room_luckyBagEnterRoom),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.common_cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.common_confirm),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) {
+      _dismiss();
+      return;
+    }
+    LuckyBagPreviewBus.markJoinFromBanner(widget.bag.id);
     await PattiRoomNavigator.openLuckyBagRoom(
       context,
       bagId: widget.bag.id,
@@ -73,74 +81,38 @@ class _LuckyBagWorldBannerState extends ConsumerState<LuckyBagWorldBanner>
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top + 8;
-
+    final top = MediaQuery.paddingOf(context).top + 4;
     return Positioned(
       top: top,
-      left: 12,
-      right: 12,
-      child: SlideTransition(
-        position: _slide,
-        child: Material(
-          color: Colors.transparent,
-          child: GestureDetector(
-            onTap: _openRoom,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                gradient: LuckyBagTheme.sendGradient,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: LuckyBagTheme.sendShadow,
+      left: 8,
+      right: 8,
+      child: GestureDetector(
+        onTap: _openRoom,
+        child: SizedBox(
+          height: 86,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Positioned.fill(
+                child: RaveSVGAPlayer(
+                  resUrl: LuckyBagAssets.worldBannerSvga,
+                  fit: BoxFit.contain,
+                  repeat: true,
+                ),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.textOnDark.withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Iconsax.gift,
-                      color: AppColors.textOnDark,
-                      size: 22,
-                    ),
+              Positioned(
+                right: 10,
+                child: Text(
+                  '${widget.bag.totalCoins}  x${widget.bag.recipientCount}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'World Lucky Bag',
-                          style: TextStyle(
-                            color: AppColors.textOnDark,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          '${widget.bag.senderName ?? 'Someone'} sent ${widget.bag.totalCoins} coins · Tap to claim',
-                          style: TextStyle(
-                            color: AppColors.textOnDark.withValues(alpha: 0.9),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Iconsax.coin, color: AppColors.gold, size: 20),
-                  IconButton(
-                    onPressed: _dismiss,
-                    icon: Icon(
-                      Icons.close,
-                      color: AppColors.textOnDark.withValues(alpha: 0.7),
-                      size: 20,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),

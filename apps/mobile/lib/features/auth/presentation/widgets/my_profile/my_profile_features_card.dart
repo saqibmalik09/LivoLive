@@ -115,7 +115,7 @@ class MyProfileFeaturesCard extends StatelessWidget {
           hostCenterAsset: _hostCenterAsset,
           weeklyRoomRewardAsset: _weeklyRoomRewardAsset,
           micRewardAsset: _micRewardAsset,
-          extraItems: roleItems,
+          extraItems: const <MyProfileGridItem>[],
         ),
         if (listItems(context).isNotEmpty) ...[
           SizedBox(height: 29 * MediaQuery.sizeOf(context).width / 750),
@@ -126,6 +126,14 @@ class MyProfileFeaturesCard extends StatelessWidget {
   }
 
   List<MyProfileMenuItem> listItems(BuildContext context) => [
+    for (final role in roleItems)
+      MyProfileMenuItem(
+        icon: role.icon,
+        asset: role.asset,
+        label: role.label,
+        colors: role.colors,
+        onTap: role.onTap,
+      ),
     if (showWeeklyRoomReward && onWeeklyRoomReward != null)
       MyProfileMenuItem(
         icon: Icons.card_giftcard_rounded,

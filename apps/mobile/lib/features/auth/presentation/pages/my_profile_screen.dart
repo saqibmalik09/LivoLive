@@ -9,7 +9,6 @@ import 'package:sk_live/core/providers/navigation_provider.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/providers/staff_provider.dart';
-import 'package:sk_live/core/providers/owner_room_reward_provider.dart';
 import 'package:sk_live/core/providers/weekly_room_reward_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/features/auth/presentation/pages/account_management_screen.dart';
@@ -37,7 +36,7 @@ import 'package:sk_live/core/providers/locale_provider.dart';
 import 'package:sk_live/features/auth/presentation/pages/language_screen.dart';
 import 'package:sk_live/features/auth/presentation/pages/blacklist_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/mic_reward_page.dart';
-import 'package:sk_live/features/home/presentation/widgets/owner_room_reward/owner_room_reward_gift_sheet.dart';
+import 'package:sk_live/features/home/presentation/pages/room_reward_page.dart';
 import 'package:sk_live/features/invite_earn/presentation/pages/invite_earn_screen.dart';
 import 'package:sk_live/features/task/presentation/pages/task_screen.dart';
 import 'package:sk_live/features/real_name/presentation/pages/real_name_guidelines_screen.dart';
@@ -472,9 +471,9 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen>
                         final roomId = hostedRoomId;
                         if (roomId == null || roomId.isEmpty) return;
                         ref.invalidate(
-                          ownerRoomRewardProgressProvider(roomId),
+                          weeklyRoomRewardProgressProvider(roomId),
                         );
-                        OwnerRoomRewardGiftSheet.show(context, roomId: roomId);
+                        RoomRewardPage.open(context, roomId: roomId);
                       },
                       onMicReward: () {
                         ref.invalidate(micDailyRewardProgressProvider);

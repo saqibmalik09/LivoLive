@@ -1320,6 +1320,36 @@ class AppLocalizationsId extends AppLocalizations {
   String get room_luckyBagValue => 'Nilai Tas Keberuntungan';
 
   @override
+  String get room_luckyBagCountdown => 'Menit hitung mundur';
+
+  @override
+  String get room_luckyBagWorldTitle => 'Tas Keberuntungan Dunia';
+
+  @override
+  String get room_luckyBagNumber => 'Jumlah';
+
+  @override
+  String get room_luckyBagSend => 'Kirim';
+
+  @override
+  String get room_luckyBagSent => 'Tas keberuntungan terkirim';
+
+  @override
+  String get room_luckyBagCongrats => 'Selamat!';
+
+  @override
+  String get room_luckyBagYouReceived => 'Anda menerima';
+
+  @override
+  String get room_luckyBagDeposited => 'Masuk ke akun Anda';
+
+  @override
+  String get room_luckyBagTips => 'Tips';
+
+  @override
+  String get room_luckyBagEnterRoom => 'Masuk ke ruangan ini?';
+
+  @override
   String get room_sendGift => 'Kirim Hadiah';
 
   @override
