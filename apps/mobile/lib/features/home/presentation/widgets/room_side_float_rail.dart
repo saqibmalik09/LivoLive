@@ -9,6 +9,7 @@ import 'package:sk_live/features/home/presentation/pages/game_star/game_star_ass
 import 'package:sk_live/features/home/presentation/pages/open_party_event.dart';
 import 'package:sk_live/features/home/presentation/pages/sk_party/sk_party_assets.dart';
 import 'package:sk_live/features/home/presentation/pages/weekly_star/weekly_star_assets.dart';
+import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_side_rail.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_reward/room_reward_float_button.dart';
 import 'package:sk_live/features/home/presentation/widgets/weekly_room_reward/weekly_room_reward_float_button.dart';
 
@@ -37,17 +38,9 @@ class RoomSideFloatRail extends ConsumerWidget {
     final adminEvents = floatItems
         .where((e) => e.kind == RoomSideFloatKind.event)
         .toList();
-    final adminGames = floatItems
-        .where((e) => e.kind == RoomSideFloatKind.game)
-        .toList();
-
     final eventSlides = _buildEventSlides(
       adminItems: adminEvents,
       partyEvents: partyEvents,
-    );
-    final gameSlides = _buildGameSlides(
-      adminItems: adminGames,
-      activeGames: activeGames,
     );
 
     return Column(
@@ -55,17 +48,7 @@ class RoomSideFloatRail extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         _RewardFloatCycle(roomId: roomId, size: size),
-        if (gameSlides.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _FloatCarousel(
-            size: size,
-            slides: gameSlides,
-            onTap: (slide) {
-              final game = _resolveGame(slide, activeGames);
-              if (game != null) onGameTap(game);
-            },
-          ),
-        ],
+        LuckyBagSideRail(roomId: roomId, size: size),
         if (eventSlides.isNotEmpty) ...[
           const SizedBox(height: 8),
           _FloatCarousel(
@@ -132,56 +115,6 @@ class RoomSideFloatRail extends ConsumerWidget {
         .toList();
   }
 
-  List<_FloatSlide> _buildGameSlides({
-    required List<RoomSideFloatItem> adminItems,
-    required List<Map<String, dynamic>> activeGames,
-  }) {
-    if (adminItems.isNotEmpty) {
-      return adminItems
-          .map((item) {
-            Map<String, dynamic>? linked;
-            if (item.gameSlug != null) {
-              for (final g in activeGames) {
-                if (g['slug']?.toString() == item.gameSlug) {
-                  linked = g;
-                  break;
-                }
-              }
-            }
-            final icon = item.imageUrl.isNotEmpty
-                ? item.imageUrl
-                : (linked?['icon_url']?.toString() ?? '');
-            return _FloatSlide(
-              keyId: item.id,
-              title: item.title.isNotEmpty
-                  ? item.title
-                  : (linked?['name']?.toString() ?? 'Game'),
-              networkUrl: icon,
-              assetPath: null,
-              partyEventId: null,
-              gameSlug: item.gameSlug ?? linked?['slug']?.toString(),
-            );
-          })
-          .where((s) => s.networkUrl.isNotEmpty)
-          .toList();
-    }
-
-    return activeGames
-        .map((g) {
-          final icon = g['icon_url']?.toString() ?? '';
-          return _FloatSlide(
-            keyId: g['slug']?.toString() ?? g['id']?.toString() ?? icon,
-            title: g['name']?.toString() ?? 'Game',
-            networkUrl: icon,
-            assetPath: null,
-            partyEventId: null,
-            gameSlug: g['slug']?.toString(),
-          );
-        })
-        .where((s) => s.networkUrl.isNotEmpty)
-        .toList();
-  }
-
   String? _bundledBannerFor(PartyEventKind kind) {
     return switch (kind) {
       PartyEventKind.weeklyStarNative => WeeklyStarAssets.banner,
@@ -195,17 +128,6 @@ class RoomSideFloatRail extends ConsumerWidget {
     if (slide.partyEventId == null) return null;
     for (final e in events) {
       if (e.id == slide.partyEventId) return e;
-    }
-    return null;
-  }
-
-  Map<String, dynamic>? _resolveGame(
-    _FloatSlide slide,
-    List<Map<String, dynamic>> games,
-  ) {
-    if (slide.gameSlug == null) return null;
-    for (final g in games) {
-      if (g['slug']?.toString() == slide.gameSlug) return g;
     }
     return null;
   }

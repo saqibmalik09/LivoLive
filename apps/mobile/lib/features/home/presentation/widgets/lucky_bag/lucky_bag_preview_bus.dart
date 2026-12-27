@@ -5,6 +5,8 @@ class LuckyBagPreviewBus {
   LuckyBagPreviewBus._();
 
   static final ValueNotifier<String?> bagId = ValueNotifier<String?>(null);
+  static final ValueNotifier<String?> sendBannerBagId =
+      ValueNotifier<String?>(null);
   static String? _joinBagId;
 
   static void open(String id) {
@@ -14,6 +16,15 @@ class LuckyBagPreviewBus {
 
   static void clear() {
     bagId.value = null;
+  }
+
+  static void showSendBanner(String id) {
+    if (id.isEmpty) return;
+    sendBannerBagId.value = id;
+  }
+
+  static void clearSendBanner() {
+    sendBannerBagId.value = null;
   }
 
   /// World-banner join: play the entrance SVGA, then the packet preview.

@@ -29,6 +29,8 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
   String? _entranceBagId;
   String? _previewAfterEntrance;
   String? _previewBagId;
+  String? _bannerBagId;
+  Timer? _bannerTimer;
   bool _catchPlaying = false;
   bool _claiming = false;
   int? _wonCoins;
@@ -40,6 +42,7 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
       if (mounted) setState(() {});
     });
     LuckyBagPreviewBus.bagId.addListener(_onPreviewRequest);
+    LuckyBagPreviewBus.sendBannerBagId.addListener(_onSendBanner);
     final joinId = LuckyBagPreviewBus.takeJoinFromBanner();
     if (joinId != null) {
       _entranceBagId = joinId;
@@ -51,8 +54,10 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
   @override
   void dispose() {
     LuckyBagPreviewBus.bagId.removeListener(_onPreviewRequest);
+    LuckyBagPreviewBus.sendBannerBagId.removeListener(_onSendBanner);
     _tick?.cancel();
     _entranceFallback?.cancel();
+    _bannerTimer?.cancel();
     super.dispose();
   }
 
@@ -85,6 +90,23 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
     LuckyBagPreviewBus.clear();
   }
 
+  void _onSendBanner() {
+    final id = LuckyBagPreviewBus.sendBannerBagId.value;
+    if (id == null || id.isEmpty || !mounted) return;
+    _playSendBanner(id);
+    LuckyBagPreviewBus.clearSendBanner();
+  }
+
+  void _playSendBanner(String bagId) {
+    _bannerTimer?.cancel();
+    setState(() => _bannerBagId = bagId);
+    _bannerTimer = Timer(const Duration(seconds: 8), () {
+      if (mounted && _bannerBagId == bagId) {
+        setState(() => _bannerBagId = null);
+      }
+    });
+  }
+
   List<LuckyBagActiveBag> _live(List<LuckyBagActiveBag> bags) {
     final now = DateTime.now().toUtc();
     return bags.where((bag) {
@@ -109,6 +131,7 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
           _previewBagId = null;
           _wonCoins = null;
         });
+        _playSendBanner(bag.id);
         _armEntranceFallback();
         break;
       }
@@ -168,26 +191,26 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
       });
     }
 
-    final featured = live.isEmpty ? null : live.first;
     final preview = _bagById(live, _previewBagId);
+    final bannerBag = _bagById(live, _bannerBagId) ??
+        (_bannerBagId == null
+            ? null
+            : LuckyBagActiveBag(
+                id: _bannerBagId!,
+                roomId: widget.roomId,
+                senderId: '',
+                scope: 'room',
+                totalCoins: 0,
+                recipientCount: 0,
+                claimedCount: 0,
+                remainingCoins: 0,
+                status: 'active',
+              ));
     final now = DateTime.now().toUtc();
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (featured != null)
-          Positioned(
-            right: 10,
-            bottom: MediaQuery.paddingOf(context).bottom + 168,
-            child: _RailPacket(
-              bag: featured,
-              now: now,
-              onTap: () => setState(() {
-                _previewBagId = featured.id;
-                _wonCoins = null;
-              }),
-            ),
-          ),
         if (_entranceBagId != null)
           Positioned.fill(
             child: IgnorePointer(
@@ -197,6 +220,19 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
                 repeat: false,
                 onFinished: _finishEntrance,
               ),
+            ),
+          ),
+        if (bannerBag != null)
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 4,
+            left: 8,
+            right: 8,
+            child: _SendBanner(
+              bag: bannerBag,
+              onTap: () => setState(() {
+                _previewBagId = bannerBag.id;
+                _wonCoins = null;
+              }),
             ),
           ),
         if (preview != null || _wonCoins != null)
@@ -223,43 +259,46 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
   }
 }
 
-class _RailPacket extends StatelessWidget {
-  const _RailPacket({
-    required this.bag,
-    required this.now,
-    required this.onTap,
-  });
+class _SendBanner extends StatelessWidget {
+  const _SendBanner({required this.bag, required this.onTap});
 
   final LuckyBagActiveBag bag;
-  final DateTime now;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final left = bag.displayRemaining(now);
+    final coins = bag.totalCoins;
+    final count = bag.recipientCount;
     return GestureDetector(
       onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Image.asset(LuckyBagAssets.card, width: 52, height: 60),
-          Container(
-            margin: const EdgeInsets.only(top: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              LuckyBagAssets.clock(left),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
+      child: SizedBox(
+        height: 92,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            const Positioned.fill(
+              child: RaveSVGAPlayer(
+                resUrl: LuckyBagAssets.worldBannerSvga,
+                fit: BoxFit.contain,
+                repeat: true,
+                filterQuality: FilterQuality.medium,
               ),
             ),
-          ),
-        ],
+            if (coins > 0 || count > 0)
+              Positioned(
+                right: 12,
+                child: Text(
+                  count > 0 ? '$coins  x$count' : '$coins',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

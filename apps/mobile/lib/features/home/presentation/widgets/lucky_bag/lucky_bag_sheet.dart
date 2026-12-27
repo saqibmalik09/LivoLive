@@ -9,6 +9,7 @@ import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_r
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_theme.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_assets.dart';
+import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_preview_bus.dart';
 
 const _luckyBagCoinAssets = [
   'assets/rewards/lucky-bag/coin-1.webp',
@@ -69,13 +70,11 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
       if (!mounted) return;
       if (result['success'] == true) {
         ref.invalidate(userProfileProvider);
+        final bagId = result['bag_id']?.toString() ?? '';
+        if (bagId.isNotEmpty) {
+          LuckyBagPreviewBus.showSendBanner(bagId);
+        }
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.room_luckyBagSent),
-            backgroundColor: AppColors.success,
-          ),
-        );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
