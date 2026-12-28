@@ -25,12 +25,11 @@ class VipPurchaseBar extends ConsumerWidget {
         : 'You are not this VIP yet.';
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.92)],
+        color: const Color(0xE614100C),
+        border: Border(
+          top: BorderSide(color: const Color(0xFFFFD76A).withValues(alpha: 0.18)),
         ),
       ),
       child: Row(

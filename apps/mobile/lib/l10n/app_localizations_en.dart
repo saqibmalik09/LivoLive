@@ -801,6 +801,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vip_noPlans => 'No VIP plans available';
 
   @override
+  String get vip_royalPrivileges => 'Royal Privileges';
+
+  @override
   String get task_newbieTasks => 'Newbie Tasks';
 
   @override

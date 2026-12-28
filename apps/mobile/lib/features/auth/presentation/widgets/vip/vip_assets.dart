@@ -1,7 +1,22 @@
 import 'package:flutter/material.dart';
 
 class VipAssets {
-  static const background = 'assets/levels/vip-center-bg.webp';
+  static const background = 'assets/vip/page-bg.webp';
+
+  static int clampLevel(int level) {
+    if (level < 1) return 1;
+    if (level > 10) return 10;
+    return level;
+  }
+
+  static String listingAsset(int level) =>
+      'assets/vip/listing-${clampLevel(level)}.webp';
+
+  static String titleAsset(int level) =>
+      'assets/vip/title-${clampLevel(level)}.webp';
+
+  static String dividerAsset(int level) =>
+      'assets/vip/divider-${clampLevel(level)}.webp';
 
   static String badgeAsset(int level) => 'assets/levels/badge-$level.webp';
 

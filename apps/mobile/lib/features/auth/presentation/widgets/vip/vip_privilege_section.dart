@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/vip_provider.dart';
-import 'package:sk_live/core/widgets/svga_player_muted.dart';
+import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_feature_icon.dart';
 
 class VipPrivilegeSection extends StatelessWidget {
@@ -27,7 +28,6 @@ class VipPrivilegeSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final privileges = allFeatures
         .where((f) => !forbiddenVipPrivileges.contains(f.key))
-        .where((f) => f.category == 'exclusive_privileges')
         .toList();
 
     var unlocked = 0;
@@ -36,159 +36,99 @@ class VipPrivilegeSection extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white10),
-        ),
-        child: Column(
-          children: [
-            _SectionHeader(
-              title: 'Exclusive Privileges $unlocked/${privileges.length}',
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      child: Column(
+        children: [
+          _SectionHeader(
+            title: context.l10n.vip_royalPrivileges,
+            countLabel: '$unlocked/${privileges.length}',
+          ),
+          const SizedBox(height: 16),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 18,
+              crossAxisSpacing: 8,
+              childAspectRatio: 0.78,
             ),
-            const SizedBox(height: 20),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                mainAxisSpacing: 20,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.78,
-              ),
-              itemCount: privileges.length,
-              itemBuilder: (context, index) {
-                final feature = privileges[index];
-                final isUnlocked = currentPlan.features[feature.key] ?? false;
-                final display = _resolveAsset(
-                  feature.key,
-                  levelAssets,
-                  currentPlan.level,
-                );
+            itemCount: privileges.length,
+            itemBuilder: (context, index) {
+              final feature = privileges[index];
+              final isUnlocked = currentPlan.features[feature.key] ?? false;
+              final display = _resolveAsset(
+                feature.key,
+                levelAssets,
+                currentPlan.level,
+              );
 
-                return GestureDetector(
-                  onTap: () =>
-                      onFeatureTap(feature, isUnlocked, display.$1, display.$2),
-                  child: Column(
-                    children: [
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            height: 68,
-                            width: 68,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: isUnlocked
-                                  ? Colors.white.withValues(alpha: 0.08)
-                                  : Colors.black26,
-                              border: Border.all(
-                                color: isUnlocked
-                                    ? const Color(
-                                        0xFFFFD700,
-                                      ).withValues(alpha: 0.45)
-                                    : Colors.white10,
-                              ),
-                            ),
-                            child: _FeaturePreview(
-                              featureKey: feature.key,
-                              isUnlocked: isUnlocked,
-                              displayUrl: display.$1,
-                              displaySvga: display.$2,
-                              iconSize: 34,
-                            ),
-                          ),
-                          if (!isUnlocked)
-                            Positioned(
-                              right: 4,
-                              top: 4,
-                              child: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: const BoxDecoration(
-                                  color: Colors.black54,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.lock,
-                                  color: Colors.white38,
-                                  size: 11,
-                                ),
-                              ),
-                            ),
-                        ],
+              return GestureDetector(
+                onTap: () =>
+                    onFeatureTap(feature, isUnlocked, display.$1, display.$2),
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 72,
+                      width: 72,
+                      child: _FeaturePreview(
+                        featureKey: feature.key,
+                        isUnlocked: isUnlocked,
+                        displayUrl: display.$1,
+                        iconSize: 36,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        feature.name,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isUnlocked ? Colors.white : Colors.white30,
-                          fontSize: 11,
-                          height: 1.2,
-                        ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      feature.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isUnlocked
+                            ? Colors.white.withValues(alpha: 0.92)
+                            : Colors.white.withValues(alpha: 0.38),
+                        fontSize: 11,
+                        height: 1.2,
                       ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
+  const _SectionHeader({required this.title, required this.countLabel});
 
   final String title;
+  final String countLabel;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: Container(
-            height: 1,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  const Color(0xFFFFD700).withValues(alpha: 0.5),
-                ],
-              ),
-            ),
+        Text(
+          title,
+          style: const TextStyle(
+            color: Color(0xFFE8C98A),
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: Color(0xFFFFD700),
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.8,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Container(
-            height: 1,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  const Color(0xFFFFD700).withValues(alpha: 0.5),
-                  Colors.transparent,
-                ],
-              ),
-            ),
+        const SizedBox(height: 2),
+        Text(
+          countLabel,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.55),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -201,29 +141,27 @@ class _FeaturePreview extends StatelessWidget {
     required this.featureKey,
     required this.isUnlocked,
     required this.displayUrl,
-    required this.displaySvga,
     required this.iconSize,
   });
 
   final String featureKey;
   final bool isUnlocked;
   final String? displayUrl;
-  final String? displaySvga;
   final double iconSize;
 
   @override
   Widget build(BuildContext context) {
-    if (isUnlocked && displaySvga != null && displaySvga!.isNotEmpty) {
-      return SVGAPlayerMuted(resUrl: displaySvga!);
-    }
     if (displayUrl != null && displayUrl!.isNotEmpty) {
-      return Image.network(
-        displayUrl!,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => Icon(
-          vipFeatureIcon(featureKey),
-          color: isUnlocked ? const Color(0xFFFFD700) : Colors.white24,
-          size: iconSize,
+      return Opacity(
+        opacity: isUnlocked ? 1 : 0.38,
+        child: AppNetworkImage(
+          imageUrl: displayUrl!,
+          fit: BoxFit.contain,
+          errorWidget: (_, __, ___) => Icon(
+            vipFeatureIcon(featureKey),
+            color: isUnlocked ? const Color(0xFFFFD700) : Colors.white24,
+            size: iconSize,
+          ),
         ),
       );
     }

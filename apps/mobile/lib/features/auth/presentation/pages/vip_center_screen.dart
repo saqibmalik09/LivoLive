@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/providers/vip_provider.dart';
 import 'package:sk_live/core/widgets/svga_player_muted.dart';
+import 'package:sk_live/features/auth/presentation/widgets/vip/vip_art.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_assets.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_badge_tab_bar.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_feature_icon.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_hero_banner.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_privilege_section.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_purchase_bar.dart';
-import 'package:sk_live/features/auth/presentation/widgets/vip/vip_reward_preview_card.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 
@@ -195,96 +194,48 @@ class _VipCenterScreenState extends ConsumerState<VipCenterScreen> {
     );
   }
 
-  void _showRewardDetail({
-    required String label,
-    required bool isUnlocked,
-    String? imageUrl,
-    String? svgaUrl,
-  }) {
-    showDialog(
-      context: context,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 48),
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: const Color(0xFFFFD700).withValues(alpha: 0.3),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 100,
-                child: svgaUrl != null && svgaUrl.isNotEmpty
-                    ? SVGAPlayerMuted(resUrl: svgaUrl)
-                    : imageUrl != null && imageUrl.isNotEmpty
-                    ? Image.network(imageUrl, fit: BoxFit.contain)
-                    : Icon(
-                        Iconsax.gift,
-                        size: 48,
-                        color: Colors.white.withValues(alpha: 0.3),
-                      ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Color(0xFFFFD700),
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isUnlocked
-                    ? 'Included in this VIP level'
-                    : 'Locked for this level',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.65),
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 20),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final plansAsync = ref.watch(vipPlansProvider);
     final featuresAsync = ref.watch(vipFeatureDetailsProvider);
     final levelAssetsAsync = ref.watch(vipLevelAssetsProvider);
+    final uiAssets =
+        ref.watch(vipUiAssetsProvider).valueOrNull ?? const VipUiAssets();
 
     return Scaffold(
       backgroundColor: Colors.black,
       body: plansAsync.when(
         data: (plans) {
           if (plans.isEmpty) {
-            return const Center(child: Text('No VIP plans available'));
+            return Center(child: Text(context.l10n.vip_noPlans));
           }
 
-          final currentPlan = plans[_currentPage];
+          final page = _currentPage.clamp(0, plans.length - 1);
+          final currentPlan = plans[page];
+          final currentArt = uiAssets.forLevel(currentPlan.level);
+          final bannerHeight =
+              MediaQuery.sizeOf(context).width * 729 / 1080;
 
           return Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset(
-                VipAssets.background,
+              VipArt(
+                localAsset: VipAssets.background,
+                remoteUrl: uiAssets.pageBgUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
-                    Container(color: const Color(0xFF1A1208)),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x66000000),
+                      Color(0x22000000),
+                      Color(0xCC000000),
+                    ],
+                  ),
+                ),
               ),
               SafeArea(
                 child: Column(
@@ -304,27 +255,25 @@ class _VipCenterScreenState extends ConsumerState<VipCenterScreen> {
                             ),
                             onPressed: () => Navigator.pop(context),
                           ),
-                          Text(
-                            context.l10n.vip_centerTitle,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                          Expanded(
+                            child: Text(
+                              context.l10n.profile_vip,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                          const Spacer(),
-                          const Icon(
-                            Iconsax.info_circle,
-                            color: Colors.white70,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 48),
                         ],
                       ),
                     ),
                     VipBadgeTabBar(
                       planCount: plans.length,
-                      selectedIndex: _currentPage,
+                      selectedIndex: page,
+                      levels: [for (final plan in plans) plan.level],
                       onSelected: (index) {
                         setState(() => _currentPage = index);
                         _pageController.animateToPage(
@@ -334,81 +283,66 @@ class _VipCenterScreenState extends ConsumerState<VipCenterScreen> {
                         );
                       },
                     ),
-                    SizedBox(
-                      height: 200,
-                      child: PageView.builder(
-                        controller: _pageController,
-                        onPageChanged: (index) =>
-                            setState(() => _currentPage = index),
-                        itemCount: plans.length,
-                        itemBuilder: (context, index) {
-                          final plan = plans[index];
-                          return featuresAsync.when(
-                            data: (features) => VipHeroBanner(
-                              level: plan.level,
-                              levelIndex: index,
-                              unlockedCount: _unlockedCount(plan, features),
-                              totalCount: _totalCount(features),
-                            ),
-                            loading: () => const Center(
-                              child: CircularProgressIndicator(),
-                            ),
-                            error: (e, _) => asyncErrorWidget(e),
-                          );
-                        },
-                      ),
-                    ),
                     Expanded(
-                      child: featuresAsync.when(
-                        data: (features) => levelAssetsAsync.when(
-                          data: (levelAssets) => AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            switchInCurve: Curves.easeOut,
-                            switchOutCurve: Curves.easeIn,
-                            child: KeyedSubtree(
-                              key: ValueKey(_currentPage),
-                              child: ListView(
-                                physics: const ClampingScrollPhysics(),
-                                padding: EdgeInsets.zero,
-                                children: [
-                                  VipRewardPreviewCard(
-                                    plan: currentPlan,
-                                    levelAssets: levelAssets,
-                                    levelIndex: _currentPage,
-                                    onRewardTap:
-                                        ({
-                                          required featureKey,
-                                          required label,
-                                          required isUnlocked,
-                                          imageUrl,
-                                          svgaUrl,
-                                        }) {
-                                          _showRewardDetail(
-                                            label: label,
-                                            isUnlocked: isUnlocked,
-                                            imageUrl: imageUrl,
-                                            svgaUrl: svgaUrl,
-                                          );
-                                        },
-                                  ),
-                                  VipPrivilegeSection(
-                                    allFeatures: features,
-                                    currentPlan: currentPlan,
-                                    levelAssets: levelAssets,
-                                    onFeatureTap: _showFeatureDetail,
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                              ),
+                      child: ListView(
+                        physics: const ClampingScrollPhysics(),
+                        padding: EdgeInsets.zero,
+                        children: [
+                          SizedBox(
+                            height: bannerHeight,
+                            child: PageView.builder(
+                              controller: _pageController,
+                              onPageChanged: (index) =>
+                                  setState(() => _currentPage = index),
+                              itemCount: plans.length,
+                              itemBuilder: (context, index) {
+                                final plan = plans[index];
+                                final features =
+                                    featuresAsync.valueOrNull ?? const [];
+                                return VipHeroBanner(
+                                  level: plan.level,
+                                  levelIndex: index,
+                                  unlockedCount: _unlockedCount(plan, features),
+                                  totalCount: _totalCount(features),
+                                  art: uiAssets.forLevel(plan.level),
+                                );
+                              },
                             ),
                           ),
-                          loading: () =>
-                              const Center(child: CircularProgressIndicator()),
-                          error: (e, _) => asyncErrorWidget(e),
-                        ),
-                        loading: () =>
-                            const Center(child: CircularProgressIndicator()),
-                        error: (e, _) => asyncErrorWidget(e),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: VipArt(
+                              localAsset: VipAssets.dividerAsset(
+                                currentPlan.level,
+                              ),
+                              remoteUrl: currentArt.dividerUrl,
+                              fit: BoxFit.fitWidth,
+                              height: 36,
+                            ),
+                          ),
+                          featuresAsync.when(
+                            data: (features) => levelAssetsAsync.when(
+                              data: (levelAssets) => VipPrivilegeSection(
+                                allFeatures: features,
+                                currentPlan: currentPlan,
+                                levelAssets: levelAssets,
+                                onFeatureTap: _showFeatureDetail,
+                              ),
+                              loading: () => const Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                              error: (e, _) => asyncErrorWidget(e),
+                            ),
+                            loading: () => const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Center(child: CircularProgressIndicator()),
+                            ),
+                            error: (e, _) => asyncErrorWidget(e),
+                          ),
+                        ],
                       ),
                     ),
                     VipPurchaseBar(

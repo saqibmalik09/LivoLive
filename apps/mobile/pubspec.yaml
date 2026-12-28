@@ -204,6 +204,7 @@ flutter:
     - assets/ranking/charm/
     - assets/ranking/gift/
     - assets/levels/
+    - assets/vip/
     - assets/bd/badges/
     - assets/events/cp/
     - assets/events/weekly-star/

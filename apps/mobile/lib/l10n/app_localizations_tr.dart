@@ -809,6 +809,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get vip_noPlans => 'VIP planı yok';
 
   @override
+  String get vip_royalPrivileges => 'Kraliyet Ayrıcalıkları';
+
+  @override
   String get task_newbieTasks => 'Acemi Görevleri';
 
   @override

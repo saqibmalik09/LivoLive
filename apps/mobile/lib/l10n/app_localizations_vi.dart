@@ -808,6 +808,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get vip_noPlans => 'Không có gói VIP nào';
 
   @override
+  String get vip_royalPrivileges => 'Đặc quyền Hoàng gia';
+
+  @override
   String get task_newbieTasks => 'Nhiệm vụ của người mới';
 
   @override

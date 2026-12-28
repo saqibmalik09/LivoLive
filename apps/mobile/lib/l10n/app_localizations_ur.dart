@@ -807,6 +807,9 @@ class AppLocalizationsUr extends AppLocalizations {
   String get vip_noPlans => 'کوئی وی آئی پی پلان دستیاب نہیں ہے۔';
 
   @override
+  String get vip_royalPrivileges => 'شاہی مراعات';
+
+  @override
   String get task_newbieTasks => 'نئے بچے کے کام';
 
   @override

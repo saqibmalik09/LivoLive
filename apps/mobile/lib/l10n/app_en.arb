@@ -337,6 +337,7 @@
   "vip_includedInLevel": "Included in this VIP level",
   "vip_lockedForLevel": "Locked for this level",
   "vip_noPlans": "No VIP plans available",
+  "vip_royalPrivileges": "Royal Privileges",
   "task_newbieTasks": "Newbie Tasks",
   "task_dailyTasks": "Daily Tasks",
   "task_noDrawsLeft": "No draws left. Check in or claim a task.",

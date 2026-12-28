@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:sk_live/core/providers/vip_provider.dart';
+import 'package:sk_live/features/auth/presentation/widgets/vip/vip_art.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_assets.dart';
 
 class VipHeroBanner extends StatelessWidget {
@@ -9,88 +10,45 @@ class VipHeroBanner extends StatelessWidget {
     required this.levelIndex,
     required this.unlockedCount,
     required this.totalCount,
+    this.art = const VipLevelUiArt(),
   });
 
   final int level;
   final int levelIndex;
   final int unlockedCount;
   final int totalCount;
+  final VipLevelUiArt art;
 
   @override
   Widget build(BuildContext context) {
-    final colors = VipLevelTheme.colorsForIndex(levelIndex);
-
     return LayoutBuilder(
       builder: (context, constraints) {
-        final bannerSize = (constraints.maxHeight - 36).clamp(96.0, 140.0);
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : width * 729 / 1080;
+        return SizedBox(
+          width: width,
+          height: height,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              SizedBox(
-                height: bannerSize,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      width: bannerSize,
-                      height: bannerSize,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            colors[0].withValues(alpha: 0.35),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                    ),
-                    Image.asset(
-                      VipAssets.bannerAsset(level),
-                      height: bannerSize * 0.88,
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) => Icon(
-                        Iconsax.crown_1,
-                        size: bannerSize * 0.5,
-                        color: colors[0],
-                      ),
-                    ),
-                  ],
+              Positioned.fill(
+                child: VipArt(
+                  localAsset: VipAssets.listingAsset(level),
+                  remoteUrl: art.listingBgUrl,
+                  fit: BoxFit.contain,
                 ),
               ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: const Color(0xFFFFD700).withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Iconsax.verify,
-                      color: Color(0xFFFFD700),
-                      size: 13,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '$unlockedCount/$totalCount Benefits',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+              Positioned(
+                left: width * 0.22,
+                right: width * 0.22,
+                bottom: height * 0.14,
+                child: VipArt(
+                  localAsset: VipAssets.titleAsset(level),
+                  remoteUrl: art.titleUrl,
+                  fit: BoxFit.contain,
+                  height: height * 0.12,
                 ),
               ),
             ],

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:sk_live/features/auth/presentation/widgets/vip/vip_assets.dart';
+import 'package:sk_live/core/l10n/l10n_ext.dart';
 
 class VipBadgeTabBar extends StatelessWidget {
   const VipBadgeTabBar({
@@ -7,88 +7,59 @@ class VipBadgeTabBar extends StatelessWidget {
     required this.planCount,
     required this.selectedIndex,
     required this.onSelected,
+    this.levels,
   });
 
   final int planCount;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final List<int>? levels;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 52,
+      height: 44,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: planCount,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        separatorBuilder: (_, __) => const SizedBox(width: 18),
         itemBuilder: (context, index) {
           final isSelected = selectedIndex == index;
-          final level = index + 1;
-
+          final level = (levels != null && index < levels!.length)
+              ? levels![index]
+              : index + 1;
           return GestureDetector(
             onTap: () => onSelected(index),
-            child: AnimatedScale(
-              scale: isSelected ? 1.08 : 0.88,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-              child: AnimatedOpacity(
-                opacity: isSelected ? 1 : 0.45,
-                duration: const Duration(milliseconds: 250),
-                child: Container(
-                  decoration: isSelected
-                      ? BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: VipLevelTheme.colorsForIndex(
-                                index,
-                              )[0].withValues(alpha: 0.45),
-                              blurRadius: 14,
-                              spreadRadius: 1,
-                            ),
-                          ],
-                        )
-                      : null,
-                  child: _BadgeImage(level: level),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  context.l10n.profile_vipLevel(level),
+                  style: TextStyle(
+                    color: isSelected
+                        ? const Color(0xFFFFD76A)
+                        : Colors.white.withValues(alpha: 0.55),
+                    fontSize: isSelected ? 16 : 14,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    letterSpacing: 0.4,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 4),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 2,
+                  width: isSelected ? 28 : 0,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFD76A),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
             ),
           );
         },
       ),
-    );
-  }
-}
-
-class _BadgeImage extends StatefulWidget {
-  const _BadgeImage({required this.level});
-
-  final int level;
-
-  @override
-  State<_BadgeImage> createState() => _BadgeImageState();
-}
-
-class _BadgeImageState extends State<_BadgeImage> {
-  int _candidateIndex = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final candidates = VipAssets.badgeAssetCandidates(widget.level);
-    final path = candidates[_candidateIndex.clamp(0, candidates.length - 1)];
-
-    return Image.asset(
-      path,
-      height: 44,
-      fit: BoxFit.contain,
-      errorBuilder: (context, error, stackTrace) {
-        if (_candidateIndex < candidates.length - 1) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) setState(() => _candidateIndex++);
-          });
-        }
-        return const SizedBox(width: 72, height: 44);
-      },
     );
   }
 }

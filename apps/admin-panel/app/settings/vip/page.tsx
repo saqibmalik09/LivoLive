@@ -1,4 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase";
+import { listVipUiAssets } from "@/app/settings/vip/ui-actions";
+import { VipUiAssetsForm } from "@/components/VipUiAssetsForm";
 import { Crown, ChevronRight, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 export default async function VipListPage() {
@@ -6,6 +8,7 @@ export default async function VipListPage() {
     .from("vip_plans")
     .select("*")
     .order("level", { ascending: true });
+  const uiAssets = await listVipUiAssets();
   return (
     <div className="space-y-12 pb-32">
       <Link
@@ -65,6 +68,15 @@ export default async function VipListPage() {
           </Link>
         ))}
       </div>
+
+      {!uiAssets.success ? (
+        <div className="glass-card p-8 text-sm text-rose-300">
+          {uiAssets.error}. Apply migration 20261228160000_vip_ui_assets.sql, then
+          reload.
+        </div>
+      ) : (
+        <VipUiAssetsForm initial={uiAssets.rows} />
+      )}
     </div>
   );
 }

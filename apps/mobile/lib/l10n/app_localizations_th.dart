@@ -799,6 +799,9 @@ class AppLocalizationsTh extends AppLocalizations {
   String get vip_noPlans => 'ไม่มีแผนวีไอพี';
 
   @override
+  String get vip_royalPrivileges => 'สิทธิพิเศษระดับรอยัล';
+
+  @override
   String get task_newbieTasks => 'งานมือใหม่';
 
   @override

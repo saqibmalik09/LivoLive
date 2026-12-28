@@ -812,6 +812,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get vip_noPlans => 'Tidak ada paket VIP yang tersedia';
 
   @override
+  String get vip_royalPrivileges => 'Hak Istimewa Royal';
+
+  @override
   String get task_newbieTasks => 'Tugas Pemula';
 
   @override

@@ -806,6 +806,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get vip_noPlans => 'कोई वीआईपी योजना उपलब्ध नहीं है';
 
   @override
+  String get vip_royalPrivileges => 'शाही विशेषाधिकार';
+
+  @override
   String get task_newbieTasks => 'नौसिखिया कार्य';
 
   @override

@@ -798,6 +798,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get vip_noPlans => 'لا خطط VIP متاحة';
 
   @override
+  String get vip_royalPrivileges => 'الامتيازات الملكية';
+
+  @override
   String get task_newbieTasks => 'مهام المبتدئين';
 
   @override

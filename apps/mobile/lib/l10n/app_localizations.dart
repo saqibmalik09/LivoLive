@@ -1630,6 +1630,12 @@ abstract class AppLocalizations {
   /// **'No VIP plans available'**
   String get vip_noPlans;
 
+  /// No description provided for @vip_royalPrivileges.
+  ///
+  /// In en, this message translates to:
+  /// **'Royal Privileges'**
+  String get vip_royalPrivileges;
+
   /// No description provided for @task_newbieTasks.
   ///
   /// In en, this message translates to:

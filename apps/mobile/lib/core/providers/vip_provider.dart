@@ -82,6 +82,61 @@ class VipFeatureDetail {
   }
 }
 
+class VipLevelUiArt {
+  const VipLevelUiArt({
+    this.listingBgUrl = '',
+    this.titleUrl = '',
+    this.dividerUrl = '',
+  });
+
+  final String listingBgUrl;
+  final String titleUrl;
+  final String dividerUrl;
+}
+
+class VipUiAssets {
+  const VipUiAssets({
+    this.pageBgUrl = '',
+    this.byLevel = const <int, VipLevelUiArt>{},
+  });
+
+  final String pageBgUrl;
+  final Map<int, VipLevelUiArt> byLevel;
+
+  VipLevelUiArt forLevel(int level) =>
+      byLevel[level] ?? const VipLevelUiArt();
+}
+
+final vipUiAssetsProvider = FutureProvider<VipUiAssets>((ref) async {
+  cacheFamilyEntry(ref, ttl: const Duration(minutes: 10));
+  try {
+    final response = await supabase
+        .from('vip_ui_assets')
+        .select('level, page_bg_url, listing_bg_url, title_url, divider_url')
+        .order('level', ascending: true);
+    var pageBgUrl = '';
+    final byLevel = <int, VipLevelUiArt>{};
+    for (final row in response as List) {
+      final map = Map<String, dynamic>.from(row as Map);
+      final level = (map['level'] as num?)?.toInt() ?? -1;
+      if (level == 0) {
+        pageBgUrl = map['page_bg_url']?.toString().trim() ?? '';
+        continue;
+      }
+      if (level < 1) continue;
+      byLevel[level] = VipLevelUiArt(
+        listingBgUrl: map['listing_bg_url']?.toString().trim() ?? '',
+        titleUrl: map['title_url']?.toString().trim() ?? '',
+        dividerUrl: map['divider_url']?.toString().trim() ?? '',
+      );
+    }
+    return VipUiAssets(pageBgUrl: pageBgUrl, byLevel: byLevel);
+  } catch (e) {
+    debugPrint('VIP UI assets unavailable: $e');
+    return const VipUiAssets();
+  }
+});
+
 final vipPlansProvider = FutureProvider<List<VipPlan>>((ref) async {
   final response = await supabase
       .from('vip_plans')
