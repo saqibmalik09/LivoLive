@@ -138,7 +138,7 @@ async function giftQuery(text, params) {
  */
 async function loadRoomSeats(roomId, { wearResolver } = {}) {
   const { rows: rows } = await query(
-    `SELECT s.id, s.room_id, s.user_id, s.seat_index, s.is_muted, s.is_locked, s.updated_at,\n            u.username, u.avatar_url, u.vip_level\n     FROM room_seats s\n     LEFT JOIN users u ON u.id = s.user_id\n     WHERE s.room_id = $1\n     ORDER BY s.seat_index ASC`,
+    `SELECT s.id, s.room_id, s.user_id, s.seat_index, s.is_muted, s.is_locked, s.updated_at,\n            u.username, u.avatar_url, u.vip_level, u.vip_until\n     FROM room_seats s\n     LEFT JOIN users u ON u.id = s.user_id\n     WHERE s.room_id = $1\n     ORDER BY s.seat_index ASC`,
     [roomId],
   );
   const seats = rows.map((r) => ({
@@ -155,6 +155,7 @@ async function loadRoomSeats(roomId, { wearResolver } = {}) {
           username: r.username,
           avatar_url: r.avatar_url,
           vip_level: r.vip_level,
+          vip_until: r.vip_until,
         }
       : null,
   }));

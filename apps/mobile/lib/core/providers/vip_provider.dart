@@ -91,11 +91,13 @@ class VipLevelUiArt {
     this.listingBgUrl = '',
     this.titleUrl = '',
     this.dividerUrl = '',
+    this.micWaveUrl = '',
   });
 
   final String listingBgUrl;
   final String titleUrl;
   final String dividerUrl;
+  final String micWaveUrl;
 }
 
 class VipUiAssets {
@@ -114,13 +116,25 @@ class VipUiAssets {
 final vipUiAssetsProvider = FutureProvider<VipUiAssets>((ref) async {
   cacheFamilyEntry(ref, ttl: const Duration(minutes: 10));
   try {
-    final response = await supabase
-        .from('vip_ui_assets')
-        .select('level, page_bg_url, listing_bg_url, title_url, divider_url')
-        .order('level', ascending: true);
+    List<dynamic> response;
+    try {
+      response = await supabase
+          .from('vip_ui_assets')
+          .select(
+            'level, page_bg_url, listing_bg_url, title_url, divider_url, mic_wave_url',
+          )
+          .order('level', ascending: true);
+    } catch (_) {
+      // Column lands with 20261228220000_vip_mic_wave.sql. Older DBs still
+      // serve the rest of the VIP page art.
+      response = await supabase
+          .from('vip_ui_assets')
+          .select('level, page_bg_url, listing_bg_url, title_url, divider_url')
+          .order('level', ascending: true);
+    }
     var pageBgUrl = '';
     final byLevel = <int, VipLevelUiArt>{};
-    for (final row in response as List) {
+    for (final row in response) {
       final map = Map<String, dynamic>.from(row as Map);
       final level = (map['level'] as num?)?.toInt() ?? -1;
       if (level == 0) {
@@ -132,6 +146,7 @@ final vipUiAssetsProvider = FutureProvider<VipUiAssets>((ref) async {
         listingBgUrl: map['listing_bg_url']?.toString().trim() ?? '',
         titleUrl: map['title_url']?.toString().trim() ?? '',
         dividerUrl: map['divider_url']?.toString().trim() ?? '',
+        micWaveUrl: map['mic_wave_url']?.toString().trim() ?? '',
       );
     }
     return VipUiAssets(pageBgUrl: pageBgUrl, byLevel: byLevel);

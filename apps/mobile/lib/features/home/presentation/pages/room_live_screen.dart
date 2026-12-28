@@ -45,6 +45,8 @@ import 'package:sk_live/core/providers/home_rooms_pagination_provider.dart';
 import 'package:sk_live/core/providers/staff_provider.dart';
 import 'package:sk_live/features/home/services/room_chat_image_service.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/providers/vip_provider.dart';
+import 'package:sk_live/core/widgets/vip_mic_wave.dart';
 import 'package:sk_live/core/widgets/room_background_media.dart';
 import 'package:sk_live/core/services/background_service.dart';
 import 'package:sk_live/core/services/hive_cache_service.dart';
@@ -330,6 +332,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   final List<Map<String, dynamic>> _globalWinMessages = [];
   Map<String, dynamic>? _roomData;
   List<Map<String, dynamic>> _seats = [];
+  VipUiAssets _vipUiAssets = const VipUiAssets();
   Map<String, int> _seatGiftTotals = {};
 
   Map<String, String> _cpPartnerByUserId = {};
@@ -2124,9 +2127,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                 'username': merged['username'],
                 'avatar_url': merged['avatar_url'],
                 'vip_level': merged['vip_level'],
+                'vip_until': merged['vip_until'],
               };
             }
             _seats[i] = merged;
+            final seatedUser = merged['user'];
+            if (seatedUser is Map) {
+              UserVipLevelCache.rememberMap(
+                Map<String, dynamic>.from(seatedUser),
+              );
+            }
             if (merged['user_id']?.toString() == myId) {
               mySeat = i;
               muted = merged['is_muted'] == true;
@@ -2161,6 +2171,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                   'username': profile?['username'],
                   'avatar_url': profile?['avatar_url'],
                   'vip_level': profile?['vip_level'],
+                  'vip_until': profile?['vip_until'],
                 },
                 'is_muted': _isMuted,
                 'is_locked': false,
@@ -7379,6 +7390,11 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
       pkSession?.isActive,
       pkSession?.isSolo,
       _snapshotSignature(pkContributions),
+      Object.hashAll(
+        _vipUiAssets.byLevel.entries.map(
+          (entry) => Object.hash(entry.key, entry.value.micWaveUrl),
+        ),
+      ),
     );
   }
 
@@ -7402,6 +7418,8 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         ? ref.watch(roomPkContributionsProvider(pkSession.id)).valueOrNull ??
               const <String, int>{}
         : const <String, int>{};
+    _vipUiAssets =
+        ref.watch(vipUiAssetsProvider).valueOrNull ?? const VipUiAssets();
     final unreadDmCount = friendMessagesUnreadCount(ref);
     final media = MediaQuery.of(context);
     final keyboardInset = media.viewInsets.bottom;
@@ -9546,6 +9564,10 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                             forceLoud: pulsing,
                             micOpen: micOpen,
                             size: soundWave,
+                            behindUrl: vipMicWaveUrlForSeatUser(
+                              user: Map<String, dynamic>.from(user as Map),
+                              assets: _vipUiAssets,
+                            ),
                           ),
                         );
                       },
@@ -16449,6 +16471,7 @@ class _SeatSoundWaves extends StatelessWidget {
   final double size;
   final bool forceLoud;
   final bool micOpen;
+  final String behindUrl;
 
   const _SeatSoundWaves({
     required this.isActive,
@@ -16456,6 +16479,7 @@ class _SeatSoundWaves extends StatelessWidget {
     this.size = _kSeatSoundWave,
     this.forceLoud = false,
     this.micOpen = true,
+    this.behindUrl = '',
   });
 
   @override
@@ -16474,6 +16498,12 @@ class _SeatSoundWaves extends StatelessWidget {
         alignment: Alignment.center,
         fit: StackFit.expand,
         children: [
+          if (behindUrl.isNotEmpty)
+            VipMicWave(
+              key: ValueKey('seat_vip_wave_$behindUrl'),
+              url: behindUrl,
+              size: size,
+            ),
           if (showSoft)
             const RaveSVGAPlayer(
               key: ValueKey('seat_soft_svga'),

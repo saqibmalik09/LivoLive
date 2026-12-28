@@ -1,8 +1,10 @@
 "use client";
 
 import { CdnImg } from "@/components/CdnImg";
+import { SvgaPreview } from "@/components/SvgaPreview";
 import {
   saveVipUiAsset,
+  uploadVipMicWaveAsset,
   uploadVipUiAsset,
   type VipUiAssetRow,
 } from "@/app/settings/vip/ui-actions";
@@ -20,7 +22,12 @@ const FIELDS: Array<{
   { key: "listing_bg_url", label: "Listing banner", levelOnly: true },
   { key: "title_url", label: "VIP title", levelOnly: true },
   { key: "divider_url", label: "Privilege divider", levelOnly: true },
+  { key: "mic_wave_url", label: "Mic speaking wave", levelOnly: true },
 ];
+
+function isSvgaUrl(url: string): boolean {
+  return url.toLowerCase().includes(".svga");
+}
 
 export function VipUiAssetsForm({ initial }: { initial: VipUiAssetRow[] }) {
   const router = useRouter();
@@ -58,7 +65,10 @@ export function VipUiAssetsForm({ initial }: { initial: VipUiAssetRow[] }) {
     setError("");
     const fd = new FormData();
     fd.append("file", file);
-    const uploaded = await uploadVipUiAsset(fd);
+    const uploaded =
+      key === "mic_wave_url"
+        ? await uploadVipMicWaveAsset(fd)
+        : await uploadVipUiAsset(fd);
     if (!uploaded.success || !uploaded.url) {
       setBusy("");
       setError(uploaded.error || "Upload failed");
@@ -81,8 +91,11 @@ export function VipUiAssetsForm({ initial }: { initial: VipUiAssetRow[] }) {
       <div>
         <h2 className="text-2xl font-black tracking-tight">VIP page art</h2>
         <p className="text-white/50 mt-1 text-sm max-w-3xl">
-          Set the curtain background, each VIP listing banner, title, and
-          privilege divider. Leave a field empty to keep the bundled app art.
+          Set the curtain background, each VIP listing banner, title, privilege
+          divider, and mic speaking wave. Leave a field empty to keep the
+          bundled app art. An empty mic wave keeps the normal speaking waves.
+          An uploaded SVGA, SVG, or GIF plays behind those waves at the same
+          size while that VIP is speaking.
         </p>
       </div>
 
@@ -119,6 +132,7 @@ export function VipUiAssetsForm({ initial }: { initial: VipUiAssetRow[] }) {
                 row.level === 0 ? field.pageOnly : field.levelOnly,
               ).map((field) => {
                 const value = row[field.key];
+                const micWave = field.key === "mic_wave_url";
                 return (
                   <div key={field.key} className="space-y-2">
                     <label className="text-[10px] font-bold uppercase tracking-widest text-white/30">
@@ -142,7 +156,11 @@ export function VipUiAssetsForm({ initial }: { initial: VipUiAssetRow[] }) {
                         Upload
                         <input
                           type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          accept={
+                            micWave
+                              ? "image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svga"
+                              : "image/png,image/jpeg,image/webp,image/gif"
+                          }
                           className="hidden"
                           onChange={(e) =>
                             handleUpload(row, field.key, e.target.files?.[0])
@@ -151,11 +169,22 @@ export function VipUiAssetsForm({ initial }: { initial: VipUiAssetRow[] }) {
                       </label>
                     </div>
                     {value ? (
-                      <CdnImg
-                        src={value}
-                        alt=""
-                        className="h-20 w-full rounded-xl object-contain bg-black/40"
-                      />
+                      micWave && isSvgaUrl(value) ? (
+                        <SvgaPreview
+                          src={value}
+                          className="h-28 w-28 rounded-xl bg-black/40"
+                        />
+                      ) : (
+                        <CdnImg
+                          src={value}
+                          alt=""
+                          className={
+                            micWave
+                              ? "h-28 w-28 rounded-xl object-contain bg-black/40"
+                              : "h-20 w-full rounded-xl object-contain bg-black/40"
+                          }
+                        />
+                      )
                     ) : null}
                   </div>
                 );
