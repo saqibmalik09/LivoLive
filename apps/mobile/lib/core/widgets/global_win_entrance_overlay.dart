@@ -14,6 +14,8 @@ import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/util/patti_room_navigator.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_badge_chip.dart';
+import 'package:sk_live/core/providers/vip_name_color_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/l10n/app_localizations.dart';
 
 class GlobalWinEntranceOverlay extends ConsumerStatefulWidget {
@@ -65,6 +67,7 @@ class _GlobalWinEntranceOverlayState
   static const _luckyTextSlot = 'test';
   MovieEntity? _luckyMovie;
   ui.Image? _luckyAvatar;
+  Color? _luckyNameColor;
 
   String? get _luckyTierAsset => GlobalWinSvgaUtil.isLucky(widget.win.variant)
       ? GlobalWinSvgaUtil.luckyTierAsset(widget.win.bonusMultiplier)
@@ -76,7 +79,7 @@ class _GlobalWinEntranceOverlayState
     _luckyMovie = movie;
     movie.dynamicItem.reset();
     movie.dynamicItem.setText(
-      globalWinLuckyBannerText(widget.win),
+      globalWinLuckyBannerText(widget.win, nameColor: _luckyNameColor),
       _luckyTextSlot,
     );
     final avatar = _luckyAvatar;
@@ -288,6 +291,23 @@ class _GlobalWinEntranceOverlayState
     );
   }
 
+  Color? _resolveLuckyNameColor(String? userId) {
+    final colors = ref.watch(vipNameColorsByLevelProvider);
+    if (colors.isEmpty) return null;
+    final id = userId?.trim() ?? '';
+    if (id.isEmpty) return null;
+    final cached = UserVipLevelCache.now(id);
+    if (cached != null) {
+      return vipNameColorForIdentity(colorsByLevel: colors, identity: cached);
+    }
+    final async = ref.watch(userVipIdentityProvider(id));
+    return async.maybeWhen(
+      data: (identity) =>
+          vipNameColorForIdentity(colorsByLevel: colors, identity: identity),
+      orElse: () => null,
+    );
+  }
+
   Widget _buildAvatar(GlobalWinAnnouncement win) {
     final avatar = _WinAvatar(avatarUrl: win.avatarUrl);
     if (win.variant != 'game') return avatar;
@@ -324,6 +344,18 @@ class _GlobalWinEntranceOverlayState
     // this one, and at the bottom it covered the gift bar.
     final win = widget.win;
     final userId = win.userId;
+    final luckyNameColor = _resolveLuckyNameColor(userId);
+    if (_luckyMovie != null && luckyNameColor != _luckyNameColor) {
+      _luckyNameColor = luckyNameColor;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final movie = _luckyMovie;
+        if (!mounted || movie == null) return;
+        movie.dynamicItem.setText(
+          globalWinLuckyBannerText(widget.win, nameColor: _luckyNameColor),
+          _luckyTextSlot,
+        );
+      });
+    }
     final svgaAsset = GlobalWinSvgaUtil.pickBannerAsset(variant: win.variant);
     final luckyTierAsset = _luckyTierAsset;
     final isGameBanner = _isGameBanner;
@@ -395,8 +427,9 @@ class _GlobalWinEntranceOverlayState
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          win.username,
+                                        VipColoredName(
+                                          name: win.username,
+                                          userId: win.userId,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -754,7 +787,10 @@ class _Pill extends StatelessWidget {
 }
 
 @visibleForTesting
-TextPainter globalWinLuckyBannerText(GlobalWinAnnouncement win) {
+TextPainter globalWinLuckyBannerText(
+  GlobalWinAnnouncement win, {
+  Color? nameColor,
+}) {
   const shadow = [
     Shadow(color: Color(0xE6000000), offset: Offset(1, 1), blurRadius: 3),
     Shadow(color: Color(0x99000000), blurRadius: 6),
@@ -771,9 +807,9 @@ TextPainter globalWinLuckyBannerText(GlobalWinAnnouncement win) {
       children: [
         TextSpan(
           text: name,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Roboto',
-            color: Colors.white,
+            color: nameColor ?? Colors.white,
             fontSize: 26,
             fontWeight: FontWeight.w600,
             height: 1.15,
@@ -922,37 +958,41 @@ class _GameWinBannerState extends State<_GameWinBanner> {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text.rich(
-                            TextSpan(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                TextSpan(
-                                  text: win.username,
-                                  style: const TextStyle(
+                                VipColoredName(
+                                  name: win.username,
+                                  userId: win.userId,
+                                  style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w600,
+                                    fontSize: h * 0.22,
+                                    shadows: shadow,
                                   ),
                                 ),
-                                TextSpan(
-                                  text:
-                                      '  +${NumberFormatter.format(win.rewardCoins)}  ',
-                                  style: const TextStyle(
-                                    color: Color(0xFFFFD34D),
+                                Text(
+                                  '  +${NumberFormatter.format(win.rewardCoins)}  ',
+                                  style: TextStyle(
+                                    color: const Color(0xFFFFD34D),
                                     fontWeight: FontWeight.w800,
+                                    fontSize: h * 0.22,
+                                    shadows: shadow,
                                   ),
                                 ),
-                                TextSpan(
-                                  text: win.sourceLabel,
-                                  style: const TextStyle(
+                                Text(
+                                  win.sourceLabel,
+                                  style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w500,
+                                    fontSize: h * 0.22,
+                                    shadows: shadow,
                                   ),
                                 ),
                               ],
-                            ),
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: h * 0.22,
-                              shadows: shadow,
                             ),
                           ),
                         ),

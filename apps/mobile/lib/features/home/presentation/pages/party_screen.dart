@@ -8,6 +8,7 @@ import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/core/services/hive_cache_service.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:country_picker/country_picker.dart';
@@ -559,8 +560,9 @@ class _PartyScreenState extends ConsumerState<PartyScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              user['username']?.toString() ?? 'User',
+                            VipColoredName(
+                              name: user['username']?.toString() ?? 'User',
+                              userId: userId,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 16,
@@ -949,16 +951,17 @@ class _PartyScreenState extends ConsumerState<PartyScreen>
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          hostName,
+                        child: VipColoredName(
+                          name: hostName.toString(),
+                          userId: room['host_id']?.toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Colors.black.withValues(alpha: 0.45),
                             fontWeight: FontWeight.w500,
                             fontSize: 10,
                             height: 1.1,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       Icon(

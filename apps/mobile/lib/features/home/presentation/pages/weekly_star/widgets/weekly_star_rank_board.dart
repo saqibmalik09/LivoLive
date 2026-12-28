@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/providers/weekly_star_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/pages/weekly_star/weekly_star_assets.dart';
 
 class WeeklyStarRankBoard extends StatelessWidget {
@@ -238,8 +239,9 @@ class WeeklyStarRankBoard extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: const Color(0xFFFFD54F), width: 0.8),
             ),
-            child: Text(
-              user?.displayName ?? '--',
+            child: VipColoredName(
+              name: user?.displayName ?? '--',
+              userId: user?.userId,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -343,8 +345,9 @@ class _RankRow extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  user.displayName,
+                VipColoredName(
+                  name: user.displayName,
+                  userId: user.userId,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

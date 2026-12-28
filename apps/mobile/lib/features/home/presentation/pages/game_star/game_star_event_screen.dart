@@ -127,6 +127,7 @@ class _GameStarEventScreenState extends ConsumerState<GameStarEventScreen> {
                   fallbackName: profile?['username']?.toString(),
                   fallbackAvatar: profile?['avatar_url']?.toString(),
                   fallbackShortId: profile?['short_id']?.toString(),
+                  fallbackUserId: profile?['id']?.toString(),
                 ),
             ],
           ),

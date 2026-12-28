@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class RoomLuckyProWinOverlay extends StatefulWidget {
   final String username;
+  final String? userId;
   final String? avatarUrl;
   final int rewardCoins;
   final double stackOffsetY;
@@ -16,6 +18,7 @@ class RoomLuckyProWinOverlay extends StatefulWidget {
   const RoomLuckyProWinOverlay({
     super.key,
     required this.username,
+    this.userId,
     required this.avatarUrl,
     required this.rewardCoins,
     this.stackOffsetY = 0,
@@ -261,8 +264,9 @@ class _RoomLuckyProWinOverlayState extends State<RoomLuckyProWinOverlay>
                                             ),
                                           ),
                                           const SizedBox(height: 6),
-                                          Text(
-                                            widget.username,
+                                          VipColoredName(
+                                            name: widget.username,
+                                            userId: widget.userId,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             textAlign: TextAlign.center,

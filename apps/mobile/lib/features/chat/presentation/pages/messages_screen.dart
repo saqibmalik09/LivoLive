@@ -15,6 +15,7 @@ import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/widgets/live_in_room_badge.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/chat/presentation/widgets/message_category_icons.dart';
 import 'package:sk_live/features/chat/presentation/widgets/message_flow_background.dart';
 import 'package:sk_live/features/home/presentation/widgets/home_ref_background.dart';
@@ -366,8 +367,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(height: 16.5 * s),
-                    Text(
-                      user['username'] ?? 'User',
+                    VipColoredName(
+                      name: user['username'] ?? 'User',
+                      userId: user['id']?.toString(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -610,16 +612,17 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen>
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Expanded(
-                              child: Text(
-                                otherUser?['username'] ?? 'User',
+                              child: VipColoredName(
+                                name: otherUser?['username'] ?? 'User',
+                                userId: otherUser?['id']?.toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w500,
                                   fontSize: 26 * s,
                                   color: const Color(0xFF1A1A1A),
                                   height: 1.2,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             if (lastMsgTime != null) ...[

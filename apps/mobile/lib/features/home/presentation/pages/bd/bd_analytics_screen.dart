@@ -10,6 +10,7 @@ import 'package:sk_live/features/home/presentation/pages/agency_center_screen.da
 import 'package:sk_live/features/home/presentation/widgets/staff_portal_charts.dart';
 import 'package:sk_live/features/home/presentation/widgets/staff_portal_kpi_cards.dart';
 import 'package:sk_live/features/home/presentation/widgets/staff_portal_mock.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class BdAnalyticsScreen extends ConsumerStatefulWidget {
   const BdAnalyticsScreen({super.key});
@@ -374,8 +375,10 @@ class _BdAnalyticsScreenState extends ConsumerState<BdAnalyticsScreen> {
                       final user = app['users'] as Map<String, dynamic>?;
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          user?['username']?.toString() ?? 'Applicant',
+                        title: VipColoredName(
+                          name: user?['username']?.toString() ?? 'Applicant',
+                          userId: user?['id']?.toString() ??
+                              app['user_id']?.toString(),
                           style: const TextStyle(color: Colors.white),
                         ),
                         trailing: Row(

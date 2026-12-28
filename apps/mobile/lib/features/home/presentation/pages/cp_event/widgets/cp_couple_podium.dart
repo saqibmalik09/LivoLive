@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/providers/cp_event_provider.dart';
 import 'package:sk_live/features/home/presentation/pages/cp_event/cp_event_assets.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/pages/cp_event/widgets/cp_couple_avatar_pair.dart';
 
 class CpTop1Frame extends StatelessWidget {
@@ -381,17 +382,57 @@ class CpTop3Board extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            couple.displayNames,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: fontSize,
-              shadows: const [Shadow(blurRadius: 3, color: Colors.black87)],
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: VipColoredName(
+                  name: couple.user1Name?.trim().isNotEmpty == true
+                      ? couple.user1Name!
+                      : 'User',
+                  userId: couple.user1Id,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: fontSize,
+                    shadows: const [
+                      Shadow(blurRadius: 3, color: Colors.black87),
+                    ],
+                  ),
+                ),
+              ),
+              Text(
+                ' & ',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: fontSize,
+                  shadows: const [Shadow(blurRadius: 3, color: Colors.black87)],
+                ),
+              ),
+              Flexible(
+                child: VipColoredName(
+                  name: couple.user2Name?.trim().isNotEmpty == true
+                      ? couple.user2Name!
+                      : 'User',
+                  userId: couple.user2Id,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: fontSize,
+                    shadows: const [
+                      Shadow(blurRadius: 3, color: Colors.black87),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 2),
           Text(

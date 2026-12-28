@@ -112,6 +112,7 @@ class _WeeklyStarEventScreenState extends ConsumerState<WeeklyStarEventScreen> {
                   fallbackName: profile?['username']?.toString(),
                   fallbackAvatar: profile?['avatar_url']?.toString(),
                   fallbackShortId: profile?['short_id']?.toString(),
+                  fallbackUserId: profile?['id']?.toString(),
                 ),
             ],
           ),

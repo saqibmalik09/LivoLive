@@ -4,6 +4,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/cp_nest_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class CPUserSearchScreen extends ConsumerStatefulWidget {
   final CPNestItemModel item;
@@ -240,8 +241,9 @@ class _CPUserSearchScreenState extends ConsumerState<CPUserSearchScreen> {
               children: [
                 Row(
                   children: [
-                    Text(
-                      user['username'] ?? context.l10n.common_user,
+                    VipColoredName(
+                      name: user['username'] ?? context.l10n.common_user,
+                      userId: user['id']?.toString(),
                       style: const TextStyle(
                         color: Colors.black87,
                         fontWeight: FontWeight.bold,

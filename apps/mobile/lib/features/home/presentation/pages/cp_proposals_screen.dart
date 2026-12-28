@@ -7,6 +7,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class CPProposalsScreen extends ConsumerWidget {
   const CPProposalsScreen({super.key});
@@ -116,8 +117,11 @@ class CPProposalsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      sender['username'] ?? 'Unknown User',
+                    VipColoredName(
+                      name: sender['username']?.toString() ?? 'Unknown User',
+                      userId:
+                          sender['id']?.toString() ??
+                          proposal['sender_id']?.toString(),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,

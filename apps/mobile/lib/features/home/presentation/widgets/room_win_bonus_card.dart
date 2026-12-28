@@ -4,9 +4,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/util/room_win_card_util.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class RoomWinBonusCard extends StatelessWidget {
   final String username;
+  final String? userId;
   final String? avatarUrl;
   final int rewardCoins;
   final int multiplier;
@@ -17,6 +19,7 @@ class RoomWinBonusCard extends StatelessWidget {
   const RoomWinBonusCard({
     super.key,
     required this.username,
+    this.userId,
     required this.avatarUrl,
     required this.rewardCoins,
     required this.multiplier,
@@ -106,6 +109,7 @@ class RoomWinBonusCard extends StatelessWidget {
 
     return RoomWinBonusCard(
       username: username,
+      userId: msg['user_id']?.toString() ?? user['id']?.toString(),
       avatarUrl: avatarUrl,
       rewardCoins: rewardCoins,
       multiplier: multiplier,
@@ -136,6 +140,7 @@ class RoomWinBonusCard extends StatelessWidget {
 
     return RoomWinBonusCard(
       username: row['username']?.toString() ?? 'User',
+      userId: row['user_id']?.toString() ?? row['id']?.toString(),
       avatarUrl: row['avatar_url']?.toString(),
       rewardCoins: _asInt(row['reward_coins']),
       multiplier: multiplier,
@@ -187,8 +192,9 @@ class RoomWinBonusCard extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  username,
+                                VipColoredName(
+                                  name: username,
+                                  userId: userId,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(

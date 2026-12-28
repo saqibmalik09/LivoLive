@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/providers/agency_center_provider.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class AgencyApplicationRecordScreen extends ConsumerStatefulWidget {
   const AgencyApplicationRecordScreen({
@@ -205,8 +206,11 @@ class _AppList extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              user?['username']?.toString() ?? 'User',
+                            VipColoredName(
+                              name: user?['username']?.toString() ?? 'User',
+                              userId:
+                                  user?['id']?.toString() ??
+                                  req['user_id']?.toString(),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
@@ -340,8 +344,11 @@ class _ExitList extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          user?['username']?.toString() ?? 'User',
+                        VipColoredName(
+                          name: user?['username']?.toString() ?? 'User',
+                          userId:
+                              user?['id']?.toString() ??
+                              row['user_id']?.toString(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,

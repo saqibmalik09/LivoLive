@@ -10,6 +10,7 @@ import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_badge_chip.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 class UserMomentsDetailScreen extends ConsumerWidget {
@@ -168,8 +169,9 @@ class UserMomentsDetailScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          username,
+                        VipColoredName(
+                          name: username,
+                          userId: userId,
                           style: const TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.bold,

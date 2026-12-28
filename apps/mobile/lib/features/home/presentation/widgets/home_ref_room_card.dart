@@ -4,6 +4,7 @@ import 'package:sk_live/core/util/room_cover_cache.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/room_background_media.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_listing_cover_frame.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class HomeRefRoomCard extends StatelessWidget {
   const HomeRefRoomCard({
@@ -277,8 +278,9 @@ class HomeRefRoomCard extends StatelessWidget {
                 flag,
                 SizedBox(width: 8 * s),
                 Expanded(
-                  child: Text(
-                    hostName,
+                  child: VipColoredName(
+                    name: hostName,
+                    userId: room['host_id']?.toString(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

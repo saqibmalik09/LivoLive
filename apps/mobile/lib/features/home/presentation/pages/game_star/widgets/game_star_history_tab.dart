@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sk_live/core/providers/game_star_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/pages/game_star/game_star_assets.dart';
 
 class GameStarHistoryTab extends ConsumerWidget {
@@ -177,8 +178,9 @@ class _HistoryCard extends StatelessWidget {
       width: size * 1.16,
       child: Column(
         children: [
-          Text(
-            user?.displayName ?? '--',
+          VipColoredName(
+            name: user?.displayName ?? '--',
+            userId: user?.userId,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,

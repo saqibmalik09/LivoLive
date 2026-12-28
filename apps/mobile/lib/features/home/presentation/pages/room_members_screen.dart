@@ -7,6 +7,7 @@ import 'package:sk_live/core/providers/room_invitation_provider.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/util/user_search_query.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 final roomMembersProvider =
     FutureProvider.family<List<Map<String, dynamic>>, String>((
@@ -16,7 +17,9 @@ final roomMembersProvider =
       final supabase = Supabase.instance.client;
       final response = await supabase
           .from('room_members')
-          .select('*, user:user_id(username, avatar_url, country_code)')
+          .select(
+            '*, user:user_id(id, username, avatar_url, country_code, vip_level, vip_until)',
+          )
           .eq('room_id', roomId)
           .order('joined_at', ascending: true);
 
@@ -204,8 +207,9 @@ class _RoomMembersScreenState extends ConsumerState<RoomMembersScreen> {
                   imageUrl: user['avatar_url']?.toString(),
                   fallback: const Icon(Icons.person),
                 ),
-                title: Text(
-                  username,
+                title: VipColoredName(
+                  name: username,
+                  userId: userId,
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
@@ -294,8 +298,10 @@ class _RoomMembersScreenState extends ConsumerState<RoomMembersScreen> {
               imageUrl: user['avatar_url']?.toString(),
               fallback: const Icon(Icons.person),
             ),
-            title: Text(
-              user['username'] ?? 'Unknown User',
+            title: VipColoredName(
+              name: user['username'] ?? 'Unknown User',
+              userId: member['user_id']?.toString() ?? user['id']?.toString(),
+              vipLevel: (user['vip_level'] as num?)?.toInt(),
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             subtitle: Text(

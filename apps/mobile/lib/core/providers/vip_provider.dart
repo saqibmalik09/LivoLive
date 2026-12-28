@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/providers/provider_cache.dart';
+import 'package:sk_live/core/providers/user_vip_level_cache.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
 import 'package:sk_live/core/util/svga_cache.dart';
 import 'auth_provider.dart';
@@ -19,6 +20,7 @@ class VipPlan {
   final int durationDays;
   final String? imageUrl;
   final String? lottieUrl;
+  final String? nameColor;
   final Map<String, bool> features;
 
   VipPlan({
@@ -29,6 +31,7 @@ class VipPlan {
     this.durationDays = 30,
     this.imageUrl,
     this.lottieUrl,
+    this.nameColor,
     required this.features,
   });
 
@@ -48,6 +51,7 @@ class VipPlan {
       durationDays: map['duration_days'] ?? 30,
       imageUrl: map['image_url'],
       lottieUrl: map['lottie_url'],
+      nameColor: map['name_color']?.toString(),
       features: features,
     );
   }
@@ -138,6 +142,7 @@ final vipUiAssetsProvider = FutureProvider<VipUiAssets>((ref) async {
 });
 
 final vipPlansProvider = FutureProvider<List<VipPlan>>((ref) async {
+  cacheFamilyEntry(ref, ttl: const Duration(minutes: 10));
   final response = await supabase
       .from('vip_plans')
       .select()
@@ -235,6 +240,7 @@ class VipPurchaseController {
         throw response['message'] ?? 'Purchase failed';
       }
 
+      UserVipLevelCache.forget(userId);
       ref.invalidate(userProfileProvider);
       invalidateUserInventoryCaches(ref.invalidate, userId);
 

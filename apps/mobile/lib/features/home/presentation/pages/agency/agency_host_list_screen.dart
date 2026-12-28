@@ -5,6 +5,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/providers/agency_center_provider.dart';
 import 'package:sk_live/features/home/presentation/pages/agency/agency_host_widgets.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class AgencyHostListScreen extends ConsumerWidget {
   const AgencyHostListScreen({super.key, required this.agencyId});
@@ -82,8 +83,9 @@ class AgencyHostListScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              name,
+                            VipColoredName(
+                              name: name,
+                              userId: uid,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,

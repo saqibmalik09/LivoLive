@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/providers/cp_event_provider.dart';
 import 'package:sk_live/features/home/presentation/pages/cp_event/cp_event_assets.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/pages/cp_event/widgets/cp_couple_avatar_pair.dart';
 
 class CpEventRankListTile extends StatelessWidget {
@@ -42,15 +43,47 @@ class CpEventRankListTile extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              couple.displayNames,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
+            child: Row(
+              children: [
+                Flexible(
+                  child: VipColoredName(
+                    name: couple.user1Name?.trim().isNotEmpty == true
+                        ? couple.user1Name!
+                        : 'User',
+                    userId: couple.user1Id,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const Text(
+                  ' & ',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+                Flexible(
+                  child: VipColoredName(
+                    name: couple.user2Name?.trim().isNotEmpty == true
+                        ? couple.user2Name!
+                        : 'User',
+                    userId: couple.user2Id,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const Icon(Icons.favorite, color: Color(0xFFFF6BA8), size: 14),

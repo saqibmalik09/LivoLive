@@ -14,6 +14,7 @@ import 'package:sk_live/core/util/user_search_query.dart';
 import 'package:sk_live/features/auth/presentation/widgets/reseller_policy_section.dart';
 import 'package:sk_live/features/auth/presentation/widgets/reseller_bills_section.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 final resellerHistoryProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
@@ -774,8 +775,10 @@ class _ResellerScreenState extends ConsumerState<ResellerScreen> {
                                                 )
                                               : null,
                                         ),
-                                        title: Text(
-                                          u['username'] ?? 'User',
+                                        title: VipColoredName(
+                                          name: u['username']?.toString() ??
+                                              'User',
+                                          userId: u['id']?.toString(),
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.w600,
@@ -840,8 +843,13 @@ class _ResellerScreenState extends ConsumerState<ResellerScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        _selectedUser!['username'] ?? 'User',
+                                      VipColoredName(
+                                        name:
+                                            _selectedUser!['username']
+                                                ?.toString() ??
+                                            'User',
+                                        userId: _selectedUser!['id']
+                                            ?.toString(),
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,

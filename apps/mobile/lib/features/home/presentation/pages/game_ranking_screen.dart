@@ -10,6 +10,7 @@ import 'package:sk_live/core/providers/gift_provider.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class GameRankingScreen extends ConsumerStatefulWidget {
   const GameRankingScreen({super.key});
@@ -324,8 +325,9 @@ class _GameRankingScreenState extends ConsumerState<GameRankingScreen> {
               ],
             ),
             const SizedBox(height: 4),
-            Text(
-              user.username,
+            VipColoredName(
+              name: user.username,
+              userId: user.userId,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -385,8 +387,9 @@ class _GameRankingScreenState extends ConsumerState<GameRankingScreen> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              user.username,
+            child: VipColoredName(
+              name: user.username,
+              userId: user.userId,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(

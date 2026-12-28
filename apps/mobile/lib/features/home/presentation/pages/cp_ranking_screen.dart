@@ -8,6 +8,7 @@ import 'package:sk_live/core/providers/cp_ranking_provider.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:go_router/go_router.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class CPRankingScreen extends ConsumerStatefulWidget {
   const CPRankingScreen({super.key});
@@ -403,16 +404,46 @@ class _CPRankingScreenState extends ConsumerState<CPRankingScreen> {
             children: [
               SizedBox(
                 width: 100,
-                child: Text(
-                  '${couple.user1Name ?? 'User'} & ${couple.user2Name ?? 'User'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 10,
-                  ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: VipColoredName(
+                        name: couple.user1Name ?? 'User',
+                        userId: couple.user1Id,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      ' & ',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10,
+                      ),
+                    ),
+                    Flexible(
+                      child: VipColoredName(
+                        name: couple.user2Name ?? 'User',
+                        userId: couple.user2Id,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               _buildCPLevelBadge(couple.score),
@@ -557,8 +588,9 @@ class _CPRankingScreenState extends ConsumerState<CPRankingScreen> {
                   child: _buildAvatar(couple.user1Avatar, 40),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  couple.user1Name ?? 'User',
+                VipColoredName(
+                  name: couple.user1Name ?? 'User',
+                  userId: couple.user1Id,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -608,8 +640,9 @@ class _CPRankingScreenState extends ConsumerState<CPRankingScreen> {
                     child: _buildAvatar(couple.user2Avatar, 40),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    couple.user2Name ?? 'User',
+                  VipColoredName(
+                    name: couple.user2Name ?? 'User',
+                    userId: couple.user2Id,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,

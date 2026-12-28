@@ -5,6 +5,7 @@ import 'package:sk_live/core/util/gift_media.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class RoomBonusPattiData {
   const RoomBonusPattiData({
@@ -270,8 +271,9 @@ class _RoomBonusPattiOverlayState extends State<RoomBonusPattiOverlay>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            widget.data.username,
+                          VipColoredName(
+                            name: widget.data.username,
+                            userId: widget.data.senderId,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

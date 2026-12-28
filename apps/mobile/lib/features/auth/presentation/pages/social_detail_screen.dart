@@ -6,6 +6,7 @@ import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/widgets/follow_relationship_button.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class SocialDetailScreen extends ConsumerStatefulWidget {
   final String userId;
@@ -232,8 +233,9 @@ class _SocialDetailScreenState extends ConsumerState<SocialDetailScreen>
                 children: [
                   Row(
                     children: [
-                      Text(
-                        user['username'] ?? 'User',
+                      VipColoredName(
+                        name: user['username'] ?? 'User',
+                        userId: user['id']?.toString(),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -309,8 +311,9 @@ class _SocialDetailScreenState extends ConsumerState<SocialDetailScreen>
                 children: [
                   Row(
                     children: [
-                      Text(
-                        user['username'] ?? 'User',
+                      VipColoredName(
+                        name: user['username'] ?? 'User',
+                        userId: user['id']?.toString(),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,

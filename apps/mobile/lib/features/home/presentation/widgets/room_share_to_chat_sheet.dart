@@ -8,6 +8,7 @@ import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/util/user_search_query.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_invite_helper.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class RoomShareToChatSheet extends ConsumerStatefulWidget {
   final Map<String, dynamic> room;
@@ -408,8 +409,9 @@ class _FriendsTab extends ConsumerWidget {
                           ),
                       ],
                     ),
-                    title: Text(
-                      user['username'] ?? 'User',
+                    title: VipColoredName(
+                      name: user['username'] ?? 'User',
+                      userId: uid,
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
@@ -604,8 +606,9 @@ class _SearchTab extends ConsumerWidget {
                           color: Colors.white54,
                         ),
                       ),
-                      title: Text(
-                        user['username'] ?? 'User',
+                      title: VipColoredName(
+                        name: user['username'] ?? 'User',
+                        userId: user['id']?.toString(),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w600,

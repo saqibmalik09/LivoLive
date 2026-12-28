@@ -196,7 +196,7 @@ final familyJoinRequestsProvider =
       try {
         final response = await supabase
             .from('family_join_requests')
-            .select('*, users(username, avatar_url, vip_level)')
+            .select('*, users(id, username, avatar_url, vip_level, vip_until)')
             .eq('family_id', familyId)
             .eq('status', 'pending')
             .order('created_at', ascending: false);
@@ -217,7 +217,7 @@ final familyMembersProvider =
         final response = await supabase
             .from('family_members')
             .select(
-              '*, users(username, avatar_url, user_level, wealth_level, charm_level, vip_level)',
+              '*, users(id, username, avatar_url, user_level, wealth_level, charm_level, vip_level, vip_until)',
             )
             .eq('family_id', familyId)
             .order('role');

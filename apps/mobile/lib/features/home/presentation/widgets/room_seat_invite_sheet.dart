@@ -6,6 +6,7 @@ import 'package:sk_live/core/providers/social_provider.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/util/user_search_query.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class RoomSeatInviteSheet extends ConsumerStatefulWidget {
   final Map<String, dynamic> room;
@@ -152,8 +153,9 @@ class _RoomSeatInviteSheetState extends ConsumerState<RoomSeatInviteSheet> {
                           imageUrl: user['avatar_url']?.toString(),
                           fallback: const Icon(Icons.person),
                         ),
-                        title: Text(
-                          user['username'] ?? 'User',
+                        title: VipColoredName(
+                          name: user['username'] ?? 'User',
+                          userId: user['id']?.toString(),
                           style: const TextStyle(color: Colors.white),
                         ),
                         subtitle: Text(

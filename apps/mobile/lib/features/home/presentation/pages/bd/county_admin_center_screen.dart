@@ -4,6 +4,7 @@ import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/bd_center_provider.dart';
 import 'package:sk_live/core/providers/staff_provider.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class CountyAdminCenterScreen extends ConsumerStatefulWidget {
   const CountyAdminCenterScreen({super.key});
@@ -172,9 +173,22 @@ class _CountyAdminCenterScreenState
                   value: u['id'].toString(),
                   groupValue: _selectedUserId,
                   onChanged: (v) => setState(() => _selectedUserId = v),
-                  title: Text(
-                    '${u['username']} (${u['short_id']})',
-                    style: const TextStyle(color: Colors.white),
+                  title: Row(
+                    children: [
+                      Flexible(
+                        child: VipColoredName(
+                          name: u['username']?.toString() ?? 'User',
+                          userId: u['id']?.toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      Text(
+                        ' (${u['short_id']})',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ],
                   ),
                   activeColor: Colors.purpleAccent,
                 ),
@@ -213,8 +227,9 @@ class _CountyAdminCenterScreenState
               ...bds.map(
                 (b) => ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    b['username']?.toString() ?? 'BD',
+                  title: VipColoredName(
+                    name: b['username']?.toString() ?? 'BD',
+                    userId: b['user_id']?.toString(),
                     style: const TextStyle(color: Colors.white),
                   ),
                   subtitle: Text(

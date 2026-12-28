@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:sk_live/core/providers/agency_center_provider.dart';
 import 'package:sk_live/features/home/presentation/pages/agency/agency_application_record_screen.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/pages/agency/agency_host_widgets.dart';
 
 class AgencyHostManagementScreen extends ConsumerWidget {
@@ -192,8 +193,9 @@ class AgencyHostManagementScreen extends ConsumerWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    name,
+                                  VipColoredName(
+                                    name: name,
+                                    userId: uid,
                                     style: const TextStyle(color: Colors.white),
                                   ),
                                   Text(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sk_live/core/providers/vip_name_color_provider.dart';
 import 'package:sk_live/core/providers/vip_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/widgets/svga_player_muted.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_art.dart';
 import 'package:sk_live/features/auth/presentation/widgets/vip/vip_assets.dart';
@@ -52,6 +54,10 @@ class _VipCenterScreenState extends ConsumerState<VipCenterScreen> {
           .read(vipPurchaseControllerProvider)
           .purchaseVip(plan);
       if (success && mounted) {
+        final userId = Supabase.instance.client.auth.currentUser?.id;
+        if (userId != null) {
+          ref.invalidate(userVipIdentityProvider(userId));
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Successfully purchased ${plan.name}!'),

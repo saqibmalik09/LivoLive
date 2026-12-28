@@ -7,6 +7,7 @@ import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/features/auth/presentation/widgets/profile/profile_screen_theme.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class ProfileRelationshipCard extends ConsumerWidget {
   const ProfileRelationshipCard({
@@ -184,8 +185,9 @@ class _PartnerAvatar extends ConsumerWidget {
           const SizedBox(height: 6),
           SizedBox(
             width: 80,
-            child: Text(
-              name,
+            child: VipColoredName(
+              name: name,
+              userId: userId,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,

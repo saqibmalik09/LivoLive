@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/providers/weekly_star_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class WeeklyStarMyRankBar extends StatelessWidget {
   const WeeklyStarMyRankBar({
@@ -9,12 +10,14 @@ class WeeklyStarMyRankBar extends StatelessWidget {
     this.fallbackName,
     this.fallbackAvatar,
     this.fallbackShortId,
+    this.fallbackUserId,
   });
 
   final WeeklyStarUserRank? me;
   final String? fallbackName;
   final String? fallbackAvatar;
   final String? fallbackShortId;
+  final String? fallbackUserId;
 
   @override
   Widget build(BuildContext context) {
@@ -96,8 +99,9 @@ class WeeklyStarMyRankBar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    name,
+                  VipColoredName(
+                    name: name,
+                    userId: me?.userId ?? fallbackUserId,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

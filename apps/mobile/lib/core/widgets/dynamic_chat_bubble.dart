@@ -8,6 +8,7 @@ import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/copy_on_long_press.dart';
 import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
 import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class DynamicChatBubble extends ConsumerWidget {
   /// Default room chat bubble fill — SVG stretches behind any message length.
@@ -268,15 +269,16 @@ class DynamicChatBubble extends ConsumerWidget {
           )
         : const SizedBox(width: _dpSize, height: _dpSize);
 
-    final nameText = Text(
-      username,
+    final nameText = VipColoredName(
+      name: username,
+      userId: userId,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: TextStyle(
         color: nameColor ?? borderColor ?? Colors.purpleAccent,
         fontSize: 11,
         fontWeight: FontWeight.bold,
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
 
     // Levels and medals under the name. Role titles stay off the comment row.

@@ -340,6 +340,7 @@ class _LevelProgressCardOverlay extends ConsumerWidget {
                 key: ValueKey(kind),
                 theme: theme,
                 username: user['username']?.toString() ?? 'User',
+                userId: user['id']?.toString(),
                 avatarUrl: user['avatar_url']?.toString(),
                 currentLevel: currentLevel,
                 nextLevel: nextLevel,

@@ -5,6 +5,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/providers/agency_center_provider.dart';
 import 'package:sk_live/core/providers/salary_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 void showAgencyHostPerformanceSheet({
   required BuildContext context,
@@ -205,8 +206,9 @@ class _AgencyHostPerformanceSheetState
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.username,
+                  VipColoredName(
+                    name: widget.username,
+                    userId: widget.userId,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 20,

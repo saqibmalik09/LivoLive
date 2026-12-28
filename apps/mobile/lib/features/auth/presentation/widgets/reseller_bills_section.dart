@@ -7,6 +7,7 @@ import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
 import 'package:sk_live/l10n/app_localizations.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 final resellerBillsFilterProvider = StateProvider.autoDispose<String>(
   (ref) => 'pending',
@@ -341,8 +342,10 @@ class _ResellerBillsSectionState extends ConsumerState<ResellerBillsSection> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  username,
+                                VipColoredName(
+                                  name: username,
+                                  userId: b['requester_id']?.toString() ??
+                                      b['user_id']?.toString(),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w700,

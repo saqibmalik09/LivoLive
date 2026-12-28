@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/core/providers/game_star_provider.dart';
 import 'package:sk_live/core/providers/party_events_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/pages/game_star/game_star_assets.dart';
 import 'package:sk_live/features/home/presentation/pages/game_star/widgets/game_star_timer.dart';
 
@@ -170,18 +171,32 @@ class _WinnerThrone extends StatelessWidget {
             bottom: _frameH * 0.11,
             height: _frameH * 0.14,
             child: Center(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  shadows: [Shadow(blurRadius: 4, color: Colors.black54)],
-                ),
-              ),
+              child: winner == null
+                  ? Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                        shadows: [Shadow(blurRadius: 4, color: Colors.black54)],
+                      ),
+                    )
+                  : VipColoredName(
+                      name: name,
+                      userId: winner!.userId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                        shadows: [Shadow(blurRadius: 4, color: Colors.black54)],
+                      ),
+                    ),
             ),
           ),
         ],

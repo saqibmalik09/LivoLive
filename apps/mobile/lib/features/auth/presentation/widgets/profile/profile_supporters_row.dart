@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/auth/presentation/widgets/profile/profile_screen_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,6 +51,7 @@ class ProfileSupportersRow extends ConsumerWidget {
                   return _SupporterTile(
                     rank: index + 1,
                     name: name,
+                    userId: id,
                     avatarUrl: avatar,
                     onTap: id.isEmpty
                         ? null
@@ -73,12 +75,14 @@ class _SupporterTile extends StatelessWidget {
   const _SupporterTile({
     required this.rank,
     required this.name,
+    this.userId,
     this.avatarUrl,
     this.onTap,
   });
 
   final int rank;
   final String name;
+  final String? userId;
   final String? avatarUrl;
   final VoidCallback? onTap;
 
@@ -160,8 +164,9 @@ class _SupporterTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              name,
+            VipColoredName(
+              name: name,
+              userId: userId,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,

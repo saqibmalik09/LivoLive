@@ -4,6 +4,7 @@ import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/buddy_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 Future<void> openBuddyInviteAcceptScreen(
   BuildContext? context, {
@@ -244,8 +245,9 @@ class _BuddyInviteSheet extends ConsumerWidget {
                             : null,
                         child: avatar == null ? const Icon(Icons.person) : null,
                       ),
-                      title: Text(
-                        name,
+                      title: VipColoredName(
+                        name: name,
+                        userId: userId,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(

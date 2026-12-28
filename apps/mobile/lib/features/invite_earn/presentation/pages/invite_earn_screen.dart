@@ -11,6 +11,7 @@ import 'package:sk_live/features/invite_earn/presentation/widgets/invite_earn_th
 import 'package:sk_live/features/invite_earn/presentation/widgets/invite_earn_wheel.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class InviteEarnScreen extends ConsumerStatefulWidget {
   const InviteEarnScreen({super.key, required this.inviteCode});
@@ -597,8 +598,9 @@ class _InviteEarnScreenState extends ConsumerState<InviteEarnScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      r.username,
+                    VipColoredName(
+                      name: r.username,
+                      userId: r.inviteeId,
                       style: const TextStyle(
                         color: InviteEarnTheme.cream,
                         fontWeight: FontWeight.w700,

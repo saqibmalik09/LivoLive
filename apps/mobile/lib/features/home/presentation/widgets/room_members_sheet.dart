@@ -7,6 +7,8 @@ import 'package:sk_live/core/providers/inventory_provider.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/svga_player_muted.dart';
 import 'package:sk_live/core/widgets/user_member_identity.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
+import 'package:sk_live/core/providers/user_vip_level_cache.dart';
 import 'package:sk_live/features/home/presentation/pages/shop_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
@@ -95,13 +97,16 @@ class _RoomMembersSheetState extends ConsumerState<RoomMembersSheet>
       if (ids.isNotEmpty) {
         final usersRes = await supabase
             .from('users')
-            .select('id, username, avatar_url, vip_level')
+            .select('id, username, avatar_url, vip_level, vip_until')
             .inFilter('id', ids);
 
         for (final row in usersRes as List) {
           final map = Map<String, dynamic>.from(row as Map);
           final id = map['id']?.toString();
-          if (id != null) _enrichedUsers[id] = map;
+          if (id != null) {
+            _enrichedUsers[id] = map;
+            UserVipLevelCache.rememberMap(map);
+          }
         }
       }
 
@@ -130,6 +135,7 @@ class _RoomMembersSheetState extends ConsumerState<RoomMembersSheet>
       'username': enriched?['username'] ?? presenceUser['username'] ?? 'User',
       'avatar_url': enriched?['avatar_url'] ?? presenceUser['avatar_url'],
       'vip_level': (enriched?['vip_level'] as num?)?.toInt() ?? 0,
+      'vip_until': enriched?['vip_until'] ?? presenceUser['vip_until'],
     };
   }
 
@@ -307,8 +313,13 @@ class _RoomMembersSheetState extends ConsumerState<RoomMembersSheet>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            user['username']?.toString() ?? 'User',
+                          VipColoredName(
+                            name: user['username']?.toString() ?? 'User',
+                            userId: user['id']?.toString(),
+                            vipLevel: (user['vip_level'] as num?)?.toInt(),
+                            vipUntil: DateTime.tryParse(
+                              user['vip_until']?.toString() ?? '',
+                            ),
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -511,14 +522,19 @@ class _RoomMembersSheetState extends ConsumerState<RoomMembersSheet>
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
-                            user['username']?.toString() ?? 'User',
+                          child: VipColoredName(
+                            name: user['username']?.toString() ?? 'User',
+                            userId: user['id']?.toString(),
+                            vipLevel: (user['vip_level'] as num?)?.toInt(),
+                            vipUntil: DateTime.tryParse(
+                              user['vip_until']?.toString() ?? '',
+                            ),
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
                             ),
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         if (role != null) ...[

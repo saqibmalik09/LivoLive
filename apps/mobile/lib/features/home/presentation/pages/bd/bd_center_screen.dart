@@ -11,6 +11,7 @@ import 'package:sk_live/core/providers/staff_provider.dart';
 import 'package:sk_live/features/home/presentation/pages/agency_center_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/bd/bd_analytics_screen.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class BdCenterScreen extends ConsumerStatefulWidget {
   const BdCenterScreen({super.key});
@@ -926,8 +927,10 @@ class _BdCenterScreenState extends ConsumerState<BdCenterScreen> {
                               ? const Icon(Icons.person, size: 18)
                               : null,
                         ),
-                        title: Text(
-                          user?['username']?.toString() ?? 'Applicant',
+                        title: VipColoredName(
+                          name: user?['username']?.toString() ?? 'Applicant',
+                          userId: user?['id']?.toString() ??
+                              app['user_id']?.toString(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 14,

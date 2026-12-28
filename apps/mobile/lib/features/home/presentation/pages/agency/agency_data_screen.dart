@@ -9,6 +9,7 @@ import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/agency_center_provider.dart';
 import 'package:sk_live/core/providers/salary_provider.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 enum _RangeFilter { d7, d30, all }
 
@@ -819,8 +820,9 @@ class _AgencyDataScreenState extends ConsumerState<AgencyDataScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        h['username']?.toString() ?? 'Host',
+                      VipColoredName(
+                        name: h['username']?.toString() ?? 'Host',
+                        userId: h['user_id']?.toString(),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,

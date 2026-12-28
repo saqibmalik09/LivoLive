@@ -10,6 +10,7 @@ import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/providers/chat_provider.dart';
 import 'package:sk_live/features/wallet/providers/coin_merchants_provider.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class CoinMerchantListScreen extends ConsumerWidget {
   const CoinMerchantListScreen({super.key});
@@ -171,8 +172,9 @@ class _MerchantCardState extends State<_MerchantCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      m.username,
+                    VipColoredName(
+                      name: m.username,
+                      userId: m.id,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

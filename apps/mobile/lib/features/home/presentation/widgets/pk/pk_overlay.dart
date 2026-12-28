@@ -6,6 +6,7 @@ import 'package:sk_live/core/providers/game_overlay_provider.dart';
 import 'package:sk_live/core/providers/team_pk_provider.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class PkOverlay extends ConsumerStatefulWidget {
   const PkOverlay({
@@ -216,6 +217,7 @@ class _PkOverlayState extends ConsumerState<PkOverlay> {
                       children: [
                         _playerScore(
                           label: nameA,
+                          userId: widget.playerA?['id']?.toString(),
                           score: session.teamAScore,
                           color: const Color(0xFFFF5252),
                         ),
@@ -232,6 +234,7 @@ class _PkOverlayState extends ConsumerState<PkOverlay> {
                         ),
                         _playerScore(
                           label: nameB,
+                          userId: widget.playerB?['id']?.toString(),
                           score: session.teamBScore,
                           color: const Color(0xFF448AFF),
                         ),
@@ -270,16 +273,19 @@ class _PkOverlayState extends ConsumerState<PkOverlay> {
 
   Widget _playerScore({
     required String label,
+    String? userId,
     required int score,
     required Color color,
   }) {
     return Expanded(
       child: Column(
         children: [
-          Text(
-            label,
+          VipColoredName(
+            name: label,
+            userId: userId,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: color,
               fontSize: 11,

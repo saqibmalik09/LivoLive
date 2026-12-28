@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 final roomKickRecordsProvider =
     FutureProvider.family<List<Map<String, dynamic>>, String>((
@@ -18,7 +19,7 @@ final roomKickRecordsProvider =
       final response = await supabase
           .from('room_kicks')
           .select(
-            '*, user:user_id(username, avatar_url), admin:admin_id(username)',
+            '*, user:user_id(id, username, avatar_url, vip_level, vip_until), admin:admin_id(username)',
           )
           .eq('room_id', roomId)
           .gte('kicked_at', since)
@@ -114,8 +115,11 @@ class _RoomKickRecordsScreenState extends ConsumerState<RoomKickRecordsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            user['username'] ?? 'Unknown User',
+                          VipColoredName(
+                            name: user['username'] ?? 'Unknown User',
+                            userId: user['id']?.toString() ??
+                                record['user_id']?.toString(),
+                            vipLevel: (user['vip_level'] as num?)?.toInt(),
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,

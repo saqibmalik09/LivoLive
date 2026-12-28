@@ -164,6 +164,7 @@ class StaffPortalCharts {
       final charm = hostCharm(host);
       return {
         'username': host['username'],
+        'id': host['id'] ?? host['user_id'] ?? host['host_id'],
         'short_id': host['short_id'],
         'agency_name': agency['name'] ?? '—',
         'diamonds': charm,

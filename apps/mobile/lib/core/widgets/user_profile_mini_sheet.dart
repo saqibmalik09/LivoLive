@@ -21,6 +21,8 @@ import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
 import 'package:sk_live/core/widgets/user_app_role_titles.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_member_identity.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
+import 'package:sk_live/core/util/vip_name_color.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class UserProfileMiniRoomActions {
@@ -259,8 +261,11 @@ class _UserProfileMiniSheetBodyState
                   ],
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 200),
-                    child: Text(
-                      username,
+                    child: VipColoredName(
+                      name: username,
+                      userId: user['id']?.toString(),
+                      vipLevel: vipLevel,
+                      vipUntil: parseVipUntil(user['vip_until']),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
@@ -297,6 +302,7 @@ class _UserProfileMiniSheetBodyState
               ),
               const SizedBox(height: 12),
               _MiniCpBanner(
+                userId: user['id']?.toString(),
                 username: username,
                 avatarUrl: avatarUrl,
                 cpData: cpData,
@@ -737,11 +743,13 @@ class _IdCopyRow extends StatelessWidget {
 
 class _MiniCpBanner extends StatelessWidget {
   const _MiniCpBanner({
+    this.userId,
     required this.username,
     required this.avatarUrl,
     required this.cpData,
   });
 
+  final String? userId;
   final String username;
   final String? avatarUrl;
   final Map<String, dynamic>? cpData;
@@ -777,11 +785,16 @@ class _MiniCpBanner extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  _CpAvatar(name: username, avatarUrl: avatarUrl),
+                  _CpAvatar(
+                    userId: userId,
+                    name: username,
+                    avatarUrl: avatarUrl,
+                  ),
                   const Spacer(),
                   const SizedBox(width: 88),
                   const Spacer(),
                   _CpAvatar(
+                    userId: partner?['id']?.toString(),
                     name: partner?['username']?.toString() ?? '',
                     avatarUrl: partner?['avatar_url']?.toString(),
                     empty: partner == null,
@@ -844,11 +857,13 @@ class _CpHeart extends StatelessWidget {
 
 class _CpAvatar extends StatelessWidget {
   const _CpAvatar({
+    this.userId,
     required this.name,
     this.avatarUrl,
     this.empty = false,
   });
 
+  final String? userId;
   final String name;
   final String? avatarUrl;
   final bool empty;
@@ -874,17 +889,20 @@ class _CpAvatar extends StatelessWidget {
         const SizedBox(height: 4),
         SizedBox(
           width: 72,
-          child: Text(
-            empty ? '' : name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFFAD1457),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          child: empty
+              ? const SizedBox.shrink()
+              : VipColoredName(
+                  name: name,
+                  userId: userId,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFFAD1457),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
         ),
       ],
     );

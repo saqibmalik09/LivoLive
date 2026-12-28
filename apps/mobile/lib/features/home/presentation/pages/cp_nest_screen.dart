@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/cp_nest_provider.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/pages/cp_user_search_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/cp_ranking_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/cp_proposals_screen.dart';
@@ -171,8 +172,9 @@ class CPNestScreen extends ConsumerWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(
-                                user1['username'],
+                              VipColoredName(
+                                name: user1['username']?.toString() ?? 'User',
+                                userId: user1['id']?.toString(),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -181,8 +183,9 @@ class CPNestScreen extends ConsumerWidget {
                                 ' ❤️ ',
                                 style: TextStyle(fontSize: 16),
                               ),
-                              Text(
-                                user2['username'],
+                              VipColoredName(
+                                name: user2['username']?.toString() ?? 'User',
+                                userId: user2['id']?.toString(),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                 ),

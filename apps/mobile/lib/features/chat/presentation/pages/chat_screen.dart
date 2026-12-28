@@ -24,6 +24,7 @@ import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
 import 'package:sk_live/core/widgets/user_profile_mini_sheet.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/widgets/room_invite_helper.dart';
 import 'package:sk_live/core/widgets/follow_relationship_button.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
@@ -620,8 +621,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    widget.targetUsername,
+                  VipColoredName(
+                    name: widget.targetUsername,
+                    userId: widget.targetUserId,
                     style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 15,
@@ -2158,8 +2160,9 @@ class _MessageBubble extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              name,
+            VipColoredName(
+              name: name,
+              userId: reply['sender_id']?.toString(),
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,

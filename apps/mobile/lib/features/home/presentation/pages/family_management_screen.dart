@@ -9,6 +9,7 @@ import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/providers/vip_provider.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class FamilyManagementScreen extends ConsumerStatefulWidget {
   final String familyId;
@@ -134,8 +135,12 @@ class _FamilyManagementScreenState extends ConsumerState<FamilyManagementScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          userData['username'] ?? 'Unknown',
+                        VipColoredName(
+                          name: userData['username']?.toString() ?? 'Unknown',
+                          userId:
+                              userData['id']?.toString() ??
+                              request['user_id']?.toString(),
+                          vipLevel: (userData['vip_level'] as num?)?.toInt(),
                           style: const TextStyle(
                             color: Colors.black87,
                             fontWeight: FontWeight.bold,
@@ -267,8 +272,13 @@ class _FamilyManagementScreenState extends ConsumerState<FamilyManagementScreen>
                       children: [
                         Row(
                           children: [
-                            Text(
-                              userData['username'] ?? 'Unknown',
+                            VipColoredName(
+                              name: userData['username']?.toString() ??
+                                  'Unknown',
+                              userId:
+                                  userData['id']?.toString() ??
+                                  member['user_id']?.toString(),
+                              vipLevel: (userData['vip_level'] as num?)?.toInt(),
                               style: const TextStyle(
                                 color: Colors.black87,
                                 fontWeight: FontWeight.bold,

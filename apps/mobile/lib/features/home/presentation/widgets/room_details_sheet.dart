@@ -6,6 +6,8 @@ import 'package:sk_live/features/home/presentation/pages/room_members_screen.dar
 import 'package:sk_live/core/util/room_public_id.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
+import 'package:sk_live/core/util/vip_name_color.dart';
 
 class RoomDetailsSheet extends ConsumerStatefulWidget {
   final Map<String, dynamic> room;
@@ -502,8 +504,12 @@ class _RoomDetailsSheetState extends ConsumerState<RoomDetailsSheet>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                user['username'] ?? 'User',
+                              VipColoredName(
+                                name: user['username'] ?? 'User',
+                                userId: user['id']?.toString() ??
+                                    admin['user_id']?.toString(),
+                                vipLevel: (user['vip_level'] as num?)?.toInt(),
+                                vipUntil: parseVipUntil(user['vip_until']),
                                 style: const TextStyle(
                                   color: Colors.black87,
                                   fontWeight: FontWeight.bold,

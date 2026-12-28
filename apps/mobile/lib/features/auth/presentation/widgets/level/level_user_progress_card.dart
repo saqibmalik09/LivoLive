@@ -1,12 +1,14 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:sk_live/features/auth/presentation/widgets/level/level_screen_theme.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class LevelUserProgressCard extends StatelessWidget {
   const LevelUserProgressCard({
     super.key,
     required this.theme,
     required this.username,
+    this.userId,
     required this.avatarUrl,
     required this.currentLevel,
     required this.nextLevel,
@@ -17,6 +19,7 @@ class LevelUserProgressCard extends StatelessWidget {
 
   final LevelScreenTheme theme;
   final String username;
+  final String? userId;
   final String? avatarUrl;
   final int currentLevel;
   final int nextLevel;
@@ -69,8 +72,9 @@ class LevelUserProgressCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      username,
+                    VipColoredName(
+                      name: username,
+                      userId: userId,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,

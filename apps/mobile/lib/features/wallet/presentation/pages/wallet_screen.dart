@@ -17,6 +17,7 @@ import 'package:sk_live/features/wallet/presentation/pages/exchange_balance_scre
 import 'package:sk_live/features/wallet/presentation/pages/wallet_record_screen.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class _DummyProduct implements ProductDetails {
   @override
@@ -1528,7 +1529,10 @@ class _WalletScreenState extends ConsumerState<WalletScreen>
                 children: users.take(5).map((u) {
                   return ListTile(
                     dense: true,
-                    title: Text('${u['username']}'),
+                    title: VipColoredName(
+                      name: '${u['username']}',
+                      userId: u['id']?.toString(),
+                    ),
                     subtitle: Text('ID ${u['short_id'] ?? ''}'),
                     onTap: () => setState(() {
                       _cashTargetUser = Map<String, dynamic>.from(u);

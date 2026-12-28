@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:sk_live/core/providers/policy_targets_provider.dart';
 import 'package:sk_live/core/providers/salary_provider.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class AgencyPeriodSalaryScreen extends ConsumerStatefulWidget {
   const AgencyPeriodSalaryScreen({super.key, required this.agencyId});
@@ -180,7 +181,10 @@ class _AgencyPeriodSalaryScreenState
                       (hCharmSal + hAgentSal);
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(h['username']?.toString() ?? 'Host'),
+                    title: VipColoredName(
+                      name: h['username']?.toString() ?? 'Host',
+                      userId: h['user_id']?.toString(),
+                    ),
                     subtitle: Text(
                       'Charm ${NumberFormat.compact().format(hCharm)} · LV $hLv'
                       ' · Host ${money.format(hCharmSal)} + Agent ${money.format(hAgentSal)}',

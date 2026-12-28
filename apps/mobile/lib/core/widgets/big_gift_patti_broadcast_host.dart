@@ -34,6 +34,7 @@ class BigGiftPattiBroadcastHost extends ConsumerWidget {
           BigGiftPattiOverlay(
             key: ValueKey(current.id),
             username: current.username,
+            userId: current.userId,
             avatarUrl: current.avatarUrl,
             giftName: current.giftName,
             giftCoins: current.giftCoins,

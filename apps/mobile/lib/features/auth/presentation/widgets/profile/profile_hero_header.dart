@@ -10,6 +10,8 @@ import 'package:sk_live/core/widgets/special_id_badge.dart';
 import 'package:sk_live/core/util/display_user_id.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_app_role_titles.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
+import 'package:sk_live/core/util/vip_name_color.dart';
 import 'package:sk_live/features/auth/presentation/widgets/profile/profile_badges_row.dart';
 import 'package:sk_live/features/auth/presentation/widgets/profile/profile_screen_theme.dart';
 
@@ -116,8 +118,11 @@ class ProfileHeroHeader extends ConsumerWidget {
               Row(
                 children: [
                   Flexible(
-                    child: Text(
-                      username,
+                    child: VipColoredName(
+                      name: username,
+                      userId: userId,
+                      vipLevel: (user['vip_level'] as num?)?.toInt(),
+                      vipUntil: parseVipUntil(user['vip_until']),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

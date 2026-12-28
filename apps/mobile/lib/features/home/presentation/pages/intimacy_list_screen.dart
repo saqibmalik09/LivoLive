@@ -7,6 +7,7 @@ import 'package:sk_live/core/providers/buddy_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/features/home/presentation/pages/buddy_hub_screen.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class IntimacyListScreen extends ConsumerWidget {
   const IntimacyListScreen({super.key, required this.userId});
@@ -160,8 +161,11 @@ class _IntimacyCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        username,
+                      VipColoredName(
+                        name: username,
+                        userId: card['user_id']?.toString() ??
+                            card['id']?.toString() ??
+                            card['other_user_id']?.toString(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

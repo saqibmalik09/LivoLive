@@ -10,6 +10,7 @@ import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/widgets/profile_cover_carousel.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/widgets/party_ref_widgets.dart';
 
 class PartyProfileCard extends ConsumerWidget {
@@ -103,8 +104,9 @@ class PartyProfileCard extends ConsumerWidget {
                       GestureDetector(
                         onTap: () => _openProfile(context, ref),
                         behavior: HitTestBehavior.opaque,
-                        child: Text(
-                          entry.username,
+                        child: VipColoredName(
+                          name: entry.username,
+                          userId: entry.userId,
                           style: TextStyle(
                             fontSize: 30 * s,
                             fontWeight: FontWeight.w400,

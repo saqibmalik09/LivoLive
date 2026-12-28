@@ -10,6 +10,7 @@ import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/merchant/providers/merchant_provider.dart';
 
 /// The merchant panel — wholesale tier above coin sellers.
@@ -1192,8 +1193,10 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
-                          s['username']?.toString() ?? 'Seller',
+                        child: VipColoredName(
+                          name: s['username']?.toString() ?? 'Seller',
+                          userId:
+                              s['user_id']?.toString() ?? s['id']?.toString(),
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
@@ -1325,8 +1328,9 @@ class _MerchantScreenState extends ConsumerState<MerchantScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                s['username']?.toString() ?? 'Seller',
+              VipColoredName(
+                name: s['username']?.toString() ?? 'Seller',
+                userId: s['user_id']?.toString() ?? s['id']?.toString(),
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,

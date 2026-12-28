@@ -7,6 +7,7 @@ import 'package:sk_live/core/providers/buddy_provider.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/features/home/presentation/pages/intimacy_list_screen.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/widgets/buddy_invite_dialog.dart';
 
 class BuddyHubScreen extends ConsumerStatefulWidget {
@@ -155,8 +156,9 @@ class _BuddyHubScreenState extends ConsumerState<BuddyHubScreen> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      name,
+                                    VipColoredName(
+                                      name: name,
+                                      userId: b['user_id']?.toString(),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(

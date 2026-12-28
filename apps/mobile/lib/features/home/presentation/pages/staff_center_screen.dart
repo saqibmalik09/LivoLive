@@ -12,6 +12,7 @@ import 'package:sk_live/features/home/presentation/pages/agency_center_screen.da
 import 'package:sk_live/features/home/presentation/widgets/staff_portal_charts.dart';
 import 'package:sk_live/features/home/presentation/widgets/staff_portal_kpi_cards.dart';
 import 'package:sk_live/features/home/presentation/widgets/staff_portal_mock.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class StaffCenterScreen extends ConsumerStatefulWidget {
   const StaffCenterScreen({super.key});
@@ -416,8 +417,9 @@ class _StaffCenterScreenState extends ConsumerState<StaffCenterScreen> {
                       groupValue: selectedUserId,
                       onChanged: (v) =>
                           setDialogState(() => selectedUserId = v),
-                      title: Text(
-                        user['username']?.toString() ?? 'User',
+                      title: VipColoredName(
+                        name: user['username']?.toString() ?? 'User',
+                        userId: user['id']?.toString(),
                         style: const TextStyle(color: Colors.white),
                       ),
                       subtitle: Text(
@@ -793,8 +795,10 @@ class _StaffCenterScreenState extends ConsumerState<StaffCenterScreen> {
                                   ? const Icon(Icons.person)
                                   : null,
                             ),
-                            title: Text(
-                              user?['username']?.toString() ?? 'Applicant',
+                            title: VipColoredName(
+                              name: user?['username']?.toString() ?? 'Applicant',
+                              userId: user?['id']?.toString() ??
+                                  app['user_id']?.toString(),
                               style: const TextStyle(color: Colors.white),
                             ),
                             subtitle: Text(
@@ -1135,8 +1139,9 @@ class _StaffCenterScreenState extends ConsumerState<StaffCenterScreen> {
                     ? null
                     : (v) => setState(() => _vipSelectedUserId = v),
                 activeColor: Colors.amber,
-                title: Text(
-                  username,
+                title: VipColoredName(
+                  name: username,
+                  userId: id,
                   style: const TextStyle(color: Colors.white),
                 ),
                 subtitle: Text(
@@ -1258,8 +1263,11 @@ class _StaffCenterScreenState extends ConsumerState<StaffCenterScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  username,
+                VipColoredName(
+                  name: username,
+                  userId: host['id']?.toString() ??
+                      host['user_id']?.toString() ??
+                      host['host_id']?.toString(),
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,

@@ -5,6 +5,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/chat_provider.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/chat/presentation/pages/chat_screen.dart';
 import 'package:sk_live/features/home/presentation/pages/room_kick_records_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -216,8 +217,9 @@ class _ChatBlockedTab extends ConsumerWidget {
                         ? const Icon(Iconsax.user, color: Colors.grey)
                         : null,
                   ),
-                  title: Text(
-                    name,
+                  title: VipColoredName(
+                    name: name,
+                    userId: otherId,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700),

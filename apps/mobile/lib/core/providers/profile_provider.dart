@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/providers/seat_wear_cache.dart';
+import 'package:sk_live/core/providers/user_vip_level_cache.dart';
 import 'package:sk_live/core/services/hive_cache_service.dart';
 import 'package:sk_live/core/providers/provider_cache.dart';
 import 'package:sk_live/core/services/app_telemetry.dart';
@@ -433,6 +434,7 @@ Future<Map<String, dynamic>?> _loadPublicUserProfileFanout(
 
     if (userRes == null) return null;
 
+    UserVipLevelCache.rememberMap(Map<String, dynamic>.from(userRes));
     final vipLevel = (userRes['vip_level'] as num?)?.toInt() ?? 0;
 
     final batch = await Future.wait<dynamic>([

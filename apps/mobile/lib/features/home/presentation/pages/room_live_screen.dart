@@ -6,6 +6,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sk_live/core/widgets/dynamic_chat_bubble.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
+import 'package:sk_live/core/util/vip_name_color.dart';
 import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -33,6 +35,7 @@ import 'package:sk_live/features/wallet/presentation/pages/wallet_screen.dart';
 import 'package:sk_live/core/providers/recent_rooms_provider.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/providers/seat_wear_cache.dart';
+import 'package:sk_live/core/providers/user_vip_level_cache.dart';
 import 'package:sk_live/core/providers/inventory_provider.dart';
 import 'package:sk_live/core/providers/active_room_provider.dart';
 import 'package:sk_live/core/providers/wallet_coins_provider.dart';
@@ -3385,8 +3388,9 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: 16),
-            Text(
-              username,
+            VipColoredName(
+              name: username,
+              userId: userId,
               style: const TextStyle(
                 color: Color(0xFF0F3D38),
                 fontWeight: FontWeight.bold,
@@ -4792,7 +4796,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     final supabase = Supabase.instance.client;
     final response = await supabase
         .from('room_seats')
-        .select('*, user:user_id(id, username, avatar_url, vip_level)')
+        .select('*, user:user_id(id, username, avatar_url, vip_level, vip_until)')
         .eq('room_id', widget.room['id']);
 
     if (!mounted || generation != _fetchSeatsGeneration) return;
@@ -4847,6 +4851,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
             continue;
           }
           _seats[idx] = Map<String, dynamic>.from(seatData);
+          final seatedUser = seatData['user'];
+          if (seatedUser is Map) {
+            UserVipLevelCache.rememberMap(
+              Map<String, dynamic>.from(seatedUser),
+            );
+          }
           if (uid == myId) {
             _mySeatIndex = idx;
             _isMuted = seatData['is_muted'] == true;
@@ -5304,7 +5314,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           .from('room_messages')
           .select(
             'id, user_id, content, type, created_at, metadata, '
-            'user:users!room_messages_user_id_fkey(id, username, avatar_url)',
+            'user:users!room_messages_user_id_fkey(id, username, avatar_url, vip_level, vip_until)',
           )
           .eq('room_id', roomId);
       if (historyFrom != null) {
@@ -5775,15 +5785,16 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        username,
+                      child: VipColoredName(
+                        name: username,
+                        userId: user['id']?.toString(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (seated)
@@ -7242,6 +7253,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         return RoomLuckyProWinOverlay(
           key: ValueKey('fanbi_$id'),
           username: item['username']?.toString() ?? 'User',
+          userId: item['userId']?.toString() ?? item['user_id']?.toString(),
           avatarUrl: item['avatarUrl']?.toString(),
           rewardCoins: (item['rewardCoins'] as num?)?.toInt() ?? 0,
           stackOffsetY: stackY,
@@ -7776,8 +7788,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                username,
+                              VipColoredName(
+                                name: username,
+                                userId: userId?.toString(),
+                                vipLevel: (_enteringUser!['vip_level'] as num?)
+                                    ?.toInt(),
+                                vipUntil: parseVipUntil(
+                                  _enteringUser!['vip_until'],
+                                ),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 15,
@@ -8122,16 +8140,17 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                           ),
                           const SizedBox(width: 4),
                           Expanded(
-                            child: Text(
-                              hostName,
+                            child: VipColoredName(
+                              name: hostName,
+                              userId: room['host_id']?.toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 10,
                                 decoration: TextDecoration.none,
                                 height: 1.2,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           Container(
@@ -9756,9 +9775,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                           case final tag?)
                         tag,
                       Flexible(
-                        child: Text(
-                          underLabel,
+                        child: VipColoredName(
+                          name: underLabel,
+                          userId: user['id']?.toString(),
+                          vipLevel: (user['vip_level'] as num?)?.toInt(),
+                          vipUntil: parseVipUntil(user['vip_until']),
                           textAlign: TextAlign.start,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: underLabelColor,
                             // Lower floor so dense fitScale can shrink labels.
@@ -9766,8 +9790,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                             height: 1.0,
                             fontWeight: FontWeight.w700,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],

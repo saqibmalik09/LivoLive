@@ -46,7 +46,16 @@ export default async function VipListPage() {
                 />
               </div>
 
-              <h3 className="text-3xl font-black tracking-tight mb-2">{plan.name}</h3>
+              <h3
+                className="text-3xl font-black tracking-tight mb-2"
+                style={
+                  typeof plan.name_color === "string" && plan.name_color.trim()
+                    ? { color: plan.name_color }
+                    : undefined
+                }
+              >
+                {plan.name}
+              </h3>
 
               <div className="flex items-end justify-between mt-8">
                 <div>

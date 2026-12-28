@@ -10,6 +10,7 @@ import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:sk_live/features/home/services/room_lock_service.dart';
 import 'package:sk_live/features/home/presentation/widgets/agency_level_nameplate.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/presentation/widgets/framed_avatar.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
@@ -652,8 +653,9 @@ class _OwnerInfoCard extends StatelessWidget {
                         Text(flag, style: const TextStyle(fontSize: 16)),
                         const SizedBox(width: 6),
                         Expanded(
-                          child: Text(
-                            profile.owner.username,
+                          child: VipColoredName(
+                            name: profile.owner.username,
+                            userId: profile.owner.userId,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -802,8 +804,9 @@ class _StarCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(flag, style: const TextStyle(fontSize: 16)),
           const SizedBox(height: 4),
-          Text(
-            member?.username ?? '—',
+          VipColoredName(
+            name: member?.username ?? '—',
+            userId: member?.userId,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,

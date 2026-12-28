@@ -61,6 +61,7 @@ class InviteRecord {
   const InviteRecord({
     required this.id,
     required this.username,
+    this.inviteeId,
     this.avatarUrl,
     this.shortId,
     required this.createdAt,
@@ -69,6 +70,7 @@ class InviteRecord {
 
   final String id;
   final String username;
+  final String? inviteeId;
   final String? avatarUrl;
   final String? shortId;
   final DateTime createdAt;
@@ -77,6 +79,7 @@ class InviteRecord {
   factory InviteRecord.fromJson(Map<String, dynamic> json) {
     return InviteRecord(
       id: json['id']?.toString() ?? '',
+      inviteeId: json['invitee_id']?.toString(),
       username: json['username']?.toString() ?? 'User',
       avatarUrl: json['avatar_url']?.toString(),
       shortId: json['short_id']?.toString(),

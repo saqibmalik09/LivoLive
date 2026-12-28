@@ -13,6 +13,7 @@ import 'package:sk_live/core/providers/party_events_provider.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/services/task_tracker_service.dart';
 import 'package:sk_live/core/util/lucky_gift_ui.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/core/util/app_constants.dart';
 import 'package:sk_live/core/providers/notification_provider.dart';
 import 'package:sk_live/features/home/presentation/widgets/paged_gift_grid.dart';
@@ -501,16 +502,32 @@ class _RoomGiftSheetState extends ConsumerState<RoomGiftSheet>
                   const SizedBox(height: 2),
                   SizedBox(
                     width: 44,
-                    child: Text(
-                      displayName,
-                      style: TextStyle(
-                        color: isSelected ? Colors.amber : Colors.white60,
-                        fontSize: 9,
-                      ),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: isMe
+                        ? Text(
+                            displayName,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? Colors.amber
+                                  : Colors.white60,
+                              fontSize: 9,
+                            ),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        : VipColoredName(
+                            name: displayName,
+                            userId: userId,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? Colors.amber
+                                  : Colors.white60,
+                              fontSize: 9,
+                            ),
+                          ),
                   ),
                 ],
               ),

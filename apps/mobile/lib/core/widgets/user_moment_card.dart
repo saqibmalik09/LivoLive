@@ -14,6 +14,7 @@ import 'package:shimmer/shimmer.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_badge_chip.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class UserMomentCard extends ConsumerWidget {
   final Map<String, dynamic>? user;
@@ -163,8 +164,9 @@ class UserMomentCard extends ConsumerWidget {
                           ref,
                           userId,
                         ),
-                        child: Text(
-                          username,
+                        child: VipColoredName(
+                          name: username,
+                          userId: userId,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

@@ -4,6 +4,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class AgencyRequestsScreen extends ConsumerStatefulWidget {
   final String agencyId;
@@ -148,8 +149,9 @@ class _AgencyRequestsScreenState extends ConsumerState<AgencyRequestsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  user['username'] ?? 'User',
+                                VipColoredName(
+                                  name: user['username'] ?? 'User',
+                                  userId: user['id']?.toString(),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 18,

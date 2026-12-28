@@ -10,6 +10,7 @@ import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class RoomContributionSheet extends ConsumerStatefulWidget {
   const RoomContributionSheet({super.key, required this.roomId});
@@ -360,8 +361,9 @@ class _RoomContributionSheetState extends ConsumerState<RoomContributionSheet> {
               ],
             ),
             const SizedBox(height: 4),
-            Text(
-              user.username,
+            VipColoredName(
+              name: user.username,
+              userId: user.userId,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -433,8 +435,9 @@ class _RoomContributionSheetState extends ConsumerState<RoomContributionSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  user.username,
+                VipColoredName(
+                  name: user.username,
+                  userId: user.userId,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

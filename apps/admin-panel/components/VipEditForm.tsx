@@ -28,15 +28,22 @@ const FORBIDDEN_FEATURES = [
 export function VipEditForm({ plan }: VipEditFormProps) {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [nameColor, setNameColor] = useState(
+    typeof plan.name_color === "string" ? plan.name_color : "",
+  );
+  const pickerValue = /^#[0-9a-fA-F]{6}$/.test(nameColor.trim())
+    ? nameColor.trim()
+    : "#FFFFFF";
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
     setSuccess(false);
     const formData = new FormData(e.currentTarget);
-    const data: any = {
-      name: formData.get("name"),
+    const data: Record<string, string | number | boolean | null> = {
+      name: formData.get("name") as string,
       price_coins: parseInt(formData.get("price_coins") as string),
       duration_days: parseInt(formData.get("duration_days") as string),
+      name_color: nameColor,
     };
     Object.keys(FEATURE_LABELS).forEach((key) => {
       data[key] = formData.get(key) === "on";
@@ -96,6 +103,39 @@ export function VipEditForm({ plan }: VipEditFormProps) {
                   defaultValue={plan.duration_days}
                   className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1">
+                  Name color
+                </label>
+                <p className="text-[11px] text-white/40 px-1 leading-relaxed">
+                  Leave empty to keep the current name color. Use # or rgb, for
+                  example #FFD700 or rgb(255, 215, 0). Users with this VIP show
+                  their full name in this color across the app.
+                </p>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    value={pickerValue}
+                    onChange={(event) => setNameColor(event.target.value.toUpperCase())}
+                    className="h-14 w-14 rounded-2xl border border-white/10 bg-black/40 p-1"
+                    aria-label="Pick name color"
+                  />
+                  <input
+                    name="name_color"
+                    value={nameColor}
+                    onChange={(event) => setNameColor(event.target.value)}
+                    placeholder="#FFD700"
+                    className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all"
+                  />
+                </div>
+                <p
+                  className="px-1 text-sm font-bold"
+                  style={{ color: nameColor.trim() || undefined }}
+                >
+                  {plan.name || "Preview name"}
+                </p>
               </div>
             </div>
           </div>

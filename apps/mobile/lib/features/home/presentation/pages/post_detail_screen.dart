@@ -13,6 +13,7 @@ import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
 import 'package:sk_live/core/widgets/user_badge_chip.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:timeago/timeago.dart' as timeago;
 import 'package:shimmer/shimmer.dart';
 
@@ -169,8 +170,9 @@ class PostDetailScreen extends ConsumerWidget {
                             ref,
                             userId,
                           ),
-                          child: Text(
-                            username,
+                          child: VipColoredName(
+                            name: username,
+                            userId: userId,
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 18,

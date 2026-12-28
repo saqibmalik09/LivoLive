@@ -6,11 +6,13 @@ import 'package:sk_live/core/util/big_gift_patti_util.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/util/patti_room_navigator.dart';
 import 'package:sk_live/core/widgets/svga_player.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class BigGiftPattiOverlay extends ConsumerStatefulWidget {
   const BigGiftPattiOverlay({
     super.key,
     required this.username,
+    this.userId,
     required this.giftCoins,
     required this.onFinished,
     this.avatarUrl,
@@ -19,6 +21,7 @@ class BigGiftPattiOverlay extends ConsumerStatefulWidget {
   });
 
   final String username;
+  final String? userId;
   final String? avatarUrl;
   final String? giftName;
   final int giftCoins;
@@ -192,8 +195,9 @@ class _BigGiftPattiOverlayState extends ConsumerState<BigGiftPattiOverlay>
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.username,
+                    VipColoredName(
+                      name: widget.username,
+                      userId: widget.userId,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

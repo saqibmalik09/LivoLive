@@ -7,6 +7,7 @@ import 'package:sk_live/core/widgets/fast_circle_avatar.dart';
 import 'package:sk_live/core/widgets/special_id_badge.dart';
 import 'package:sk_live/core/widgets/profile_titles_medals_row.dart';
 import 'package:sk_live/core/widgets/user_app_role_titles.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class MyProfileHeader extends ConsumerWidget {
   const MyProfileHeader({
@@ -70,8 +71,9 @@ class MyProfileHeader extends ConsumerWidget {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
-                          username,
+                        child: VipColoredName(
+                          name: username,
+                          userId: userId,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

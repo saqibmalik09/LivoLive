@@ -8,6 +8,7 @@ import 'package:sk_live/core/l10n/l10n_ext.dart';
 import 'package:sk_live/core/providers/vip_provider.dart';
 import 'package:sk_live/core/router/app_router.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 
 class ProfileVisitorsScreen extends ConsumerWidget {
   final String profileId;
@@ -20,7 +21,7 @@ class ProfileVisitorsScreen extends ConsumerWidget {
     final response = await supabase
         .from('profile_visits')
         .select(
-          'visit_count,last_visited_at,users:visitor_id(id,username,avatar_url,short_id,vip_level)',
+          'visit_count,last_visited_at,users:visitor_id(id,username,avatar_url,short_id,vip_level,vip_until)',
         )
         .eq('profile_id', profileId)
         .order('last_visited_at', ascending: false)
@@ -173,8 +174,14 @@ class ProfileVisitorsScreen extends ConsumerWidget {
                                 )
                               : null,
                         ),
-                        title: Text(
-                          username,
+                        title: VipColoredName(
+                          name: username,
+                          userId: visitor['id']?.toString() ??
+                              visitor['visitor_id']?.toString(),
+                          vipLevel: visitorVip,
+                          vipUntil: DateTime.tryParse(
+                            visitor['vip_until']?.toString() ?? '',
+                          ),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,

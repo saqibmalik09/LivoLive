@@ -12,6 +12,7 @@ import 'package:sk_live/core/providers/room_info_provider.dart';
 import 'package:sk_live/core/router/navigation_utils.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
 import 'package:sk_live/core/widgets/ranking_frame_media.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/features/home/services/room_lock_service.dart';
 import 'package:sk_live/features/home/presentation/widgets/agency_level_nameplate.dart';
 
@@ -611,16 +612,28 @@ class _GiftCenterScreenState extends ConsumerState<GiftCenterScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF3D2F1A),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
+                      (type == 'Agency' || type == 'Room')
+                          ? Text(
+                              displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF3D2F1A),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            )
+                          : VipColoredName(
+                              name: displayName,
+                              userId: lookupId,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF3D2F1A),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
                       const SizedBox(height: 4),
                       _buildRankingBadgeRow(
                         type,
@@ -834,8 +847,11 @@ class _GiftCenterScreenState extends ConsumerState<GiftCenterScreen> {
                 children: [
                   SizedBox(
                     width: height * 0.28,
-                    child: Text(
-                      user.username,
+                    child: VipColoredName(
+                      name: user.username,
+                      userId: (type == 'Agency' || type == 'Room')
+                          ? null
+                          : user.userId,
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1098,8 +1114,11 @@ class _GiftCenterScreenState extends ConsumerState<GiftCenterScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                data.username,
+                              VipColoredName(
+                                name: data.username,
+                                userId: (type == 'Agency' || type == 'Room')
+                                    ? null
+                                    : data.userId,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,

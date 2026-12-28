@@ -13,6 +13,7 @@ import 'package:sk_live/core/widgets/stretch_chat_bubble.dart';
 import 'package:sk_live/core/widgets/app_network_image.dart';
 import 'package:sk_live/features/home/presentation/widgets/shop_item_preview.dart';
 import 'package:sk_live/core/util/number_formatter.dart';
+import 'package:sk_live/core/widgets/vip_colored_name.dart';
 import 'package:sk_live/core/util/user_search_query.dart';
 import 'package:sk_live/core/theme/app_colors.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
@@ -901,8 +902,9 @@ class _UserSearchSheetState extends State<_UserSearchSheet> {
                                 ? const Icon(Icons.person)
                                 : null,
                           ),
-                          title: Text(
-                            user['username'] ?? 'User',
+                          title: VipColoredName(
+                            name: user['username'] ?? 'User',
+                            userId: user['id']?.toString(),
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
