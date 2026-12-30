@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase";
+import { loadVipPackageAssets } from "@/app/settings/vip/package-actions";
 import { VipEditForm } from "@/components/VipEditForm";
 import { ArrowLeft, Crown } from "lucide-react";
 import Link from "next/link";
@@ -18,6 +19,10 @@ export default async function VipEditPage({ params }: VipEditPageProps) {
   if (error || !plan) {
     notFound();
   }
+  const packageAssets = await loadVipPackageAssets(
+    Number(plan.level) || 0,
+    typeof plan.image_url === "string" ? plan.image_url : "",
+  );
   return (
     <div className="space-y-10 pb-32">
       <Link
@@ -40,7 +45,7 @@ export default async function VipEditPage({ params }: VipEditPageProps) {
         </div>
       </header>
 
-      <VipEditForm plan={plan} />
+      <VipEditForm plan={plan} packageAssets={packageAssets} />
     </div>
   );
 }

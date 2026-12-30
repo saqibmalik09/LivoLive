@@ -114,7 +114,10 @@ export async function updateVipPlan(
   data: Record<string, unknown>,
 ) {
   try {
-    const payload = planPayload(data);
+    const payload = {
+      ...planPayload(data),
+      image_url: String(data.badge_url ?? data.image_url ?? "").trim() || null,
+    };
     const { error } = await supabaseAdmin.from("vip_plans").update(payload).eq("id", id);
     if (error) throw error;
     revalidatePath("/settings/vip");
@@ -144,6 +147,7 @@ export async function createVipPlan(data: Record<string, unknown>) {
     const payload = {
       ...planPayload(data),
       level,
+      image_url: String(data.badge_url ?? data.image_url ?? "").trim() || null,
     };
     const { data: created, error } = await supabaseAdmin
       .from("vip_plans")

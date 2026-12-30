@@ -89,13 +89,11 @@ export function VipUiAssetsForm({ initial }: { initial: VipUiAssetRow[] }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-black tracking-tight">VIP page art</h2>
+        <h2 className="text-2xl font-black tracking-tight">Shared VIP page</h2>
         <p className="text-white/50 mt-1 text-sm max-w-3xl">
-          Set the curtain background, each VIP listing banner, title, privilege
-          divider, and mic speaking wave. Leave a field empty to keep the
-          bundled app art. An empty mic wave keeps the normal speaking waves.
-          An uploaded SVGA, SVG, or GIF plays behind those waves at the same
-          size while that VIP is speaking.
+          This is the shared VIP Center background. Each VIP’s listing banner,
+          title, divider, mic wave, badge, frame, medal, and other files are
+          set inside that VIP package.
         </p>
       </div>
 

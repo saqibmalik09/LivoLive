@@ -25,8 +25,8 @@ export default async function VipListPage() {
             VIP Tiers
           </h1>
           <p className="text-white/60 mt-2 font-medium">
-            Create VIP levels, then open a card to edit that level’s name, price,
-            benefits, and name color.
+            Create a VIP package, then open it to set name, price, color, badge,
+            frame, medal, wave, and the other files that VIP uses.
           </p>
         </div>
         <Link
@@ -93,7 +93,7 @@ export default async function VipListPage() {
           reload.
         </div>
       ) : (
-        <VipUiAssetsForm initial={uiAssets.rows} />
+        <VipUiAssetsForm initial={uiAssets.rows.filter((row) => row.level === 0)} />
       )}
     </div>
   );

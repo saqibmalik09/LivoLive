@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { nextVipLevel } from "@/app/settings/vip/actions";
+import { emptyVipPackageAssets } from "@/app/settings/vip/package-types";
 import { VipEditForm } from "@/components/VipEditForm";
 import { ArrowLeft, Crown } from "lucide-react";
 import Link from "next/link";
@@ -40,6 +41,7 @@ export default async function NewVipPage() {
       <VipEditForm
         mode="create"
         nextLevel={level}
+        packageAssets={emptyVipPackageAssets()}
         plan={
           template
             ? {
