@@ -1574,6 +1574,25 @@ class AppLocalizationsAr extends AppLocalizations {
   String get auth_enterId => 'يرجى إدخال معرفك';
 
   @override
+  String get auth_sessionExpiredTitle => 'مرحبًا بعودتك';
+
+  @override
+  String get auth_sessionExpiredBody => 'انتهت جلستك. سجّل الدخول للمتابعة.';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'تم تسجيل الدخول إلى هذا الحساب من جهاز آخر. سجّل الدخول للمتابعة.';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'تسجيل الدخول';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'الهاتف أو البريد الإلكتروني';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'كلمة المرور';
+
+  @override
   String get auth_loginWithCode => 'تسجيل الدخول برمز التحقق';
 
   @override

@@ -1603,6 +1603,26 @@ class AppLocalizationsId extends AppLocalizations {
   String get auth_enterId => 'Silakan masukkan ID Anda';
 
   @override
+  String get auth_sessionExpiredTitle => 'Selamat datang kembali';
+
+  @override
+  String get auth_sessionExpiredBody =>
+      'Sesi Anda berakhir. Masuk untuk melanjutkan.';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'Akun ini masuk di perangkat lain. Masuk untuk melanjutkan.';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'Masuk';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'Telepon atau email';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'Kata sandi';
+
+  @override
   String get auth_loginWithCode => 'Masuk dengan kode verifikasi';
 
   @override

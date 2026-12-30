@@ -3142,6 +3142,42 @@ abstract class AppLocalizations {
   /// **'Please enter your ID'**
   String get auth_enterId;
 
+  /// No description provided for @auth_sessionExpiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back'**
+  String get auth_sessionExpiredTitle;
+
+  /// No description provided for @auth_sessionExpiredBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session ended. Sign in to continue.'**
+  String get auth_sessionExpiredBody;
+
+  /// No description provided for @auth_sessionExpiredOtherDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This account was signed in on another device. Sign in to continue.'**
+  String get auth_sessionExpiredOtherDevice;
+
+  /// No description provided for @auth_sessionExpiredSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get auth_sessionExpiredSignIn;
+
+  /// No description provided for @auth_sessionExpiredIdHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone or email'**
+  String get auth_sessionExpiredIdHint;
+
+  /// No description provided for @auth_sessionExpiredPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get auth_sessionExpiredPasswordHint;
+
   /// No description provided for @auth_loginWithCode.
   ///
   /// In en, this message translates to:

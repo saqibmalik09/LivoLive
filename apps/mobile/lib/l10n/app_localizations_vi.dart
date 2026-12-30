@@ -1598,6 +1598,26 @@ class AppLocalizationsVi extends AppLocalizations {
   String get auth_enterId => 'Vui lòng nhập ID của bạn';
 
   @override
+  String get auth_sessionExpiredTitle => 'Chào mừng trở lại';
+
+  @override
+  String get auth_sessionExpiredBody =>
+      'Phiên của bạn đã kết thúc. Đăng nhập để tiếp tục.';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'Tài khoản này đã đăng nhập trên thiết bị khác. Đăng nhập để tiếp tục.';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'Đăng nhập';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'Số điện thoại hoặc email';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'Mật khẩu';
+
+  @override
   String get auth_loginWithCode => 'Đăng nhập bằng mã xác minh';
 
   @override

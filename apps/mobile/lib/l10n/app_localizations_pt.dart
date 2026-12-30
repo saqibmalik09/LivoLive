@@ -1599,6 +1599,26 @@ class AppLocalizationsPt extends AppLocalizations {
   String get auth_enterId => 'Por favor insira seu ID';
 
   @override
+  String get auth_sessionExpiredTitle => 'Bem-vindo de volta';
+
+  @override
+  String get auth_sessionExpiredBody =>
+      'Sua sessão terminou. Entre para continuar.';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'Esta conta entrou em outro dispositivo. Entre para continuar.';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'Entrar';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'Telefone ou e-mail';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'Senha';
+
+  @override
   String get auth_loginWithCode => 'Faça login com código de verificação';
 
   @override

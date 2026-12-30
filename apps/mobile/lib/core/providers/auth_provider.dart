@@ -15,6 +15,30 @@ final authRecoveryInProgressProvider = StateProvider<bool>((ref) => false);
 
 final authSessionExpiredTickProvider = StateProvider<int>((ref) => 0);
 
+enum AuthSessionExpireReason { expired, otherDevice }
+
+final authSessionExpiredProvider = StateProvider<bool>((ref) => false);
+
+final authSessionExpireReasonProvider = StateProvider<AuthSessionExpireReason>(
+  (ref) => AuthSessionExpireReason.expired,
+);
+
+void raiseAuthSessionExpired(
+  Ref ref, {
+  AuthSessionExpireReason reason = AuthSessionExpireReason.expired,
+}) {
+  ref.read(authSessionExpireReasonProvider.notifier).state = reason;
+  ref.read(authSessionExpiredProvider.notifier).state = true;
+  ref.read(authSessionExpiredTickProvider.notifier).state++;
+}
+
+void clearAuthSessionExpired(Ref ref) {
+  if (!ref.read(authSessionExpiredProvider)) return;
+  ref.read(authSessionExpiredProvider.notifier).state = false;
+  ref.read(authSessionExpireReasonProvider.notifier).state =
+      AuthSessionExpireReason.expired;
+}
+
 final authStateProvider = StreamProvider<AuthState>((ref) async* {
   final auth = AuthService.instance;
   final initial = auth.currentSession;
@@ -47,7 +71,7 @@ final authStateProvider = StreamProvider<AuthState>((ref) async* {
       }
 
       debugPrint('[Auth] recovery failed — confirmed signedOut');
-      ref.read(authSessionExpiredTickProvider.notifier).state++;
+      raiseAuthSessionExpired(ref);
       yield event;
       continue;
     }
@@ -137,7 +161,9 @@ Stream<Map<String, dynamic>?> _userProfileUpdates(
             .select()
             .eq('id', sessionUserId)
             .maybeSingle()
-            .timeout(hasLocal ? _profileFetchTimeout : _firstProfileFetchTimeout);
+            .timeout(
+              hasLocal ? _profileFetchTimeout : _firstProfileFetchTimeout,
+            );
         if (row != null) {
           final profile = Map<String, dynamic>.from(row);
           await HiveCacheService.saveProfileMedia(

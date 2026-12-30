@@ -118,8 +118,9 @@ class AppRouter {
           debugPrint('[BOOT] supabase session unavailable: $e');
         }
         final streamSession = authAsync.asData?.value.session;
+        final sessionExpired = ref.read(authSessionExpiredProvider);
         final session = clientSession ?? streamSession;
-        final loggedIn = session != null;
+        final loggedIn = !sessionExpired && session != null;
         final profile = profileState.valueOrNull;
         final deviceBanned = deviceBanState.valueOrNull?.isBanned == true;
         final accountBanned = profile?['is_banned'] == true;
@@ -169,6 +170,10 @@ class AppRouter {
         }
 
         if (!loggedIn) {
+          if (sessionExpired) {
+            if (!isLoginFlow && !isOtp && !isSplash) return login;
+            return null;
+          }
           if (authAsync.isLoading || authAsync.hasError) return null;
           if (ref.read(authRecoveryInProgressProvider)) return null;
           if (ref.read(currentLiveRoomIdProvider) != null) return null;
@@ -452,16 +457,13 @@ class _RouterNotifier extends ChangeNotifier {
       if (tick > _lastSessionExpiredTick) {
         _lastSessionExpiredTick = tick;
         clearActiveRoomState(_ref);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final ctx = AppRouter.navigatorKey.currentContext;
-          if (ctx == null) return;
-          ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
-            const SnackBar(
-              content: Text('Session expired, please log in again.'),
-            ),
-          );
-        });
         notifyListeners();
+      }
+    });
+    _ref.listen(authSessionExpiredProvider, (_, _) => notifyListeners());
+    _ref.listen(authStateProvider, (_, next) {
+      if (next.asData?.value.session != null) {
+        clearAuthSessionExpired(_ref);
       }
     });
     _ref.listen(userProfileProvider, (prev, next) {

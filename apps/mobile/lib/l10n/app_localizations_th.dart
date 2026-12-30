@@ -1583,6 +1583,26 @@ class AppLocalizationsTh extends AppLocalizations {
   String get auth_enterId => 'กรุณากรอกรหัสประจำตัวของคุณ';
 
   @override
+  String get auth_sessionExpiredTitle => 'ยินดีต้อนรับกลับ';
+
+  @override
+  String get auth_sessionExpiredBody =>
+      'เซสชันของคุณสิ้นสุดแล้ว เข้าสู่ระบบเพื่อดำเนินการต่อ';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'บัญชีนี้เข้าสู่ระบบบนอุปกรณ์อื่น เข้าสู่ระบบเพื่อดำเนินการต่อ';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'เข้าสู่ระบบ';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'โทรศัพท์หรืออีเมล';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'รหัสผ่าน';
+
+  @override
   String get auth_loginWithCode => 'เข้าสู่ระบบด้วยรหัสยืนยัน';
 
   @override

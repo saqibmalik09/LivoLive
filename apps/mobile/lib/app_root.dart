@@ -42,6 +42,7 @@ import 'package:sk_live/core/widgets/keep_screen_on_scope.dart';
 import 'package:sk_live/core/widgets/maintenance_gate.dart';
 import 'package:sk_live/core/widgets/minimized_room_overlay_host.dart';
 import 'package:sk_live/core/widgets/room_bubble_lifecycle_host.dart';
+import 'package:sk_live/features/auth/presentation/widgets/session_expired_gate.dart';
 import 'package:sk_live/features/home/presentation/widgets/lucky_bag/lucky_bag_world_banner.dart';
 import 'package:sk_live/firebase_options.dart';
 import 'package:sk_live/l10n/app_localizations.dart';
@@ -219,18 +220,20 @@ class SkLiveApp extends ConsumerWidget {
               maxScaleFactor: 1.3,
             ),
           ),
-          child: GlobalPattiRouteGate(
-            child: RoomBubbleLifecycleHost(
-              child: KeepScreenOnScope(
-                child: MinimizedRoomOverlayHost(
-                  child: LuckyBagWorldBroadcastHost(
-                    child: GlobalWinBroadcastHost(
-                      child: BigGiftPattiBroadcastHost(
-                        child: GlobalFlyingMessageHost(
-                          child: DmGatewayHost(
-                            child: MaintenanceGate(
-                              child: ForceUpdateWrapper(
-                                child: child ?? const SizedBox(),
+          child: SessionExpiredGate(
+            child: GlobalPattiRouteGate(
+              child: RoomBubbleLifecycleHost(
+                child: KeepScreenOnScope(
+                  child: MinimizedRoomOverlayHost(
+                    child: LuckyBagWorldBroadcastHost(
+                      child: GlobalWinBroadcastHost(
+                        child: BigGiftPattiBroadcastHost(
+                          child: GlobalFlyingMessageHost(
+                            child: DmGatewayHost(
+                              child: MaintenanceGate(
+                                child: ForceUpdateWrapper(
+                                  child: child ?? const SizedBox(),
+                                ),
                               ),
                             ),
                           ),

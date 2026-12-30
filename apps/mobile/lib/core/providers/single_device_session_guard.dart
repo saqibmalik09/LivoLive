@@ -28,5 +28,6 @@ final singleDeviceSessionGuardProvider = Provider<void>((ref) {
       'remote=$remoteDevice — force logout',
     );
     await AuthService.instance.signOutDueToOtherDevice();
+    raiseAuthSessionExpired(ref, reason: AuthSessionExpireReason.otherDevice);
   });
 });

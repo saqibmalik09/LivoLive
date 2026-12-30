@@ -1601,6 +1601,26 @@ class AppLocalizationsTr extends AppLocalizations {
   String get auth_enterId => 'Lütfen kimliğinizi girin';
 
   @override
+  String get auth_sessionExpiredTitle => 'Tekrar hoş geldiniz';
+
+  @override
+  String get auth_sessionExpiredBody =>
+      'Oturumunuz sona erdi. Devam etmek için giriş yapın.';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'Bu hesap başka bir cihazda açıldı. Devam etmek için giriş yapın.';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'Giriş yap';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'Telefon veya e-posta';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'Şifre';
+
+  @override
   String get auth_loginWithCode => 'Doğrulama koduyla giriş yapın';
 
   @override

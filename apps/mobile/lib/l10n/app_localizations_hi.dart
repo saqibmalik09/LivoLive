@@ -1596,6 +1596,26 @@ class AppLocalizationsHi extends AppLocalizations {
   String get auth_enterId => 'कृपया अपनी आईडी दर्ज करें';
 
   @override
+  String get auth_sessionExpiredTitle => 'वापसी पर स्वागत है';
+
+  @override
+  String get auth_sessionExpiredBody =>
+      'आपका सत्र समाप्त हो गया। जारी रखने के लिए साइन इन करें।';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'यह खाता किसी दूसरे डिवाइस पर साइन इन हुआ। जारी रखने के लिए साइन इन करें।';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'साइन इन';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'फ़ोन या ईमेल';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'पासवर्ड';
+
+  @override
   String get auth_loginWithCode => 'सत्यापन कोड के साथ लॉगिन करें';
 
   @override

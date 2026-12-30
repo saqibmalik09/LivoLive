@@ -1597,6 +1597,26 @@ class AppLocalizationsUr extends AppLocalizations {
   String get auth_enterId => 'براہ کرم اپنی شناخت درج کریں۔';
 
   @override
+  String get auth_sessionExpiredTitle => 'خوش آمدید';
+
+  @override
+  String get auth_sessionExpiredBody =>
+      'آپ کا سیشن ختم ہو گیا۔ جاری رکھنے کے لیے سائن ان کریں۔';
+
+  @override
+  String get auth_sessionExpiredOtherDevice =>
+      'یہ اکاؤنٹ کسی اور ڈیوائس پر سائن ان ہوا۔ جاری رکھنے کے لیے سائن ان کریں۔';
+
+  @override
+  String get auth_sessionExpiredSignIn => 'سائن ان';
+
+  @override
+  String get auth_sessionExpiredIdHint => 'فون یا ای میل';
+
+  @override
+  String get auth_sessionExpiredPasswordHint => 'پاس ورڈ';
+
+  @override
   String get auth_loginWithCode => 'تصدیقی کوڈ کے ساتھ لاگ ان کریں۔';
 
   @override
