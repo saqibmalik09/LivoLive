@@ -8842,7 +8842,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   }
 
   Widget _buildHeaderLevelDot(int level) {
-    final assetLevel = level.clamp(1, 6);
+    final assetLevel = level < 1 ? 1 : level;
     // Second-row level badge — readable next to LV / ID text.
     return SizedBox(
       width: 16,

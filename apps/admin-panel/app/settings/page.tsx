@@ -181,7 +181,7 @@ export default function SettingsPage() {
 
         <SettingsCard
           title="VIP Level Management"
-          description="Edit names, prices, and features for all 6 VIP levels."
+          description="Create VIP levels and edit names, prices, features, art, and name color."
           icon={Crown}
           href="/settings/vip"
           color="text-amber-400"

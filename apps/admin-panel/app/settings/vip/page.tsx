@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { listVipUiAssets } from "@/app/settings/vip/ui-actions";
 import { VipUiAssetsForm } from "@/components/VipUiAssetsForm";
-import { Crown, ChevronRight, ArrowLeft } from "lucide-react";
+import { Crown, ChevronRight, ArrowLeft, Plus } from "lucide-react";
 import Link from "next/link";
 export default async function VipListPage() {
   const { data: plans } = await supabaseAdmin
@@ -19,13 +19,22 @@ export default async function VipListPage() {
         <span className="text-xs font-bold uppercase tracking-widest">Back to Settings</span>
       </Link>
 
-      <header>
-        <h1 className="text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-400 to-yellow-400 tracking-tighter">
-          VIP Tiers
-        </h1>
-        <p className="text-white/60 mt-2 font-medium">
-          Manage naming, pricing, and benefits for each VIP level
-        </p>
+      <header className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div>
+          <h1 className="text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-400 to-yellow-400 tracking-tighter">
+            VIP Tiers
+          </h1>
+          <p className="text-white/60 mt-2 font-medium">
+            Create VIP levels, then open a card to edit that level’s name, price,
+            benefits, and name color.
+          </p>
+        </div>
+        <Link
+          href="/settings/vip/new"
+          className="inline-flex items-center gap-3 bg-amber-500 px-8 py-4 rounded-2xl text-black font-black uppercase tracking-widest hover:scale-105 transition-all"
+        >
+          <Plus size={20} /> Create VIP
+        </Link>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">

@@ -32,6 +32,30 @@ function withMicWave(row: Record<string, unknown>): VipUiAssetRow {
   };
 }
 
+function emptyAssetRow(level: number): VipUiAssetRow {
+  return {
+    level,
+    page_bg_url: "",
+    listing_bg_url: "",
+    title_url: "",
+    divider_url: "",
+    mic_wave_url: "",
+  };
+}
+
+async function withPlanLevels(rows: VipUiAssetRow[]): Promise<VipUiAssetRow[]> {
+  const byLevel = new Map(rows.map((row) => [row.level, row]));
+  const levels = new Set<number>([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const { data: plans } = await supabaseAdmin.from("vip_plans").select("level");
+  for (const plan of plans ?? []) {
+    const level = Number(plan.level);
+    if (Number.isInteger(level) && level >= 1 && level <= 20) levels.add(level);
+  }
+  return [...levels]
+    .sort((a, b) => a - b)
+    .map((level) => byLevel.get(level) ?? emptyAssetRow(level));
+}
+
 export async function listVipUiAssets() {
   const full = await supabaseAdmin
     .from("vip_ui_assets")
@@ -42,7 +66,9 @@ export async function listVipUiAssets() {
   if (!full.error) {
     return {
       success: true as const,
-      rows: ((full.data ?? []) as Record<string, unknown>[]).map(withMicWave),
+      rows: await withPlanLevels(
+        ((full.data ?? []) as Record<string, unknown>[]).map(withMicWave),
+      ),
     };
   }
   const legacy = await supabaseAdmin
@@ -58,7 +84,9 @@ export async function listVipUiAssets() {
   }
   return {
     success: true as const,
-    rows: ((legacy.data ?? []) as Record<string, unknown>[]).map(withMicWave),
+    rows: await withPlanLevels(
+      ((legacy.data ?? []) as Record<string, unknown>[]).map(withMicWave),
+    ),
   };
 }
 

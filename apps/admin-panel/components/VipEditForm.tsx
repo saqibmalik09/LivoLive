@@ -1,10 +1,15 @@
 "use client";
 import { useState } from "react";
-import { updateVipPlan } from "@/app/settings/vip/actions";
+import { useRouter } from "next/navigation";
+import { createVipPlan, updateVipPlan } from "@/app/settings/vip/actions";
 import { Save, Loader2, CheckCircle2 } from "lucide-react";
+
 interface VipEditFormProps {
-  plan: any;
+  plan?: Record<string, unknown> | null;
+  mode?: "edit" | "create";
+  nextLevel?: number;
 }
+
 const FEATURE_LABELS: Record<string, string> = {
   has_vip_title: "VIP Title Display",
   has_exclusive_frame: "Exclusive Avatar Frame",
@@ -17,23 +22,23 @@ const FEATURE_LABELS: Record<string, string> = {
   has_kicking_defence: "Kick Defence",
   has_refuse_strangers: "Refuse Stranger Messages",
 };
-const FORBIDDEN_FEATURES = [
-  "has_rare_vehicle",
-  "has_discount",
-  "has_mic_emojis",
-  "has_privilege_gift",
-  "has_special_gift",
-  "has_invisibility",
-];
-export function VipEditForm({ plan }: VipEditFormProps) {
+
+export function VipEditForm({
+  plan = null,
+  mode = "edit",
+  nextLevel = 7,
+}: VipEditFormProps) {
+  const router = useRouter();
+  const creating = mode === "create";
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [nameColor, setNameColor] = useState(
-    typeof plan.name_color === "string" ? plan.name_color : "",
+    typeof plan?.name_color === "string" ? plan.name_color : "",
   );
   const pickerValue = /^#[0-9a-fA-F]{6}$/.test(nameColor.trim())
     ? nameColor.trim()
     : "#FFFFFF";
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
@@ -41,22 +46,38 @@ export function VipEditForm({ plan }: VipEditFormProps) {
     const formData = new FormData(e.currentTarget);
     const data: Record<string, string | number | boolean | null> = {
       name: formData.get("name") as string,
-      price_coins: parseInt(formData.get("price_coins") as string),
-      duration_days: parseInt(formData.get("duration_days") as string),
+      price_coins: parseInt(formData.get("price_coins") as string, 10),
+      duration_days: parseInt(formData.get("duration_days") as string, 10),
       name_color: nameColor,
     };
     Object.keys(FEATURE_LABELS).forEach((key) => {
       data[key] = formData.get(key) === "on";
     });
-    const res = await updateVipPlan(plan.id, data);
+
+    if (creating) {
+      data.level = parseInt(formData.get("level") as string, 10);
+      const res = await createVipPlan(data);
+      setLoading(false);
+      if (res.success) {
+        router.push(`/settings/vip/${res.id}`);
+        router.refresh();
+        return;
+      }
+      alert("Error: " + res.error);
+      return;
+    }
+
+    const res = await updateVipPlan(String(plan?.id ?? ""), data);
+    setLoading(false);
     if (res.success) {
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
+      router.refresh();
     } else {
       alert("Error: " + res.error);
     }
-    setLoading(false);
   }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-12">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -67,6 +88,23 @@ export function VipEditForm({ plan }: VipEditFormProps) {
             </h3>
 
             <div className="space-y-4">
+              {creating ? (
+                <div className="space-y-2">
+                  <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1">
+                    Level
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    name="level"
+                    min={1}
+                    max={20}
+                    defaultValue={nextLevel}
+                    className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all"
+                  />
+                </div>
+              ) : null}
+
               <div className="space-y-2">
                 <label className="text-[10px] font-bold uppercase text-white/30 tracking-widest px-1">
                   Tier Name
@@ -74,7 +112,7 @@ export function VipEditForm({ plan }: VipEditFormProps) {
                 <input
                   required
                   name="name"
-                  defaultValue={plan.name}
+                  defaultValue={typeof plan?.name === "string" ? plan.name : ""}
                   className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all"
                 />
               </div>
@@ -87,7 +125,10 @@ export function VipEditForm({ plan }: VipEditFormProps) {
                   required
                   type="number"
                   name="price_coins"
-                  defaultValue={plan.price_coins}
+                  min={0}
+                  defaultValue={
+                    typeof plan?.price_coins === "number" ? plan.price_coins : 0
+                  }
                   className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all"
                 />
               </div>
@@ -100,7 +141,12 @@ export function VipEditForm({ plan }: VipEditFormProps) {
                   required
                   type="number"
                   name="duration_days"
-                  defaultValue={plan.duration_days}
+                  min={1}
+                  defaultValue={
+                    typeof plan?.duration_days === "number"
+                      ? plan.duration_days
+                      : 30
+                  }
                   className="w-full bg-black/40 border border-white/10 rounded-2xl px-5 py-4 focus:outline-none focus:border-amber-500/50 transition-all"
                 />
               </div>
@@ -134,7 +180,7 @@ export function VipEditForm({ plan }: VipEditFormProps) {
                   className="px-1 text-sm font-bold"
                   style={{ color: nameColor.trim() || undefined }}
                 >
-                  {plan.name || "Preview name"}
+                  {(typeof plan?.name === "string" && plan.name) || "Preview name"}
                 </p>
               </div>
             </div>
@@ -151,7 +197,7 @@ export function VipEditForm({ plan }: VipEditFormProps) {
             ) : (
               <Save size={24} />
             )}
-            {success ? "Changes Saved!" : "Update Plan"}
+            {success ? "Changes Saved!" : creating ? "Create VIP" : "Update Plan"}
           </button>
         </div>
 
@@ -171,7 +217,7 @@ export function VipEditForm({ plan }: VipEditFormProps) {
                     <input
                       type="checkbox"
                       name={key}
-                      defaultChecked={plan[key]}
+                      defaultChecked={plan?.[key] === true}
                       className="sr-only peer"
                     />
                     <div className="w-11 h-6 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white/40 after:border-white/10 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600 peer-checked:after:bg-white peer-checked:after:border-transparent"></div>
