@@ -137,6 +137,8 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
     }
     for (final bag in live) {
       if (_seenBagIds.add(bag.id)) {
+        LuckyBagPreviewBus.sendBannerCoins = bag.totalCoins;
+        LuckyBagPreviewBus.sendBannerRecipients = bag.recipientCount;
         setState(() {
           _entranceBagId = bag.id;
           _previewAfterEntrance = bag.id;
@@ -213,7 +215,8 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
     }
 
     final preview = _bagById(live, _previewBagId);
-    final bannerBag = _bagById(live, _bannerBagId) ??
+    final liveBanner = _bagById(live, _bannerBagId);
+    final bannerBag = liveBanner ??
         (_bannerBagId == null
             ? null
             : LuckyBagActiveBag(
@@ -221,10 +224,10 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
                 roomId: widget.roomId,
                 senderId: '',
                 scope: 'room',
-                totalCoins: 0,
-                recipientCount: 0,
+                totalCoins: LuckyBagPreviewBus.sendBannerCoins,
+                recipientCount: LuckyBagPreviewBus.sendBannerRecipients,
                 claimedCount: 0,
-                remainingCoins: 0,
+                remainingCoins: LuckyBagPreviewBus.sendBannerCoins,
                 status: 'active',
               ));
     final now = DateTime.now().toUtc();
@@ -288,8 +291,12 @@ class _SendBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coins = bag.totalCoins;
-    final count = bag.recipientCount;
+    final coins = bag.totalCoins > 0
+        ? bag.totalCoins
+        : LuckyBagPreviewBus.sendBannerCoins;
+    final count = bag.recipientCount > 0
+        ? bag.recipientCount
+        : LuckyBagPreviewBus.sendBannerRecipients;
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -306,15 +313,44 @@ class _SendBanner extends StatelessWidget {
               ),
             ),
             if (coins > 0 || count > 0)
-              Positioned(
-                right: 12,
-                child: Text(
-                  count > 0 ? '$coins  x$count' : '$coins',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 92, right: 78),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '$coins',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 20,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 4),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Image.asset(
+                        'assets/rewards/lucky-bag/coin-1.webp',
+                        width: 16,
+                        height: 16,
+                      ),
+                      if (count > 0) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '×$count',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20,
+                            shadows: [
+                              Shadow(color: Colors.black54, blurRadius: 4),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),

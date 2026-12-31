@@ -40,6 +40,7 @@ import 'package:sk_live/core/providers/inventory_provider.dart';
 import 'package:sk_live/core/providers/active_room_provider.dart';
 import 'package:sk_live/core/providers/wallet_coins_provider.dart';
 import 'package:sk_live/core/providers/global_flying_message_provider.dart';
+import 'package:sk_live/core/providers/world_patti_visible_provider.dart';
 import 'package:sk_live/core/providers/home_provider.dart';
 import 'package:sk_live/core/providers/home_rooms_pagination_provider.dart';
 import 'package:sk_live/core/providers/staff_provider.dart';
@@ -13974,6 +13975,28 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           if (_globalFlyingMode) return;
           setState(() => _globalFlyingMode = true);
         }),
+        const Spacer(),
+        GestureDetector(
+          onTap: () {
+            final visible = ref.read(worldPattiVisibleProvider);
+            unawaited(
+              ref.read(worldPattiVisibleProvider.notifier).setVisible(!visible),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              ref.watch(worldPattiVisibleProvider) ? 'World On' : 'World Off',
+              style: TextStyle(
+                color: ref.watch(worldPattiVisibleProvider)
+                    ? selectedColor
+                    : idleColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

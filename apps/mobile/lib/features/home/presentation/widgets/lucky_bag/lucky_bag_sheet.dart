@@ -72,7 +72,11 @@ class _LuckyBagSheetState extends ConsumerState<LuckyBagSheet> {
         ref.invalidate(userProfileProvider);
         final bagId = result['bag_id']?.toString() ?? '';
         if (bagId.isNotEmpty) {
-          LuckyBagPreviewBus.showSendBanner(bagId);
+          LuckyBagPreviewBus.showSendBanner(
+            bagId,
+            totalCoins: tier.totalCoins,
+            recipientCount: recipientCount,
+          );
         }
         Navigator.pop(context);
       } else {

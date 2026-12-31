@@ -7,6 +7,8 @@ class LuckyBagPreviewBus {
   static final ValueNotifier<String?> bagId = ValueNotifier<String?>(null);
   static final ValueNotifier<String?> sendBannerBagId =
       ValueNotifier<String?>(null);
+  static int sendBannerCoins = 0;
+  static int sendBannerRecipients = 0;
   static String? _joinBagId;
 
   static void open(String id) {
@@ -18,8 +20,14 @@ class LuckyBagPreviewBus {
     bagId.value = null;
   }
 
-  static void showSendBanner(String id) {
+  static void showSendBanner(
+    String id, {
+    int totalCoins = 0,
+    int recipientCount = 0,
+  }) {
     if (id.isEmpty) return;
+    sendBannerCoins = totalCoins;
+    sendBannerRecipients = recipientCount;
     sendBannerBagId.value = id;
   }
 

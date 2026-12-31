@@ -12,6 +12,7 @@ class GlobalFlyingMessageOverlay extends ConsumerStatefulWidget {
     super.key,
     required this.content,
     required this.onFinished,
+    required this.onOff,
     this.avatarUrl,
     this.roomId,
     this.imageUrl,
@@ -24,6 +25,7 @@ class GlobalFlyingMessageOverlay extends ConsumerStatefulWidget {
   final String? imageUrl;
   final String? svgaUrl;
   final VoidCallback onFinished;
+  final VoidCallback onOff;
 
   @override
   ConsumerState<GlobalFlyingMessageOverlay> createState() =>
@@ -251,6 +253,32 @@ class _GlobalFlyingMessageOverlayState
                       PattiRoomNavigator.openRoom(context, roomId, ref: ref),
                 ),
               ),
+            Positioned(
+              top: 4,
+              right: 6,
+              child: GestureDetector(
+                onTap: widget.onOff,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    'Off',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

@@ -2553,22 +2553,28 @@ io.on("connection", (socket) => {
       if (result.success !== true) {
         return ackErr(ack, result.message || "Send failed");
       }
-      const envelope = emitGlobalFlyingMessage(
-        {
-          id: result.id,
-          event_id: result.event_id || eventId,
-          room_id: result.room_id || roomId,
-          user_id: result.user_id || socket.data.userId,
-          username: result.username || socket.data.username || "",
-          avatar_url: result.avatar_url || socket.data.avatar_url || null,
-          content: result.content || content,
-          image_url: result.image_url || "",
-          svga_url: result.svga_url || "",
-          price_coins: Number(result.price_coins) || 0,
-          created_at: result.created_at,
-        },
-        socket.data.userId,
-      );
+      // A retried send returns the same row. Fan-out once so every room sees
+      // one banner, not a second or third replay of the same message.
+      const envelope = result.replayed
+        ? {
+            event_id: result.event_id || eventId,
+          }
+        : emitGlobalFlyingMessage(
+            {
+              id: result.id,
+              event_id: result.event_id || eventId,
+              room_id: result.room_id || roomId,
+              user_id: result.user_id || socket.data.userId,
+              username: result.username || socket.data.username || "",
+              avatar_url: result.avatar_url || socket.data.avatar_url || null,
+              content: result.content || content,
+              image_url: result.image_url || "",
+              svga_url: result.svga_url || "",
+              price_coins: Number(result.price_coins) || 0,
+              created_at: result.created_at,
+            },
+            socket.data.userId,
+          );
       ackOk(ack, {
         event_id: envelope.event_id,
         price_coins: Number(result.price_coins) || 0,

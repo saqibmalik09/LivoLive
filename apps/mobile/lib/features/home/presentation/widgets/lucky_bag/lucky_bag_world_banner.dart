@@ -100,15 +100,44 @@ class _LuckyBagWorldBannerState extends ConsumerState<LuckyBagWorldBanner> {
                   repeat: true,
                 ),
               ),
-              Positioned(
-                right: 10,
-                child: Text(
-                  '${widget.bag.totalCoins}  x${widget.bag.recipientCount}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                    shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 88, right: 74),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '${widget.bag.totalCoins}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 4),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Image.asset(
+                        'assets/rewards/lucky-bag/coin-1.webp',
+                        width: 15,
+                        height: 15,
+                      ),
+                      if (widget.bag.recipientCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '×${widget.bag.recipientCount}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                            shadows: [
+                              Shadow(color: Colors.black54, blurRadius: 4),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
