@@ -28,7 +28,7 @@ class GlobalFlyingMessage {
       userId: json['user_id']?.toString(),
       username: (json['username']?.toString().trim().isNotEmpty == true)
           ? json['username'].toString().trim()
-          : 'Host',
+          : 'User',
       content: json['content']?.toString().trim() ?? '',
       avatarUrl: _nullable(
         json['avatar_url'] ?? json['avatar'] ?? json['sender_avatar'],

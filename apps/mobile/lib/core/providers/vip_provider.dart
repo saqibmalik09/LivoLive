@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/providers/provider_cache.dart';
 import 'package:sk_live/core/providers/user_vip_level_cache.dart';
+import 'package:sk_live/core/services/hive_cache_service.dart';
 import 'package:sk_live/core/util/silent_connection_error.dart';
 import 'package:sk_live/core/util/svga_cache.dart';
 import 'auth_provider.dart';
@@ -256,6 +257,7 @@ class VipPurchaseController {
       }
 
       UserVipLevelCache.forget(userId);
+      await HiveCacheService.clearUserMedia(userId);
       ref.invalidate(userProfileProvider);
       invalidateUserInventoryCaches(ref.invalidate, userId);
 

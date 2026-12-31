@@ -653,7 +653,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
   final GlobalKey _seatsGridKey = GlobalKey();
   final GlobalKey _bottomToolbarKey = GlobalKey();
   static const double _entranceBannerHeight = 90.0;
-  static const double _entranceProfileSize = 36.0;
   static const double _entranceProfileLeftInset = 58.0;
   static const double _entranceProfileTopInsetImage = 38.0;
   static const double _entranceProfileTopInsetSvga = 46.0;
@@ -5860,15 +5859,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   Future<void> _sendGlobalFlyingMessage() async {
     if (_flyingSending) return;
-    if (!_isRoomHost) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.flying_hostOnly),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
     final cfg = await GlobalFlyingMessageStore.load(force: true);
     if (!mounted) return;
     setState(() => _flyingConfig = cfg);
@@ -7686,7 +7676,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     if (_enteringUser == null) return const SizedBox.shrink();
 
     final username = _enteringUser!['username'] ?? 'User';
-    final avatarUrl = _enteringUser!['avatar_url'];
     final userId = _enteringUser!['id'];
 
     if (userId == null) return const SizedBox.shrink();
@@ -7745,62 +7734,14 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
                       crossAxisAlignment: CrossAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: _entranceProfileSize,
-                          height: _entranceProfileSize,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0xFFFFD700),
-                              width: 1.4,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFFFFD700,
-                                ).withValues(alpha: 0.4),
-                                blurRadius: 8,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(
-                              _entranceProfileSize / 2,
-                            ),
-                            child: avatarUrl != null
-                                ? AppNetworkImage(
-                                    imageUrl: avatarUrl,
-                                    fit: BoxFit.cover,
-                                    transformWidth: 128,
-                                    transformHeight: 128,
-                                    memCacheWidth: 128,
-                                    memCacheHeight: 128,
-                                    fadeInDuration: Duration.zero,
-                                    fadeOutDuration: Duration.zero,
-                                    placeholder: (context, url) => const Icon(
-                                      Icons.person,
-                                      color: Colors.white24,
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.person,
-                                    color: Colors.white54,
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // The banner is a fixed height, so the name and badges
-                        // have to fit the room left beside the avatar. Without
-                        // a width bound the badge row ran past the banner and
-                        // smeared across the title artwork behind it.
+                        // Name and badges only — the entrance patti already
+                        // identifies the VIP look; the room photo stays off.
                         ConstrainedBox(
                           constraints: BoxConstraints(
                             maxWidth:
                                 MediaQuery.of(context).size.width -
                                 _entranceProfileLeftInset -
-                                _entranceProfileSize -
-                                28,
+                                20,
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -13984,7 +13925,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
     }
     _isRoomChatExpanded = true;
     _chatBarOpen.value = true;
-    if (_isRoomHost) unawaited(_loadFlyingConfig());
+    unawaited(_loadFlyingConfig());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _chatFocusNode.requestFocus();
     });
@@ -13999,6 +13940,12 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   Widget _buildFlyingModeTabs() {
     final l10n = context.l10n;
+    final selectedColor = _isRoomHost
+        ? const Color(0xFFC45A2A)
+        : Colors.yellowAccent;
+    final idleColor = _isRoomHost
+        ? const Color(0xFF8A8178)
+        : Colors.white54;
     Widget tab(String label, bool selected, VoidCallback onTap) {
       return GestureDetector(
         onTap: onTap,
@@ -14007,9 +13954,7 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
           child: Text(
             label,
             style: TextStyle(
-              color: selected
-                  ? const Color(0xFFC45A2A)
-                  : const Color(0xFF8A8178),
+              color: selected ? selectedColor : idleColor,
               fontSize: 15,
               fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
             ),
@@ -14172,7 +14117,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
 
   Widget _buildExpandedRoomChatBar() {
     if (_isRoomHost) return _buildHostFlyingComposer();
-    final showFlyingTabs = false;
     final row = Row(
       children: [
         GestureDetector(
@@ -14321,7 +14265,6 @@ class _RoomLiveScreenState extends ConsumerState<RoomLiveScreen>
         ),
       ],
     );
-    if (!showFlyingTabs) return row;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

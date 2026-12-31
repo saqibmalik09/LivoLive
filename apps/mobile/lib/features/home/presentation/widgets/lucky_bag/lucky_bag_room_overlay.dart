@@ -83,11 +83,12 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
   void _onPreviewRequest() {
     final id = LuckyBagPreviewBus.bagId.value;
     if (id == null || id.isEmpty || !mounted) return;
+    LuckyBagPreviewBus.clear();
+    if (luckyBagClaimedByMeNow(ref, widget.roomId, id)) return;
     setState(() {
       _previewBagId = id;
       _wonCoins = null;
     });
-    LuckyBagPreviewBus.clear();
   }
 
   void _onSendBanner() {
@@ -107,14 +108,25 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
     });
   }
 
-  List<LuckyBagActiveBag> _live(List<LuckyBagActiveBag> bags) {
+  List<LuckyBagActiveBag> _live(
+    List<LuckyBagActiveBag> bags, [
+    Set<String> claimedIds = const <String>{},
+  ]) {
     final now = DateTime.now().toUtc();
     return bags.where((bag) {
+      if (claimedIds.contains(bag.id)) return false;
       if (bag.slotsLeft <= 0) return false;
       final expires = bag.expiresAt;
       if (expires != null && !expires.isAfter(now)) return false;
       return true;
     }).toList();
+  }
+
+  Set<String> _claimedIds() {
+    return <String>{
+      ...?ref.read(myClaimedLuckyBagIdsProvider(widget.roomId)).valueOrNull,
+      ...ref.read(locallyClaimedLuckyBagIdsProvider),
+    };
   }
 
   void _noteBags(List<LuckyBagActiveBag> live) {
@@ -159,13 +171,18 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
     if (!mounted) return;
     setState(() => _claiming = false);
     if (result['success'] == true) {
+      markLuckyBagClaimedByMe(ref, widget.roomId, bag.id);
       ref.invalidate(userProfileProvider);
       setState(() => _wonCoins = (result['coins'] as num?)?.toInt() ?? 0);
     } else {
+      final message = result['message']?.toString() ?? 'Claim failed';
+      if (message.toLowerCase().contains('already claimed')) {
+        markLuckyBagClaimedByMe(ref, widget.roomId, bag.id);
+      }
       setState(() => _catchPlaying = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result['message']?.toString() ?? 'Claim failed'),
+          content: Text(message),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -179,12 +196,16 @@ class _LuckyBagRoomOverlayState extends ConsumerState<LuckyBagRoomOverlay> {
       (prev, next) {
         final bags = next.valueOrNull;
         if (bags == null) return;
-        _noteBags(_live(bags));
+        _noteBags(_live(bags, _claimedIds()));
       },
     );
     final bagsAsync = ref.watch(roomLuckyBagsProvider(widget.roomId));
     final bags = bagsAsync.valueOrNull ?? const <LuckyBagActiveBag>[];
-    final live = _live(bags);
+    final claimedIds = <String>{
+      ...?ref.watch(myClaimedLuckyBagIdsProvider(widget.roomId)).valueOrNull,
+      ...ref.watch(locallyClaimedLuckyBagIdsProvider),
+    };
+    final live = _live(bags, claimedIds);
     if (bagsAsync.hasValue && !_primed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _noteBags(live);

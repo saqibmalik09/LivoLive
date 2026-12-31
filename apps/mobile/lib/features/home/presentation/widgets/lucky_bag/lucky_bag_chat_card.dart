@@ -30,7 +30,9 @@ class LuckyBagChatCard extends ConsumerWidget {
       }
     }
     final now = DateTime.now().toUtc();
+    final claimedByMe = luckyBagClaimedByMe(ref, roomId, bagId);
     final live = bagId.isNotEmpty &&
+        !claimedByMe &&
         (bag == null ||
             (bag.slotsLeft > 0 && bag.displayRemaining(now) > Duration.zero));
 

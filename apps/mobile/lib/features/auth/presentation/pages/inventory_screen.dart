@@ -381,6 +381,20 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
     final container = ProviderScope.containerOf(context, listen: false);
 
     try {
+      final row = await supabase
+          .from('user_inventory')
+          .select('expires_at')
+          .eq('id', inventoryId)
+          .maybeSingle();
+      final expiresAt = row?['expires_at'] != null
+          ? DateTime.tryParse(row!['expires_at'].toString())
+          : null;
+      if (!currentlyEquipped &&
+          expiresAt != null &&
+          !expiresAt.isAfter(DateTime.now())) {
+        throw 'This item has expired';
+      }
+
       if (currentlyEquipped) {
         await supabase
             .from('user_inventory')
@@ -630,7 +644,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                             ),
                           )
                         : Text(
-                            isEquipped ? 'Equipped' : 'Use',
+                            isEquipped ? 'Unequip' : 'Use',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,

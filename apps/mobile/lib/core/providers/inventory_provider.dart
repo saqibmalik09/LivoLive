@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sk_live/core/services/hive_cache_service.dart';
 import 'package:sk_live/core/util/media_url_util.dart';
+import 'package:sk_live/core/util/vip_name_color.dart';
 import 'package:sk_live/core/providers/auth_provider.dart';
 import 'package:sk_live/core/providers/profile_provider.dart';
 import 'package:sk_live/core/providers/seat_wear_cache.dart';
@@ -204,15 +205,17 @@ fetchUserBestEntranceAssets(String userId) async {
 
   final userRes = await supabase
       .from('users')
-      .select('vip_level')
+      .select('vip_level, vip_until')
       .eq('id', userId)
       .maybeSingle();
   final vipLevel = (userRes?['vip_level'] as num?)?.toInt() ?? 0;
+  final vipUntil = parseVipUntil(userRes?['vip_until']);
+  final vipActive = vipNameColorActive(vipLevel: vipLevel, vipUntil: vipUntil);
 
   bool canShowEntrance = true;
   bool canShowVehicle = true;
 
-  if (vipLevel > 0) {
+  if (vipActive) {
     final planRes = await supabase
         .from('vip_plans')
         .select('has_entrance_show, has_rare_vehicle')
@@ -245,13 +248,10 @@ fetchUserBestEntranceAssets(String userId) async {
     return cat == 'car';
   }).toList();
 
-  if (cars.isNotEmpty) {
-    final bestCar = cars.firstWhere(
-      (i) => i['is_equipped'] == true,
-      orElse: () => cars.first,
-    );
+  final equippedCars = cars.where((i) => i['is_equipped'] == true).toList();
+  if (equippedCars.isNotEmpty) {
     carSvga = MediaUrlUtil.nullableMediaUrl(
-      bestCar['shop_items']?['svga_url'] as String?,
+      equippedCars.first['shop_items']?['svga_url'] as String?,
     );
   }
 
@@ -266,11 +266,11 @@ fetchUserBestEntranceAssets(String userId) async {
     return cat == 'entrance show';
   }).toList();
 
-  if (entrances.isNotEmpty) {
-    final bestEntrance = entrances.firstWhere(
-      (i) => i['is_equipped'] == true,
-      orElse: () => entrances.first,
-    );
+  final equippedEntrances = entrances
+      .where((i) => i['is_equipped'] == true)
+      .toList();
+  if (equippedEntrances.isNotEmpty) {
+    final bestEntrance = equippedEntrances.first;
     final rawImage = MediaUrlUtil.nullableMediaUrl(
       bestEntrance['shop_items']?['image_url'] as String?,
     );
@@ -285,9 +285,14 @@ fetchUserBestEntranceAssets(String userId) async {
     pattiSvga = resolved.svgaUrl;
   }
 
-  if ((canShowVehicle && carSvga == null) ||
-      (canShowEntrance && (pattiUrl == null && pattiSvga == null))) {
-    if (vipLevel > 0) {
+  // Shop VIP art is only a fallback when the bag never received the item.
+  // An unequipped bag item stays off so the user can turn wear on or off.
+  if ((canShowVehicle && carSvga == null && cars.isEmpty) ||
+      (canShowEntrance &&
+          pattiUrl == null &&
+          pattiSvga == null &&
+          entrances.isEmpty)) {
+    if (vipActive) {
       final vipAssets = await supabase
           .from('shop_items')
           .select(

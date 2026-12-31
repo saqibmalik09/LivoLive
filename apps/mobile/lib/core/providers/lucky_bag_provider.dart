@@ -210,6 +210,69 @@ final luckyBagRulesProvider = FutureProvider<List<String>>((ref) async {
   return [];
 });
 
+/// Bags this user already opened in the current room. Used to hide the
+/// side rail and claim UI for that user only; other users still see the bag.
+final myClaimedLuckyBagIdsProvider =
+    FutureProvider.family<Set<String>, String>((ref, roomId) async {
+      final bags = ref.watch(roomLuckyBagsProvider(roomId)).valueOrNull;
+      if (bags == null || bags.isEmpty) return <String>{};
+      final userId = supabase.auth.currentUser?.id;
+      if (userId == null) return <String>{};
+      final ids = bags.map((bag) => bag.id).toList(growable: false);
+      try {
+        final response = await supabase
+            .from('lucky_bag_claims')
+            .select('bag_id')
+            .eq('user_id', userId)
+            .inFilter('bag_id', ids);
+        return {
+          for (final row in response as List)
+            (row as Map)['bag_id']?.toString() ?? '',
+        }..removeWhere((id) => id.isEmpty);
+      } catch (_) {
+        return <String>{};
+      }
+    });
+
+/// Instant hide after a successful claim, before the claims query returns.
+final locallyClaimedLuckyBagIdsProvider = StateProvider<Set<String>>(
+  (ref) => <String>{},
+);
+
+bool luckyBagClaimedByMe(WidgetRef ref, String roomId, String bagId) {
+  if (bagId.isEmpty) return false;
+  if (ref.watch(locallyClaimedLuckyBagIdsProvider).contains(bagId)) {
+    return true;
+  }
+  return ref.watch(myClaimedLuckyBagIdsProvider(roomId)).valueOrNull?.contains(
+        bagId,
+      ) ??
+      false;
+}
+
+bool luckyBagClaimedByMeNow(WidgetRef ref, String roomId, String bagId) {
+  if (bagId.isEmpty) return false;
+  if (ref.read(locallyClaimedLuckyBagIdsProvider).contains(bagId)) {
+    return true;
+  }
+  return ref.read(myClaimedLuckyBagIdsProvider(roomId)).valueOrNull?.contains(
+        bagId,
+      ) ??
+      false;
+}
+
+void markLuckyBagClaimedByMe(WidgetRef ref, String roomId, String bagId) {
+  if (bagId.isEmpty) return;
+  final current = ref.read(locallyClaimedLuckyBagIdsProvider);
+  if (!current.contains(bagId)) {
+    ref.read(locallyClaimedLuckyBagIdsProvider.notifier).state = {
+      ...current,
+      bagId,
+    };
+  }
+  ref.invalidate(myClaimedLuckyBagIdsProvider(roomId));
+}
+
 final roomLuckyBagsProvider =
     StreamProvider.family<List<LuckyBagActiveBag>, String>((ref, roomId) {
       final controller = StreamController<List<LuckyBagActiveBag>>.broadcast();
